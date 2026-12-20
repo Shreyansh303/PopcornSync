@@ -668,3 +668,57 @@ Known issues (viewer):
   movie data.
 - The pagehide purge is best effort; when the browser stops the page before the delete finishes, the
   next app load's sweep removes the rest.
+
+## Checks
+
+Everything here beyond plain `npm test` needs a real movie and is opt-in. The movie path always comes
+from `MOVIE_PATH`; no script or workflow has a default. Browser checks start Chrome muted (set
+`E2E_AUDIO=1` to listen) and are heavy: they decode 2160p HEVC and run the host's ffmpeg.wasm, so do
+not run them while using the machine for something else (`E2E_HEADLESS=1` keeps the window away, but a
+headless page is never hidden, so the hidden-host case is then not really exercised).
+
+- **Normal**: `npm run typecheck && npm test && npm run build`. Synthetic data only, fast. With
+  `MOVIE_PATH` set the real-file tests run too (a few minutes).
+- **Full movie** (Node, no browser): `MOVIE_PATH=... FULL_MOVIE=1 npm test -- fullMovie`
+  (`src/stream/fullMovie.test.ts`). Every window goes provider -> `HostStreamer` -> fake channel pair ->
+  `RemoteProvider` with the real ffmpeg.wasm encoder. Checks per window: SHA-256 of the bytes that arrived
+  equals the host's, `decodeWireWindow` accepts it, its times equal the header's table, the next window
+  starts where the last ended (video and audio, within 1 microsecond), audio chunks join exactly and
+  each window's audio edges are within 0.1 s of the video's. Prints one JSON line with total time,
+  delivered and production rate (x realtime), failures and resent requests; `FULL_MOVIE_OUT=file`
+  also writes it, `FULL_MOVIE_WINDOWS=N` checks only the first N windows (a 15 s trial). It needs
+  about 14 minutes and one CPU core fully for the 155 minute test movie.
+- **Browser end to end** (`scripts/e2e.mjs`, Playwright driving installed Google Chrome; this is what the Mac
+  job runs): host page and viewer page in one browser, joined to one room (public signaling relays are
+  needed), the viewer plays from the start, seeks once and resumes, "Stop watching", and the storage check
+  must show nothing left (the app's own count and an independent walk of OPFS). Any console or page
+  error, HTTP error or player error fails it. Exit code 0 pass, 1 fail, 2 could not start.
+
+  ```sh
+  npm run build
+  npm install --no-save playwright-core@1.66.1
+  MOVIE_PATH=/path/to/movie.mkv E2E_SEEK_SEC=600 node scripts/e2e.mjs      # about 1 minute on the real movie
+  ```
+
+  Options are listed at the top of the script (`E2E_SEEK_SEC`, `E2E_PLAY_SEC`, `E2E_HEADLESS`,
+  `E2E_RELAYS`, `E2E_HDR`, `E2E_OUT`, ...). Results go to `E2E_OUT` (`summary.md`, `report.json`,
+  `screenshot.png`).
+- **Long browser run**: the same script with `E2E_LONG=1` (about 10 minutes, on the real movie):
+  seeks to about 1:00:00, 2:30:00 and 0:10:00 (`E2E_SEEKS`), a short rewind that must be instant, a
+  60 s pause then resume, 60 s with the host muted and in the background (the viewer must not wait and
+  keep a cushion of at least 5 s), and the cache peak against its cap. It then runs the other three cleanup
+  cases and fails unless each leaves OPFS empty (or, for the second tab, leaves the live cache alone):
+  the movie played out to its end, a viewer tab closed mid-play with the app opened again (the app-load
+  sweep), and a second tab loading the app while the first plays.
+
+  ```sh
+  MOVIE_PATH=/path/to/movie.mkv E2E_LONG=1 node scripts/e2e.mjs
+  ```
+- **By hand** (the two-tab run in a browser you watch): `MOVIE_PATH=... npm run preview`, host tab on
+  `http://localhost:4173/?movie=/__movie&tabs=0` (join as host, **Play test movie**), viewer tab on
+  `http://localhost:4173/?tabs=0` (join as viewer, **Start watching**), same room and passphrase. The
+  viewer panel shows the waits, the cache against its cap and **List storage**; `window.popcornViewer`
+  has the numbers. Mute the host tab first.
+- **Mac**: `.github/workflows/mac-app-test.yml` (manual run, or a push touching `app/`) generates a 60 s
+  4K HDR10 HEVC + E-AC-3 clip with ffmpeg on `macos-15` (arm64), builds the app and runs `scripts/e2e.mjs`
+  in the runner's headed Chrome. The spike's job (`mac-player-test.yml`) is separate and unchanged.
