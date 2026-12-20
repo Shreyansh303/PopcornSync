@@ -129,10 +129,11 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 | `media/localPlayer.ts` | **Local-file mode**: `LocalPlayer` plays a file through a `LocalProvider` into an `MseSink` (browser support check, pump loop, diagnostics report); `onProvider` hands the provider out so the host can serve the viewer from it. |
 | `media/errors.ts` | `PlayerError` (kind, message, detail). |
 | `net/` | The net layer, below. |
-| `stream/` | Streaming, below: wire format, `WindowProvider`, `LocalProvider`, `HostStreamer`, the viewer stub. |
+| `stream/` | Streaming, below: wire format, `WindowProvider`, `LocalProvider`, `HostStreamer`, `ProviderPlayer` (plays any `WindowProvider` into an `MseSink`), the viewer stub (used by the host tests). |
+| `viewer/` | The viewer, below: `RemoteProvider`, `ViewerCache`, `CachedSource`, `Prefetcher`, `ViewerSession`, the storage check. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
-| `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel` and `StreamDevPanel`. |
-| `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder and `HeldSource` (reads that can be held or made to fail). |
+| `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel` and `ViewerDevPanel`. |
+| `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder, `HeldSource` (reads that can be held or made to fail) and `memoryOpfs` (an in-memory OPFS that can run out of space or be cut mid-write). |
 
 `scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the same wasm
 core in Node for the real-file tests.
@@ -533,10 +534,7 @@ Known issues (not fixed yet):
   **Play test movie** with `?movie=/__movie`). Once the player has the stream header, the panel serves
   the viewer from the same provider and shows the stats every second. Requests that arrive before
   there is a movie wait unanswered. Picking another file makes a new stream (a new id).
-- **Viewer (stub)**: join with role viewer, **Fetch header** (stream id, window count, duration,
-  codecs), then **Fetch window** N or **Fetch the last window**. Each row shows the size, the time from
-  request to last byte, and whether the window decodes and its times match the header's table (and its
-  segments are `moof`+`mdat`). No playback (T8).
+- **Viewer**: join with role viewer, then **Start watching** (see Viewer below).
 - Two tabs of one browser: add `?tabs=0` to both (the one-tab-per-room rule would park the second tab),
   e.g. `http://localhost:4173/?movie=/__movie&tabs=0` for the host and `http://localhost:4173/?tabs=0`
   for the viewer. `window.popcornStreamer` is the host's streamer, for checks from the console.
@@ -552,3 +550,121 @@ is in flight, stream-id mismatch). With `MOVIE_PATH` set:
   `WindowSource` producing each window alone;
 - seek forward, back a little and play through gives gap-free audio, identical to sequential production;
 - `pipeline.test.ts` checks the same byte-identity with the real ffmpeg encoder.
+
+## Viewer
+
+`src/viewer/`: the viewer's browser plays the host's movie. `ViewerSession.start(room, video)` puts it
+together: `RemoteProvider` (the host over the room) -> `CachedSource` (the `ViewerCache` first) ->
+`ProviderPlayer` (`stream/player.ts`, the same pump and `MseSink` as local-file mode), with the
+`Prefetcher` keeping the cache ahead of the playhead. `leave()` stops everything and purges the cache.
+
+`CachedSource` returns a window from the host at once and writes it to the cache in the background;
+until the write is done the window is held in memory and counts as cached. The player and the prefetch
+asking for the same window share one request, one count (`fromHost`) and one write.
+
+### RemoteProvider
+
+A `WindowProvider` over the room. `header()` fetches the stream header (urgent) and checks it;
+`get(index, { urgent, signal })` fetches a window and checks its stream id and index.
+
+- Asking twice for the same window shares one request. An abort only cancels the request on the link
+  (and on the host, before production if it has not started) when every asker has gone. Asking
+  urgently for a window already asked for normally sends it again as urgent.
+- At most 32 requests are on the link (the room allows 64); the rest wait here, urgent first, and go
+  out as answers come back.
+- A lost link (`link-lost`), a cancel from the far side or no answer within 30 s: the request is sent
+  again on the next link. A partial window from the old link is dropped by the room, never used.
+  Other failed deliveries (a hash mismatch) are retried up to 3 times.
+- The host's errors reject with `RemoteError` (`code`: `bad-index`, `unreadable`, ...). A window from
+  another stream (the host opened another file) rejects with `StreamChangedError`.
+- `pending(index)` says why a window is not here yet (on the link, or waiting for the link); `stats()`.
+
+### ViewerCache
+
+Windows the viewer has received, in OPFS (`navigator.storage.getDirectory()`), or in memory when OPFS
+is missing or fails.
+
+- **Cap**: 1 GB by default (`capBytes`), 256 MiB in memory. The byte count is the sum of the stored
+  windows' sizes; reopening recounts it from the files.
+- **Eviction**, first to last: windows of another stream; windows more than 10 s behind the playhead
+  (oldest first); the 10 s rewind margin; windows ahead (farthest first). The window being played and
+  any window being appended (pinned) are never evicted, and a window never evicts windows nearer the
+  playhead than itself (it is skipped instead, `skipped`).
+- **Atomic writes**: each window is one file (`<stream id>-<index>.w`) written with `createWritable()`,
+  which commits only on `close()`. Opening checks every file of the session (magic, chunk table, exact
+  size) and deletes any that does not check out, so a cut write never reads back as a window. Reads
+  check the size again and drop what does not match.
+- **Running out of space**: a quota error (or any write error) moves the cache to memory for the rest
+  of the session: `stats().storage` becomes `memory`, `stats().degraded` says why ("disk full"), and
+  `events` fires `degraded`. Playback goes on.
+- **Purge**: on leave, at the end of the movie (the prefetch then rests until a seek), after a fatal
+  player error, and when the page goes away (`pagehide`: the session directory's delete is started at
+  once without waiting for writes; best effort, the browser may stop the page first). What a closed or
+  crashed tab still left is removed by the **sweep at every app load** (`ViewerCache.sweep()`, called
+  from `main.tsx` on every page, host or viewer), and again when a viewer opens its cache. Each session has
+  its own directory `popcornsync-viewer/s-<id>/` and holds the Web Lock `popcornsync.viewer-cache.<id>`
+  for its whole life (the same approach as `net/tabs.ts`). Opening removes every other session's
+  directory whose lock it can take (that tab is gone), while holding the lock, and leaves alone the ones
+  whose lock is held (a live tab). Without Web Locks it asks the other tabs over a BroadcastChannel and
+  removes only directories nobody answers for.
+
+### Prefetch
+
+`Prefetcher.update(movieSec, seek)` runs on every playhead change: it keeps the windows from the one
+playing to `PREFETCH_AHEAD_SEC` = 60 s ahead in the cache, at most 8 being fetched at once, nearest
+first. MseSink keeps 30 s appended (`AHEAD_SEC`), so the cache holds a cushion of about 30 s beyond
+MSE's buffered end: during a link outage the player keeps appending from the cache, and playback rides
+out up to about 60 s without the link (an 8 s outage with a wide margin). On a seek it cancels what is no
+longer in that range and asks for the first window at the new place urgently. A short rewind inside
+the cache (or still in MSE's 10 s back buffer) plays with no requests. A window that failed is not
+asked for again for 5 s. A window the cache had no room for (`noRoom`) is not prefetched again, nor
+anything after it, until the playhead enters another window or seeks (room may have freed); the
+player still gets such a window straight from the host.
+
+### Player states
+
+`ProviderPlayer` reports `loading`, `playing`, `paused`, `waiting` (with a reason: the link is down,
+the window is on the link, or waiting to be sent, or a retry), `seeking`, `ended` and `error` (the
+message). Each finished wait is kept in `waits` (movie time, length, and the most specific reason seen
+during it).
+
+When the player's window fails, it is asked for again after 1, 2, 4 and 8 s (`RETRY_DELAYS_MS`; a
+seek ends the wait early), shown as waiting with the reason. Only a permanent error ends playback:
+`RemoteError` `bad-index`, `StreamChangedError` (the host opened another file), or the fifth failure
+in a row. `production-failed`, `closed`, `unreadable` and bad deliveries are retried.
+
+### Viewer dev UI
+
+In **Streaming (dev panel)**, join as viewer, then **Start watching**: the video, **Play**, **Pause**,
+**Back 5 s**, **Go to** a time (`1:00:00`), a seek bar, the state, the cache (storage, bytes of the
+cap, windows, evictions, what opening cleaned up), where windows came from, the link, recent waits.
+**Stop watching** purges the cache; leaving the room does too. **List storage** shows everything the
+app keeps in this origin (`listAppStorage()` in `viewer/storageCheck.ts`: OPFS paths, IndexedDB,
+Cache Storage, localStorage and sessionStorage keys); `movieDataEntries: 0` means no movie data is
+left. `window.popcornViewer` is the session, for checks from the console. `?hdr=ignore` plays even
+when the browser says it cannot do HDR.
+
+Tests (`src/viewer/*.test.ts`): the cache on an in-memory OPFS (byte count and reopen, eviction order
+under the cap sparing the played and appended windows, cut writes, a quota error, purge, crash leftovers
+removed while a live tab's are kept, with locks and with the BroadcastChannel); `RemoteProvider`,
+`CachedSource` and `Prefetcher` through whole rooms against a real `HostStreamer` (byte-identity,
+de-duplication, abort, the outstanding limit, reconnect mid-window, no answer, typed errors, a changed
+stream, prefetch ahead, a rewind with no requests, a long seek cancelling and asking urgently; no
+request storm when a window does not fit, the 60 s lead, the player and the prefetch sharing one
+request, the player not waiting for a write, rest after the end, the retry policy; the app-load sweep
+and the pagehide purge). With
+`MOVIE_PATH` set: windows near the start, middle and end, with seeks and a rewind from the cache,
+byte-identical to direct production.
+
+Known issues (viewer):
+- Request timeouts start when a request is sent, not when its bytes start coming. After a seek on a
+  slow link, requests at the back of the net layer's queue can time out before they start and are sent
+  again (no bytes are wasted, as they had not started).
+- Without Web Locks (the BroadcastChannel fallback), a live tab that does not answer the probe within
+  150 ms loses its cache directory; its writes then fall back to memory. If taking its own lock fails,
+  a session runs without one and can be swept the same way. Chrome has Web Locks.
+- The spikes share the app's origin on Pages: `spikes/connection` keeps `popcornsync-connection:*` keys
+  (a passphrase among them) in localStorage. `listAppStorage` lists them and does not count them as
+  movie data.
+- The pagehide purge is best effort; when the browser stops the page before the delete finishes, the
+  next app load's sweep removes the rest.
