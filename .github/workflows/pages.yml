@@ -24,11 +24,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Build and test each spike
+      - name: Build and test the app and each spike
         run: |
           set -euo pipefail
           mkdir -p site/spikes
           cp site-index.html site/index.html
+          echo "::group::app"
+          cd app
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          BASE_PATH="/${{ github.event.repository.name }}/app/" npm run build
+          cp -r dist ../site/app
+          cd ..
+          echo "::endgroup::"
           for name in player connection; do
             echo "::group::$name"
             cd "spikes/$name"
