@@ -82,6 +82,36 @@ Off unless `MOVIE_PATH` is set; it only exists on the local dev/preview server.
 MOVIE_PATH="/path/to/movie.mkv" npm run preview   # then open http://localhost:4173/?movie=/__movie
 ```
 
+### Mac test in GitHub Actions
+
+`.github/workflows/mac-player-test.yml` runs this page in real Google Chrome (headed) on GitHub's
+Apple Silicon macOS runner. It generates a ~60 s test clip in the target format with Homebrew
+ffmpeg (HEVC Main 10 4K, 23.976 fps, a closed GOP every ~4 s, BT.2020 / PQ with HDR10 mastering and
+light level metadata, E-AC-3 5.1 48 kHz, Matroska with Cues and one cluster per GOP; the workflow
+explains each option), runs the Node tests against it, then `scripts/mac-e2e.mjs` plays it: start,
+~20 s of playback, a seek to 0:40, and the verdict from `window.popcornPlayer.report()`.
+
+- **Trigger**: Actions tab → *Mac player test* → *Run workflow* (pick 1920x1080 if the 4K encode is
+  too slow), or push to `main` with changes under `spikes/player/`.
+- **Result**: the run's summary page shows PASS or FAIL, the reasons, Chrome and macOS versions,
+  decodingInfo results, startup, frames, seek and stall numbers. The `mac-player-test` artifact has
+  `report.json` (full diagnostics), `screenshot.png`, `gpu.txt` (chrome://gpu) and `preview.log`.
+- **PASS means**: HEVC and AAC are supported in MSE, at least 15 s of movie time played, frames were
+  presented, the seek resumed and the player logged no errors. Dropped frames and stalls are
+  recorded but do not fail the run.
+- **Caveat**: GitHub's macOS runners are virtual machines without the real Apple GPU, so smoothness
+  and dropped frames there say little about a real M1. A PASS shows the format and code path work
+  in Chrome on macOS / Apple Silicon; the 10-minute smoothness test still needs the real laptop.
+
+The same script runs locally (any OS with Google Chrome) against any HEVC + E-AC-3 MKV. It starts
+its own preview server on port 4199 and writes its outputs to a temp folder it prints at the end:
+
+```sh
+npm run build
+npm install --no-save playwright-core@1.66.1
+MOVIE_PATH="/path/to/movie.mkv" node scripts/mac-e2e.mjs
+```
+
 ### Benchmarks (Node, real file)
 
 Both read the movie path from `MOVIE_PATH` and do nothing without it.

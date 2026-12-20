@@ -1,0 +1,132 @@
+# Runs the player spike end to end in real Google Chrome on an Apple Silicon macOS runner, with a
+# generated test clip in the same format as the target movie (4K HDR10 HEVC Main 10 + E-AC-3 5.1 in
+# Matroska). Read the verdict in the run's summary; report.json, a screenshot and chrome://gpu are
+# in the "mac-player-test" artifact.
+#
+# Caveat: GitHub's macOS runners are virtual machines without the real Apple GPU. Smoothness and
+# dropped frames there say little about a real M1; a PASS shows the format and code path work in
+# Chrome on macOS / Apple Silicon.
+name: Mac player test
+
+on:
+  workflow_dispatch:
+    inputs:
+      resolution:
+        description: Test clip size (use 1920x1080 if the 4K encode is too slow)
+        type: choice
+        default: 3840x2160
+        options: [3840x2160, 1920x1080]
+  push:
+    branches: [main]
+    paths:
+      - spikes/player/**
+      - .github/workflows/mac-player-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-player-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chrome-macos:
+    runs-on: macos-15 # arm64 (Apple Silicon)
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: spikes/player
+    env:
+      PLAYWRIGHT_CORE_VERSION: 1.66.1
+      CLIP_SIZE: ${{ inputs.resolution || '3840x2160' }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spikes/player/package-lock.json
+
+      - name: Install ffmpeg (Homebrew)
+        timeout-minutes: 10
+        run: |
+          brew install ffmpeg
+          ffmpeg -hide_banner -version | sed -n 1p
+          ffmpeg -hide_banner -encoders | grep -E ' (libx265|eac3) '
+
+      # Test clip, about 60 s. What each option is for:
+      #   testsrc2 ... rate=24000/1001     moving test pattern at 23.976 fps, so frames really differ
+      #   scale=out_color_matrix=bt2020    convert the RGB pattern with the BT.2020 matrix, limited range
+      #   format=yuv420p10le, main10       HEVC Main 10, 4:2:0 10-bit, like the target
+      #   keyint=96:min-keyint=96          a keyframe every 96 frames = 4.004 s (the player groups
+      #   scenecut=0:open-gop=0            keyframes into ~4 s windows; closed GOPs, because its decode
+      #                                    times assume no leading pictures)
+      #   bframes=3                        B-frames, so frames are reordered as in a real encode
+      #   colorprim/transfer/colormatrix   BT.2020 primaries, PQ (SMPTE 2084), BT.2020nc in the VUI;
+      #   -color_* options                 the same values in the Matroska Colour element
+      #   hdr10=1, master-display, max-cll HDR10 static metadata as in-band SEI (P3-D65 1000 cd/m2
+      #                                    mastering display, MaxCLL 1000 / MaxFALL 400)
+      #   repeat-headers=1                 VPS/SPS/PPS and SEI repeated at each keyframe, as in
+      #                                    streaming encodes
+      #   aevalsrc ... c=5.1, eac3 640k    six different tones, E-AC-3 5.1 at 48 kHz
+      #   -cluster_time_limit/size_limit   ffmpeg's Matroska muxer starts a cluster at each video
+      #                                    keyframe, and also whenever a cluster passes 5 s or 5 MB;
+      #                                    raising both limits leaves one cluster per GOP, each
+      #                                    starting on its keyframe. The muxer writes Cues (with
+      #                                    CueRelativePosition) for every video keyframe and a
+      #                                    SeekHead that points at them, which the player needs.
+      - name: Generate test clip (HEVC Main 10 HDR10 + E-AC-3 5.1, Matroska)
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          ffmpeg -hide_banner -loglevel warning -stats -y \
+            -f lavfi -i "testsrc2=size=${CLIP_SIZE}:rate=24000/1001:duration=60" \
+            -f lavfi -i "aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*554*t)|0.2*sin(2*PI*659*t)|0.2*sin(2*PI*55*t)|0.2*sin(2*PI*880*t)|0.2*sin(2*PI*1109*t):c=5.1:s=48000:d=60" \
+            -map 0:v -map 1:a \
+            -vf "scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le" \
+            -c:v libx265 -preset ultrafast -crf 20 -profile:v main10 \
+            -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv \
+            -x265-params "log-level=warning:keyint=96:min-keyint=96:scenecut=0:open-gop=0:bframes=3:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited:hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400" \
+            -c:a eac3 -b:a 640k -ar 48000 \
+            -cluster_time_limit 10000 -cluster_size_limit 67108864 \
+            -metadata title="PopcornSync generated test clip" \
+            -t 60 "$RUNNER_TEMP/clip.mkv"
+          echo "Encoded ${CLIP_SIZE} in $(( $(date +%s) - start )) s, $(stat -f %z "$RUNNER_TEMP/clip.mkv") bytes"
+          ffprobe -hide_banner -loglevel error -show_entries \
+            stream=index,codec_name,profile,pix_fmt,width,height,r_frame_rate,color_range,color_space,color_transfer,color_primaries,sample_rate,channel_layout:format=duration,bit_rate \
+            -of default=noprint_wrappers=1 "$RUNNER_TEMP/clip.mkv"
+          echo "Keyframe times:"
+          ffprobe -hide_banner -loglevel error -select_streams v -skip_frame nokey \
+            -show_entries frame=pts_time -of csv=p=0 "$RUNNER_TEMP/clip.mkv" | tr '\n' ' '; echo
+
+      - name: Install, typecheck, build
+        id: build
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm install --no-save --no-audit --no-fund "playwright-core@${PLAYWRIGHT_CORE_VERSION}"
+
+      # The spike's own Node tests, run against the clip: Cues, keyframe-aligned windows,
+      # contiguous audio, and segments that ffmpeg decodes.
+      - name: Check the clip with the spike's tests
+        timeout-minutes: 5
+        run: MOVIE_PATH="$RUNNER_TEMP/clip.mkv" npm test
+
+      - name: Play it in Google Chrome (headed)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=420000 node scripts/mac-e2e.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-player-test
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: warn
+          retention-days: 14
