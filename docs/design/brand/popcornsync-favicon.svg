@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>PopcornSync icon</title>
+  <rect width="32" height="32" rx="7" fill="#000000"/>
+  <g transform="translate(2 1.6) scale(0.875)">
+  <!-- two kernels -->
+  <circle cx="9.60" cy="10.2" r="3.4" fill="#FFFFFF"/><circle cx="6.00" cy="9.4" r="2.8" fill="#FFFFFF"/><circle cx="13.20" cy="9.4" r="2.8" fill="#FFFFFF"/><circle cx="7.70" cy="6.4" r="3.0" fill="#FFFFFF"/><circle cx="11.60" cy="6.6" r="2.9" fill="#FFFFFF"/><circle cx="8.75" cy="9.9" r="0.9" fill="#000000"/><circle cx="11.45" cy="9.9" r="0.9" fill="#000000"/>
+  <circle cx="22.40" cy="10.2" r="3.4" fill="#FFFFFF"/><circle cx="18.80" cy="9.4" r="2.8" fill="#FFFFFF"/><circle cx="26.00" cy="9.4" r="2.8" fill="#FFFFFF"/><circle cx="20.50" cy="6.4" r="3.0" fill="#FFFFFF"/><circle cx="24.40" cy="6.6" r="2.9" fill="#FFFFFF"/><circle cx="20.55" cy="9.9" r="0.9" fill="#000000"/><circle cx="23.25" cy="9.9" r="0.9" fill="#000000"/>
+  <!-- bucket: rim, then five tapered stripes -->
+  <rect x="3" y="14.8" width="26" height="2.7" rx="1.2" fill="#FFFFFF"/>
+  <path d="M4.60 18.5 L9.16 18.5 L11.68 31 L8.80 31 Z" fill="#8E1B2C"/>
+  <path d="M9.16 18.5 L13.72 18.5 L14.56 31 L11.68 31 Z" fill="#FFFFFF"/>
+  <path d="M13.72 18.5 L18.28 18.5 L17.44 31 L14.56 31 Z" fill="#8E1B2C"/>
+  <path d="M18.28 18.5 L22.84 18.5 L20.32 31 L17.44 31 Z" fill="#FFFFFF"/>
+  <path d="M22.84 18.5 L27.40 18.5 L23.20 31 L20.32 31 Z" fill="#8E1B2C"/>
+  </g>
+</svg>

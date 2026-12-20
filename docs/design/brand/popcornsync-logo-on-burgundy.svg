@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 24 224 224" width="256" height="256">
+  <title>PopcornSync (on burgundy)</title>
+  <!-- the pair: two kernels leaning in toward each other -->
+  <g transform="translate(90 82) rotate(7) scale(1.72)">
+    <circle cx="0" cy="3" r="20.5" fill="#000000"/><circle cx="-12" cy="-7" r="14.5" fill="#000000"/><circle cx="0" cy="-13" r="14.5" fill="#000000"/><circle cx="12" cy="-7" r="14.5" fill="#000000"/><circle cx="-14" cy="7" r="12.5" fill="#000000"/><circle cx="14" cy="7" r="12.5" fill="#000000"/>
+    <circle cx="0" cy="3" r="17" fill="#FFFFFF"/><circle cx="-12" cy="-7" r="11" fill="#FFFFFF"/><circle cx="0" cy="-13" r="11" fill="#FFFFFF"/><circle cx="12" cy="-7" r="11" fill="#FFFFFF"/><circle cx="-14" cy="7" r="9" fill="#FFFFFF"/><circle cx="14" cy="7" r="9" fill="#FFFFFF"/>
+    <ellipse cx="-9.5" cy="8" rx="3.6" ry="2.3" fill="#8E1B2C"/><ellipse cx="12.5" cy="8" rx="3.6" ry="2.3" fill="#8E1B2C"/>
+    <circle cx="-4.5" cy="1.5" r="3.3" fill="#000000"/><circle cx="8.5" cy="1.5" r="3.3" fill="#000000"/>
+    <circle cx="-3.5" cy="0.4" r="1" fill="#FFFFFF"/><circle cx="9.5" cy="0.4" r="1" fill="#FFFFFF"/>
+    <path d="M-0.5 7.5 Q2 11 4.5 7.5" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(166 82) rotate(-7) scale(1.72)">
+    <circle cx="0" cy="3" r="20.5" fill="#000000"/><circle cx="-12" cy="-7" r="14.5" fill="#000000"/><circle cx="0" cy="-13" r="14.5" fill="#000000"/><circle cx="12" cy="-7" r="14.5" fill="#000000"/><circle cx="-14" cy="7" r="12.5" fill="#000000"/><circle cx="14" cy="7" r="12.5" fill="#000000"/>
+    <circle cx="0" cy="3" r="17" fill="#FFFFFF"/><circle cx="-12" cy="-7" r="11" fill="#FFFFFF"/><circle cx="0" cy="-13" r="11" fill="#FFFFFF"/><circle cx="12" cy="-7" r="11" fill="#FFFFFF"/><circle cx="-14" cy="7" r="9" fill="#FFFFFF"/><circle cx="14" cy="7" r="9" fill="#FFFFFF"/>
+    <ellipse cx="-12.5" cy="8" rx="3.6" ry="2.3" fill="#8E1B2C"/><ellipse cx="9.5" cy="8" rx="3.6" ry="2.3" fill="#8E1B2C"/>
+    <circle cx="-8.5" cy="1.5" r="3.3" fill="#000000"/><circle cx="4.5" cy="1.5" r="3.3" fill="#000000"/>
+    <circle cx="-7.5" cy="0.4" r="1" fill="#FFFFFF"/><circle cx="5.5" cy="0.4" r="1" fill="#FFFFFF"/>
+    <path d="M-4.5 7.5 Q-2 11 0.5 7.5" fill="none" stroke="#000000" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <!-- bucket: seven tapered stripes -->
+  <path d="M60 124 L79.43 124 L95.14 236 L82 236 Z" fill="#FFFFFF"/>
+  <path d="M79.43 124 L98.86 124 L108.29 236 L95.14 236 Z" fill="#8E1B2C"/>
+  <path d="M98.86 124 L118.29 124 L121.43 236 L108.29 236 Z" fill="#FFFFFF"/>
+  <path d="M118.29 124 L137.71 124 L134.57 236 L121.43 236 Z" fill="#8E1B2C"/>
+  <path d="M137.71 124 L157.14 124 L147.71 236 L134.57 236 Z" fill="#FFFFFF"/>
+  <path d="M157.14 124 L176.57 124 L160.86 236 L147.71 236 Z" fill="#8E1B2C"/>
+  <path d="M176.57 124 L196 124 L174 236 L160.86 236 Z" fill="#FFFFFF"/>
+  <path d="M60 124 L196 124 L174 236 L82 236 Z" fill="none" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="50" y="108" width="156" height="18" rx="7" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
+  <!-- sync badge -->
+  <circle cx="128" cy="178" r="27" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
+  <path d="M113.9 172.87 A15 15 0 0 1 140.99 170.5" fill="none" stroke="#550000" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M146.19 167.5 L135.79 173.5 L144.49 176.56 Z" fill="#550000" stroke="#550000" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M142.1 183.13 A15 15 0 0 1 115.01 185.5" fill="none" stroke="#550000" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M109.81 188.5 L120.21 182.5 L111.51 179.44 Z" fill="#550000" stroke="#550000" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: first run</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="first-run.html" aria-current="page">First run</a><a href="lobby.html">Lobby</a><a href="watching.html">Watching</a><a href="panels.html">Chat history and settings</a><a href="end-and-errors.html">End and errors</a><a href="../components.html">Components</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+
+<div class="gallery-intro">
+  <h1 class="mq">First run</h1>
+  <p>The viewer's first open from an invite link, with its states, and the host's one-time room setup. In the viewer frames you are Sam and Alex invited you. In the host frames you are Sam, setting up a room for Alex.</p>
+</div>
+
+<!-- A1 -->
+<section class="mock" id="A1">
+  <div class="mock__caption"><span class="mock__id">A1</span><h2 class="mock__title">Invite: link is valid, Alex is here</h2>
+    <p class="mock__note">The moment that matters most. Nothing to type: the name is prefilled from the invite and can be changed. Enter joins. "Alex is here now" comes from the room; when Alex isn't there, A2 applies.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="a1-h" style="width: 900px; height: 500px">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">A private screening, from Alex</p>
+          <h1 id="a1-h" class="ticket__title mq">Alex saved<br>you a seat</h1>
+          <p class="ticket__body">Watch movies together from your two homes, in sync, and talk while you do. Nothing to install, no account.</p>
+          <form class="field" onsubmit="return false">
+            <label class="field__label" for="a1-name">Your name</label>
+            <div class="input-row"><input id="a1-name" class="input input--ticket" value="Sam" aria-describedby="a1-hint" autocomplete="nickname"><button class="btn btn--ink" style="height: 50px">Join Alex</button></div>
+            <p id="a1-hint" class="field__hint">Alex will see this name. You can change it later.</p>
+          </form>
+        </div>
+        <aside class="ticket__stub" aria-label="Your room">
+          <p class="ticket__stub-title mq">Admit two</p>
+          <div aria-hidden="true" style="display: flex; gap: 8px"><div style="width: 44px; height: 44px; border-radius: 4px; background: #550000; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700">A</div><div style="width: 44px; height: 44px; border-radius: 4px; border: 2px dashed #550000"></div></div>
+          <p style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #550000"><span class="dot"></span>Alex is here now</p>
+          <ol class="ticket__list"><li>1. Tell Alex your name.</li><li>2. Alex picks a movie.</li><li>3. It plays here, in sync.</li></ol>
+        </aside>
+      </section>
+    </main>
+    <p class="screen__foot">The movie comes straight from Alex’s laptop to yours. It’s never uploaded anywhere, and the parts you’ve watched are deleted as it plays.</p>
+  </div></div></div>
+</section>
+
+<!-- A2 -->
+<section class="mock" id="A2">
+  <div class="mock__caption"><span class="mock__id">A2</span><h2 class="mock__title">Invite: link is valid, Alex isn't here yet</h2>
+    <p class="mock__note">Same ticket, different stub and button. Joining saves the room on this laptop and waits in the lobby (C1 from the viewer's side). There is no server to notify Alex, so the copy promises only what will happen: the two tabs find each other when both are open.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="a2-h" style="width: 900px; height: 500px">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">A private screening, from Alex</p>
+          <h1 id="a2-h" class="ticket__title mq">Alex saved<br>you a seat</h1>
+          <p class="ticket__body">Watch movies together from your two homes, in sync, and talk while you do. Nothing to install, no account.</p>
+          <form class="field" onsubmit="return false">
+            <label class="field__label" for="a2-name">Your name</label>
+            <div class="input-row"><input id="a2-name" class="input input--ticket" value="Sam" aria-describedby="a2-hint"><button class="btn btn--ink" style="height: 50px">Join and wait</button></div>
+            <p id="a2-hint" class="field__hint">Alex will see this name. You can change it later.</p>
+          </form>
+        </div>
+        <aside class="ticket__stub" aria-label="Your room">
+          <p class="ticket__stub-title mq">Admit two</p>
+          <div aria-hidden="true" style="display: flex; gap: 8px"><div style="width: 44px; height: 44px; border-radius: 4px; border: 2px dashed #550000"></div><div style="width: 44px; height: 44px; border-radius: 4px; border: 2px dashed #550000"></div></div>
+          <p style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #550000"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t here right now</p>
+          <p style="font-size: 13px; line-height: 1.4; color: #1a0000">Come in anyway. This tab connects as soon as Alex opens PopcornSync.</p>
+        </aside>
+      </section>
+    </main>
+    <p class="screen__foot">The movie comes straight from Alex’s laptop to yours. It’s never uploaded anywhere, and the parts you’ve watched are deleted as it plays.</p>
+  </div></div></div>
+</section>
+
+<!-- A3 -->
+<section class="mock" id="A3">
+  <div class="mock__caption"><span class="mock__id">A3</span><h2 class="mock__title">Invite: key missing or wrong</h2>
+    <p class="mock__note">Shown when the link has no key, or the key fails its built-in check (the last characters are a checksum, so a cut-off or mistyped key is caught at once). Shown here after pasting a key with a typo. A well-formed key for a room that doesn't exist can't be told apart from "Alex is away"; see open questions.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="a3-h" style="width: 900px; height: 500px">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">Almost there</p>
+          <h1 id="a3-h" class="ticket__title ticket__title--md mq" style="font-size: 64px">This link needs<br>its key</h1>
+          <p class="ticket__body">Invite links end with a long room key. This one arrived without it, or part of it got cut off. Paste the key here, or ask Alex to send the link again.</p>
+          <form class="field" onsubmit="return false">
+            <label class="field__label" for="a3-key">Room key</label>
+            <div class="input-row"><input id="a3-key" class="input input--ticket key is-error" style="font-size: 16px; letter-spacing: .02em" aria-invalid="true" aria-describedby="a3-err" value="H7QM-2XPA-9KDE-T4RW-ZB8N-C3VY-6FJ"><button class="btn btn--ink" style="height: 50px">Open the room</button></div>
+            <p id="a3-err" class="field__error" data-icon="warning" data-icon-class="icon--sm">That key is one character short. It should be 7 groups of 4.</p>
+          </form>
+        </div>
+        <aside class="ticket__stub" aria-label="Other options">
+          <p class="ticket__stub-title mq">Lost key?</p>
+          <p style="font-size: 14px; line-height: 1.45">Only Alex has it. Ask them to copy the invite link from Settings and send it again.</p>
+          <p style="font-size: 13px; line-height: 1.45; color: #6e2a2a">Keys look like H7QM-2XPA-… and come at the end of the link, after #k=</p>
+        </aside>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- A4 -->
+<section class="mock" id="A4">
+  <div class="mock__caption"><span class="mock__id">A4</span><h2 class="mock__title">Opened in Safari (or Firefox)</h2>
+    <p class="mock__note">Detected before anything else loads. The page keeps the full invite link, room key included, so copying it into Chrome loses nothing. The copy button turns into "Copied" for 2 s. Only Chrome is named: Edge would probably work, but version 1 is tested in Chrome only, so that's all the page promises. Edge isn't blocked.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="fake-browser">
+    <div class="fake-browser__bar" aria-hidden="true"><div class="fake-browser__dots"><i></i><i></i><i></i></div><div class="fake-browser__url">example.github.io</div></div>
+    <div class="fake-browser__body"><div class="screen" style="align-items: center">
+      <main class="screen__main">
+        <section class="ticket" aria-labelledby="a4-h" style="width: 880px">
+          <div class="ticket__main">
+            <p class="ticket__eyebrow">Alex saved you a seat, but first</p>
+            <h1 id="a4-h" class="ticket__title mq">Open this in<br>Chrome</h1>
+            <p class="ticket__body">PopcornSync needs Chrome to play 4K HDR movies and keep the two of you in sync. Your invite is part of the link, so nothing gets lost.</p>
+            <div class="field">
+              <label class="field__label" for="a4-link">Your invite link</label>
+              <div class="input-row"><input id="a4-link" class="input input--ticket" readonly value="https://example.github.io/popcornsync/#k=H7QM2XPA9KDET4RWZB8NC3VY6FJS&from=Alex"><button class="btn btn--ink" style="height: 50px" data-icon="copy">Copy link</button></div>
+              <p class="field__hint">Then open Chrome on this laptop and paste it into the address bar.</p>
+            </div>
+          </div>
+          <aside class="ticket__stub" aria-label="No Chrome?">
+            <p class="ticket__stub-title mq">No Chrome?</p>
+            <p style="font-size: 14px; line-height: 1.45">It’s free from google.com/chrome and takes a couple of minutes.</p>
+            <p style="font-size: 13px; line-height: 1.45; color: #6e2a2a">It works on Windows and Mac, and you don’t need a Google account.</p>
+          </aside>
+        </section>
+      </main>
+    </div></div>
+  </div></div></div>
+</section>
+
+<!-- A5 -->
+<section class="mock" id="A5">
+  <div class="mock__caption"><span class="mock__id">A5</span><h2 class="mock__title">This laptop can't play this kind of video</h2>
+    <p class="mock__note">Checked on first open, before joining, with Chrome's media capability check for 4K HDR video. "Check again" reruns it after an update. "Join anyway" still allows voice and chat, and the lobby repeats the warning next to the movie.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="a5-h" style="width: 900px">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">Alex saved you a seat, but first</p>
+          <h1 id="a5-h" class="ticket__title mq" style="font-size: 54px">This laptop can’t<br>play the movies yet</h1>
+          <p class="ticket__body">Alex’s movies are in 4K HDR, and the Chrome on this laptop can’t play that kind of video. Updating Chrome fixes it most of the time. If it doesn’t, this laptop’s graphics may be too old, and another laptop will work.</p>
+          <div style="display: flex; gap: 12px"><button class="btn btn--ink" data-icon="refresh">Check again</button><button class="btn btn--ink-outline">Join anyway</button></div>
+          <p class="field__hint">If you join anyway, you can still talk and chat with Alex. The movie won’t play here.</p>
+        </div>
+        <aside class="ticket__stub" aria-label="What was checked">
+          <p class="ticket__stub-title mq">Checked</p>
+          <ul class="checks" style="color: #1a0000">
+            <li data-icon="check">Chrome 131</li>
+            <li data-icon="check">Sound and microphone</li>
+            <li style="color: #550000; font-weight: 700" data-icon="close">4K HDR video</li>
+          </ul>
+          <p style="font-size: 13px; line-height: 1.45; color: #6e2a2a">To update: Chrome menu, then Help, then About Google Chrome.</p>
+        </aside>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- B1 -->
+<section class="mock" id="B1">
+  <div class="mock__caption"><span class="mock__id">B1</span><h2 class="mock__title">Host: make the room (first time only)</h2>
+    <p class="mock__note">What anyone sees on opening the site with no saved room and no key in the link. The other person's name and the note are optional and travel inside the invite link, so the invite can say who it's from without a server.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="b1-h" style="width: 900px">
+        <form class="ticket__main" onsubmit="return false">
+          <p class="ticket__eyebrow">Set up your room</p>
+          <h1 id="b1-h" class="ticket__title mq">A room<br>for two</h1>
+          <p class="ticket__body">A private room for you and one other person. It stays the same every time, so you only do this once.</p>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+            <div class="field"><label class="field__label" for="b1-you">Your name</label><input id="b1-you" class="input input--ticket" value="Sam"></div>
+            <div class="field"><label class="field__label" for="b1-them">Who’s it for? <span style="font-weight: 400">(optional)</span></label><input id="b1-them" class="input input--ticket" value="Alex"></div>
+          </div>
+          <div class="field"><label class="field__label" for="b1-note">A note on the invite <span style="font-weight: 400">(optional)</span></label><input id="b1-note" class="input input--ticket" value="Popcorn’s on me. Friday at 8?"></div>
+          <div><button class="btn btn--ink btn--lg">Make the room</button></div>
+        </form>
+        <aside class="ticket__stub" aria-label="How it works">
+          <p class="ticket__stub-title mq">How it works</p>
+          <ol class="ticket__list" style="font-size: 14px; gap: 10px"><li>1. Make the room.</li><li>2. Send Alex the link.</li><li>3. Pick a movie on this laptop.</li><li>4. It plays on both, in sync.</li></ol>
+          <p style="font-size: 13px; line-height: 1.45; color: #6e2a2a">No account and no upload. The room lives in its link.</p>
+        </aside>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- B2 -->
+<section class="mock" id="B2">
+  <div class="mock__caption"><span class="mock__id">B2</span><h2 class="mock__title">Host: room made, send the link</h2>
+    <p class="mock__note">The key is 140 random bits, shown in groups of four with a checksum at the end. The warning is plain about what the key protects. "Copied" replaces the button label for 2 s. The key is shown once here and is always available in Settings (F4).</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center; padding-top: 40px">
+    <header class="brand brand--lg"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" aria-labelledby="b2-h" style="width: 960px">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">Your room is ready</p>
+          <h1 id="b2-h" class="ticket__title ticket__title--md mq" style="font-size: 64px">Send Alex the link</h1>
+          <div class="field">
+            <label class="field__label" for="b2-link">Invite link</label>
+            <div class="input-row"><input id="b2-link" class="input input--ticket" readonly value="https://example.github.io/popcornsync/#k=H7QM2XPA9KDET4RWZB8NC3VY6FJS&from=Sam&to=Alex"><button class="btn btn--ink" style="height: 50px" data-icon="check">Copied</button></div>
+            <p class="field__hint">Send it in a private message, like a text. Alex opens it in Chrome and is in.</p>
+          </div>
+          <div class="field">
+            <span class="field__label">Room key</span>
+            <p class="key" style="color: #550000; font-weight: 700">H7QM-2XPA-9KDE-T4RW-ZB8N-C3VY-6FJS</p>
+          </div>
+          <div style="display: flex; gap: 12px; padding: 14px 16px; border: 2px solid #550000; border-radius: 4px; color: #1a0000; font-size: 14px; line-height: 1.45">
+            <span data-icon="lock" style="color: #550000"></span>
+            <p><strong>The key is the only lock on this room.</strong> Anyone who has it can join, watch with you and read your chat. Share it only with Alex. If it ever gets out, make a new room in Settings.</p>
+          </div>
+        </div>
+        <aside class="ticket__stub" aria-label="Next">
+          <p class="ticket__stub-title mq">Next</p>
+          <p style="font-size: 14px; line-height: 1.45">Head to the lobby and pick a movie while you wait for Alex.</p>
+          <button class="btn btn--ink" style="margin-top: auto">To the lobby</button>
+        </aside>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+</body>
+</html>

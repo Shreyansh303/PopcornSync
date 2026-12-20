@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: chat history and settings</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="first-run.html">First run</a><a href="lobby.html">Lobby</a><a href="watching.html">Watching</a><a href="panels.html" aria-current="page">Chat history and settings</a><a href="end-and-errors.html">End and errors</a><a href="../components.html">Components</a></nav>
+  <button class="btn btn--secondary" id="toggle-zones" aria-pressed="false">Show subtitle zone</button>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+
+<div class="gallery-intro">
+  <h1 class="mq">Chat history and settings</h1>
+  <p>Both open as a panel on the right. Panels push the movie left instead of covering it, so the subtitles stay clear and the movie keeps playing. Esc or the same key closes the panel and returns focus to where it was. The same panels open from the lobby.</p>
+</div>
+
+<!-- E1 -->
+<section class="mock" id="E1">
+  <div class="mock__caption"><span class="mock__id">E1</span><h2 class="mock__title">Chat history</h2>
+    <p class="mock__note">H opens it. Every message keeps the point in the movie when it was sent, which helps more than a clock time when you scroll back. The input at the bottom is the same chat as the pop-ups. History lives only on the two laptops; the note in the footer says so.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture" data-sub="We should have left before the frost."></div></div>
+    <aside class="panel" aria-labelledby="e1-h">
+      <header class="panel__header"><h2 id="e1-h" class="panel__title mq">Chat</h2><button class="icon-btn" aria-label="Close chat history (Esc)" data-icon="close"></button></header>
+      <div class="panel__body">
+        <ol class="msgs" aria-label="Messages">
+          <li class="msg-day">Friday, The Quiet Orchard</li>
+          <li class="msg"><span class="msg__who msg__who--b">Alex</span><p class="msg__text">popcorn ready, start whenever</p><span class="msg__time">In the lobby</span></li>
+          <li class="msg"><span class="msg__who msg__who--a">You</span><p class="msg__text">headphones on, go</p><span class="msg__time">In the lobby</span></li>
+          <li class="msg"><span class="msg__who msg__who--b">Alex</span><p class="msg__text">wait who’s the man with the ladder</p><span class="msg__time">At 0:14:52</span></li>
+          <li class="msg"><span class="msg__who msg__who--a">You</span><p class="msg__text">her uncle. keep watching</p><span class="msg__time">At 0:15:10</span></li>
+          <li class="msg"><span class="msg__who msg__who--b">Alex</span><p class="msg__text">the lanterns!!</p><span class="msg__time">At 1:11:20</span></li>
+          <li class="msg"><span class="msg__who msg__who--a">You</span><p class="msg__text">I told you this part was good</p><span class="msg__time">At 1:11:31</span></li>
+          <li class="msg"><span class="msg__who msg__who--b">Alex</span><p class="msg__text">ok you were right. is that the same orchard from the start?</p><span class="msg__time">At 1:11:58</span></li>
+        </ol>
+      </div>
+      <footer class="panel__footer">
+        <form class="chat-input" onsubmit="return false"><label class="sr-only" for="e1-msg">Message to Alex</label><input id="e1-msg" placeholder="Message Alex"><button class="icon-btn" aria-label="Send" style="width: 36px; height: 36px" data-icon="send"></button></form>
+        <p class="fine" style="display: flex; gap: 6px; align-items: center"><span data-icon="lock" data-icon-class="icon--sm"></span>Saved only on your two laptops.</p>
+      </footer>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E2 -->
+<section class="mock" id="E2">
+  <div class="mock__caption"><span class="mock__id">E2</span><h2 class="mock__title">Chat history, empty</h2>
+    <p class="mock__note">Before anyone has written anything, or after the chat was deleted. It says how to start, including the shortcut, instead of showing a blank panel.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture" data-sub="none"></div></div>
+    <aside class="panel" aria-labelledby="e2-h">
+      <header class="panel__header"><h2 id="e2-h" class="panel__title mq">Chat</h2><button class="icon-btn" aria-label="Close chat history (Esc)" data-icon="close"></button></header>
+      <div class="panel__body" style="justify-content: center; align-items: center">
+        <div class="empty">
+          <span data-icon="chat" data-icon-class="icon--lg" style="color: var(--color-text-subtle)"></span>
+          <h3 class="empty__title mq">No messages yet</h3>
+          <p class="empty__body">Say something to Alex. During the movie, press T to write without leaving the picture.</p>
+        </div>
+      </div>
+      <footer class="panel__footer">
+        <form class="chat-input" onsubmit="return false"><label class="sr-only" for="e2-msg">Message to Alex</label><input id="e2-msg" placeholder="Message Alex"><button class="icon-btn" aria-label="Send" style="width: 36px; height: 36px" data-icon="send"></button></form>
+        <p class="fine" style="display: flex; gap: 6px; align-items: center"><span data-icon="lock" data-icon-class="icon--sm"></span>Saved only on your two laptops.</p>
+      </footer>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E3 -->
+<section class="mock" id="E3">
+  <div class="mock__caption"><span class="mock__id">E3</span><h2 class="mock__title">Settings: you and sound</h2>
+    <p class="mock__note">S opens Settings. Four tabs, arrow keys move between them. Changes apply at once; there is no Save button. The mic level moves as you talk, so you can test it without asking Alex. Movie and voice volume are separate and only affect your laptop.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture"></div></div>
+    <aside class="panel" aria-labelledby="e3-h">
+      <header class="panel__header"><h2 id="e3-h" class="panel__title mq">Settings</h2><button class="icon-btn" aria-label="Close settings (Esc)" data-icon="close"></button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">You and sound</button><button class="tab" role="tab" aria-selected="false">Subtitles</button><button class="tab" role="tab" aria-selected="false">Storage</button><button class="tab" role="tab" aria-selected="false">Room and chat</button></div>
+      <div class="panel__body" role="tabpanel">
+        <div class="setting"><label class="setting__title" for="e3-name">Your name</label><input id="e3-name" class="input" value="Sam"><p class="setting__desc">Alex sees this on your ticket and your messages.</p></div>
+        <div class="setting"><label class="setting__title" for="e3-mic">Microphone</label><select id="e3-mic" class="select"><option>Headset microphone (USB)</option></select>
+          <div class="setting__row"><span class="fine" style="min-width: 64px">Your level</span><div class="meter" style="flex: 1" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+        <div class="setting"><label class="setting__title" for="e3-out">Sound comes out of</label><select id="e3-out" class="select"><option>Headphones (USB)</option></select><p class="setting__desc">Headphones stop Alex hearing the movie back through your microphone.</p></div>
+        <div class="setting"><span class="setting__title" id="e3-mv">Movie volume</span><input class="range" type="range" aria-labelledby="e3-mv" value="70" style="--fill: 70%"><span class="setting__title" id="e3-av">Alex’s voice</span><input class="range" type="range" aria-labelledby="e3-av" value="80" style="--fill: 80%"><p class="setting__desc">Separate from each other, so you can turn the movie up without Alex getting louder. ↑ and ↓ change the movie volume during the movie.</p></div>
+      </div>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E4 -->
+<section class="mock" id="E4">
+  <div class="mock__caption"><span class="mock__id">E4</span><h2 class="mock__title">Settings: subtitles</h2>
+    <p class="mock__note">The subtitles file is shared: whoever adds it, both see it. Size and background are just for you. The picture on the left updates live as you change size, which is why this panel pushes rather than covers.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture" data-sub="I kept the lantern lit, just in case." data-sub-size="l"></div></div>
+    <aside class="panel" aria-labelledby="e4-h">
+      <header class="panel__header"><h2 id="e4-h" class="panel__title mq">Settings</h2><button class="icon-btn" aria-label="Close settings (Esc)" data-icon="close"></button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">You and sound</button><button class="tab" role="tab" aria-selected="true">Subtitles</button><button class="tab" role="tab" aria-selected="false">Storage</button><button class="tab" role="tab" aria-selected="false">Room and chat</button></div>
+      <div class="panel__body" role="tabpanel">
+        <div class="setting"><span class="setting__title">Subtitles file, shared with Alex</span>
+          <div class="file-row"><span data-icon="cc" data-icon-class="icon--sm"></span><span class="file-row__name">The.Quiet.Orchard.en.srt</span><button class="btn btn--ghost btn--sm">Change</button><button class="btn btn--ghost btn--sm">Remove</button></div>
+          <p class="setting__desc">Added by you. Alex’s laptop got a copy.</p></div>
+        <div class="setting"><span class="setting__title">Timing, shared with Alex</span>
+          <div class="setting__row"><button class="icon-btn" aria-label="Earlier" data-icon="minus"></button><span class="stepper__value tnum" style="flex: none; min-width: 90px">+0.4 s</span><button class="icon-btn" aria-label="Later" data-icon="plus"></button><button class="btn btn--ghost btn--sm">Reset</button></div>
+          <p class="setting__desc">Showing 0.4 s later than the file says. [ and ] change it during the movie.</p></div>
+        <div class="setting"><span class="setting__title" id="e4-size">Size, just for you</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="e4-size"><label><input type="radio" name="e4s"><span>Small</span></label><label><input type="radio" name="e4s"><span>Medium</span></label><label><input type="radio" name="e4s" checked><span>Large</span></label><label><input type="radio" name="e4s"><span>Extra large</span></label></div></div>
+        <div class="setting"><div class="switch-row"><button class="switch" role="switch" aria-checked="false" aria-labelledby="e4-box"></button><div class="switch-row__text"><span id="e4-box" class="switch-row__title">Dark box behind subtitles</span><span class="switch-row__desc">Easier to read over bright scenes.</span></div></div></div>
+      </div>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E5 -->
+<section class="mock" id="E5">
+  <div class="mock__caption"><span class="mock__id">E5</span><h2 class="mock__title">Settings: storage</h2>
+    <p class="mock__note">For the viewer's laptop mostly. The rolling space is where the next minutes of the movie wait; 1 GB is the default and is enough when streaming. Sent-ahead movies are listed with their size and are deleted after the movie unless kept. The slow-connection choice sets what C6 does by default.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture"></div></div>
+    <aside class="panel" aria-labelledby="e5-h">
+      <header class="panel__header"><h2 id="e5-h" class="panel__title mq">Settings</h2><button class="icon-btn" aria-label="Close settings (Esc)" data-icon="close"></button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">You and sound</button><button class="tab" role="tab" aria-selected="false">Subtitles</button><button class="tab" role="tab" aria-selected="true">Storage</button><button class="tab" role="tab" aria-selected="false">Room and chat</button></div>
+      <div class="panel__body" role="tabpanel">
+        <div class="setting"><label class="setting__title" for="e5-limit">Space for the movie while streaming</label><select id="e5-limit" class="select"><option>1 GB (recommended)</option></select>
+          <div class="usage"><div class="progress" style="--value: 64%"><div class="progress__fill"></div></div><span class="tnum">Using 640 MB right now, about 2 minutes ahead. Watched parts are deleted as you go.</span></div></div>
+        <div class="setting"><span class="setting__title">Movies sent ahead</span>
+          <div class="file-row"><span data-icon="film" data-icon-class="icon--sm"></span><span class="file-row__name">The Quiet Orchard</span><span class="fine tnum">61 GB</span><button class="btn btn--ghost btn--sm">Delete</button></div>
+          <div class="switch-row"><button class="switch" role="switch" aria-checked="false" aria-labelledby="e5-keep"></button><div class="switch-row__text"><span id="e5-keep" class="switch-row__title">Keep it after the movie</span><span class="switch-row__desc">Off: it’s deleted when the movie ends. On: watch it again without waiting.</span></div></div></div>
+        <div class="setting"><label class="setting__title" for="e5-slow">When the connection is too slow to stream</label><select id="e5-slow" class="select"><option>Ask each time (recommended)</option><option>Always send the movie ahead</option><option>Always stream anyway</option></select><p class="setting__desc">Used when the connection test says the movie would keep pausing. Set on the host’s laptop.</p></div>
+        <div class="setting"><span class="setting__title">This laptop</span><p class="setting__desc tnum">140 GB free. PopcornSync is using 61.6 GB.</p></div>
+      </div>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E6 -->
+<section class="mock" id="E6">
+  <div class="mock__caption"><span class="mock__id">E6</span><h2 class="mock__title">Settings: room and chat</h2>
+    <p class="mock__note">Where the invite link lives after setup. The key stays hidden until "Show" is pressed. The two actions that can't be undone are set apart at the bottom and each asks first (E7, E8).</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture"></div></div>
+    <aside class="panel" aria-labelledby="e6-h">
+      <header class="panel__header"><h2 id="e6-h" class="panel__title mq">Settings</h2><button class="icon-btn" aria-label="Close settings (Esc)" data-icon="close"></button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">You and sound</button><button class="tab" role="tab" aria-selected="false">Subtitles</button><button class="tab" role="tab" aria-selected="false">Storage</button><button class="tab" role="tab" aria-selected="true">Room and chat</button></div>
+      <div class="panel__body" role="tabpanel">
+        <div class="setting"><span class="setting__title">Invite link</span><button class="btn btn--secondary" data-icon="copy">Copy invite link</button><p class="setting__desc">Send it to Alex if they lost it or got a new laptop.</p></div>
+        <div class="setting"><span class="setting__title">Room key</span><div class="setting__row"><span class="key tnum" style="font-size: 14px; letter-spacing: 0; white-space: nowrap">••••-••••-••••-••••-••••-••••-••••</span><button class="btn btn--ghost btn--sm" data-icon="eye">Show</button></div><p class="setting__desc">The only lock on this room. Anyone with it can join and read your chat.</p></div>
+        <div class="setting"><span class="setting__title">Chat history</span><p class="setting__desc">142 messages, saved on this laptop and Alex’s.</p><div><button class="btn btn--danger btn--sm" data-icon="trash">Delete chat history</button></div></div>
+        <div class="setting"><span class="setting__title">New room</span><p class="setting__desc">Makes a new key. The old link stops working, so you’ll need to send Alex a new one.</p><div><button class="btn btn--danger btn--sm" data-icon="key">Make a new room</button></div></div>
+      </div>
+    </aside>
+  </div></div>
+</section>
+
+<!-- E7 -->
+<section class="mock" id="E7">
+  <div class="mock__caption"><span class="mock__id">E7</span><h2 class="mock__title">Confirm: make a new room</h2>
+    <p class="mock__note">Focus starts on the safe choice. The consequence is spelled out with Alex's name. Chat history stays unless deleted separately.</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture" data-sub="none"></div></div>
+    <aside class="panel" aria-hidden="true"><header class="panel__header"><h2 class="panel__title mq">Settings</h2></header></aside>
+    <div class="backdrop">
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="e7-h" aria-describedby="e7-b">
+        <h2 id="e7-h" class="dialog__title mq">Make a new room?</h2>
+        <p id="e7-b" class="dialog__body">Alex’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays.</p>
+        <div class="dialog__actions"><button class="btn btn--ink-outline is-focus">Keep this room</button><button class="btn btn--ink">Make a new room</button></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- E8 -->
+<section class="mock" id="E8">
+  <div class="mock__caption"><span class="mock__id">E8</span><h2 class="mock__title">Confirm: delete chat history</h2>
+    <p class="mock__note">Deletes on both laptops, because a copy left on one would surprise the person who asked. Alex sees a note: "You deleted the chat history".</p></div>
+  <div class="frame-wrap"><div class="frame frame--split">
+    <div class="player"><div data-kit="picture" data-sub="none"></div></div>
+    <aside class="panel" aria-hidden="true"><header class="panel__header"><h2 class="panel__title mq">Settings</h2></header></aside>
+    <div class="backdrop">
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="e8-h" aria-describedby="e8-b">
+        <h2 id="e8-h" class="dialog__title mq">Delete all 142 messages?</h2>
+        <p id="e8-b" class="dialog__body">They’re deleted from this laptop and from Alex’s. This can’t be undone.</p>
+        <div class="dialog__actions"><button class="btn btn--ink-outline is-focus">Keep them</button><button class="btn btn--ink" data-icon="trash">Delete for both</button></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+</body>
+</html>

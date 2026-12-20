@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: watching</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="first-run.html">First run</a><a href="lobby.html">Lobby</a><a href="watching.html" aria-current="page">Watching</a><a href="panels.html">Chat history and settings</a><a href="end-and-errors.html">End and errors</a><a href="../components.html">Components</a></nav>
+  <button class="btn btn--secondary" id="toggle-zones" aria-pressed="false">Show subtitle zone</button>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+
+<div class="gallery-intro">
+  <h1 class="mq">Watching</h1>
+  <p>Full screen, a 2.39:1 movie letterboxed in a 16:10 laptop screen. The bottom 20% of the picture belongs to subtitles: press "Show subtitle zone" to see it. Only the control bar may cross it. Notes go top-centre, chat on the right above the zone, state cards in the middle of the picture. Unless a frame says otherwise you are the host and Alex is the rose ticket.</p>
+</div>
+
+<!-- D1 -->
+<section class="mock" id="D1">
+  <div class="mock__caption"><span class="mock__id">D1</span><h2 class="mock__title">Playing, controls shown</h2>
+    <p class="mock__note">Controls appear on any mouse move or key press and hide after 3 s of stillness while playing. Hovering the seek bar shows the time under the pointer; the rose band is what's already on this laptop, so jumping there is instant.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div><div data-kit="top"></div>
+    <div data-kit="controls" data-tip="1:20:00" data-tip-at="67.4%" data-seek-hover="1"></div>
+  </div></div></div>
+</section>
+
+<!-- D2 -->
+<section class="mock" id="D2">
+  <div class="mock__caption"><span class="mock__id">D2</span><h2 class="mock__title">Playing, controls hidden</h2>
+    <p class="mock__note">Nothing but the movie. The pointer hides too. There's no permanent status icon: if the connection is fine there's nothing to say.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div>
+  </div></div></div>
+</section>
+
+<!-- D3 -->
+<section class="mock" id="D3">
+  <div class="mock__caption"><span class="mock__id">D3</span><h2 class="mock__title">Chat pop-ups while watching</h2>
+    <p class="mock__note">New messages slide in on the right, above the subtitle zone, newest at the bottom, at most three. Each stays 5 s plus 60 ms per character (up to 12 s), then fades over 600 ms. Older ones dim as new ones arrive. Chat never pauses the movie.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="We should have left before the frost."></div>
+    <div class="layer-chat" aria-live="polite">
+      <p class="bubble bubble--b bubble--fading"><span class="bubble__who">Alex</span>the lanterns!!</p>
+      <p class="bubble bubble--a"><span class="bubble__who">You</span>I told you this part was good</p>
+      <p class="bubble bubble--b slide-enter"><span class="bubble__who">Alex</span>ok you were right. is that the same orchard from the start?</p>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D4 -->
+<section class="mock" id="D4">
+  <div class="mock__caption"><span class="mock__id">D4</span><h2 class="mock__title">Writing a message</h2>
+    <p class="mock__note">T or Enter opens the box; the movie keeps playing for both. Enter sends, Esc closes without sending and keeps the draft. While the box is open, Space types a space instead of pausing. Alex sees "You're typing" in the same spot.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="We should have left before the frost."></div>
+    <div class="layer-chat">
+      <p class="bubble bubble--b"><span class="bubble__who">Alex</span>ok you were right. is that the same orchard from the start?</p>
+      <p class="typing" aria-live="polite"><span class="dot" style="width: 6px; height: 6px"></span>Alex is typing</p>
+      <form class="chat-input" onsubmit="return false">
+        <label class="sr-only" for="d4-msg">Message to Alex</label>
+        <input id="d4-msg" value="yes, look at the well on the left" autocomplete="off">
+        <button class="icon-btn" aria-label="Send" style="width: 36px; height: 36px" data-icon="send"></button>
+      </form>
+      <p class="chat-input__hint">Enter to send. Esc to close. The movie keeps playing.</p>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D5 -->
+<section class="mock" id="D5">
+  <div class="mock__caption"><span class="mock__id">D5</span><h2 class="mock__title">Who did it: Alex paused</h2>
+    <p class="mock__note">Every shared action (play, pause, jump, subtitle timing) shows a note for 2.5 s with the person's own ticket colour on the left. Notes show on both laptops: on Alex's this one reads "You paused at 1:12:03". The controls show while paused.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div><div data-kit="top"></div>
+    <div class="layer-notes" role="status"><p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="pause">paused at 1:12:03</span></p></div>
+    <div data-kit="controls" data-paused="true"></div>
+  </div></div></div>
+</section>
+
+<!-- D6 -->
+<section class="mock" id="D6">
+  <div class="mock__caption"><span class="mock__id">D6</span><h2 class="mock__title">Two actions at once: the last one wins</h2>
+    <p class="mock__note">You pressed play and Alex pressed pause 0.4 s later. Both laptops apply the later action and say so in one note, so neither of you thinks the button is broken. Anything within 1 s of the other person's action gets "just after you".</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div><div data-kit="top"></div>
+    <div class="layer-notes" role="status"><p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="pause">paused, just after you pressed play</span></p></div>
+    <div data-kit="controls" data-paused="true"></div>
+  </div></div></div>
+</section>
+
+<!-- D7 -->
+<section class="mock" id="D7">
+  <div class="mock__caption"><span class="mock__id">D7</span><h2 class="mock__title">Alex jumped back</h2>
+    <p class="mock__note">Jumps say where from, so the other person can find their place again. Several presses of ← or → within 1.5 s merge into one note ("jumped back 30 s") instead of stacking.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div>
+    <div class="layer-notes" role="status"><p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="back">jumped back to 1:02:40 <span class="note__aside">&nbsp;from 1:12:03</span></span></p></div>
+  </div></div></div>
+</section>
+
+<!-- D8 -->
+<section class="mock" id="D8">
+  <div class="mock__caption"><span class="mock__id">D8</span><h2 class="mock__title">Catching up: paused for both</h2>
+    <p class="mock__note">When either laptop runs short, both pause, so you stay in sync. Under 0.8 s nothing shows; after that this card. After 10 s it adds the reason and a way out. The ring fills as the next part arrives.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div class="state-card" role="status" aria-live="polite">
+      <div class="state-card__head">
+        <svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring__track" cx="32" cy="32" r="27"/><circle class="ring__fill" cx="32" cy="32" r="27" stroke-dasharray="169.6" stroke-dashoffset="64"/></svg>
+        <h2 class="state-card__title mq">Catching up</h2>
+      </div>
+      <p class="state-card__body">Paused for both of you while the next part of the movie reaches Alex. It’s been slow for a few minutes. If it keeps happening, sending the movie ahead fixes it.</p>
+      <div class="state-card__actions"><button class="btn btn--secondary btn--sm" data-icon="download">Send the rest ahead</button><button class="btn btn--ghost btn--sm">Keep streaming</button></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D9 -->
+<section class="mock" id="D9">
+  <div class="mock__caption"><span class="mock__id">D9</span><h2 class="mock__title">Back in 2</h2>
+    <p class="mock__note">After any pause neither of you chose (catching up, reconnecting), play resumes after a 2 s countdown, so nobody is caught mid-sip. Either person can press Space to start right away or to stay paused.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div>
+    <div class="state-card" role="status" style="width: 360px; align-items: center; text-align: center">
+      <h2 class="state-card__title mq" style="font-size: 48px">Back in 2</h2>
+      <p class="state-card__body">Space to start now, or to stay paused.</p>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D10 -->
+<section class="mock" id="D10">
+  <div class="mock__caption"><span class="mock__id">D10</span><h2 class="mock__title">Subtitle timing, shared</h2>
+    <p class="mock__note">Subtitle timing turns the control bar into a timing bar, so nothing covers the subtitles you're lining up. Each press moves them 0.1 s; holding repeats. [ and ] work at any time without opening it. The value is the same on both laptops, and Alex sees "You moved subtitles 0.4 s later".</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="I kept the lantern lit, just in case."></div><div data-kit="top"></div>
+    <div data-kit="controls" data-open="timing" data-timing="+0.4 s" data-timing-hint="Showing 0.4 s later"></div>
+  </div></div></div>
+</section>
+
+<!-- D11 -->
+<section class="mock" id="D11">
+  <div class="mock__caption"><span class="mock__id">D11</span><h2 class="mock__title">Voice: Alex talking, you muted</h2>
+    <p class="mock__note">Voice is on by default. The talking person's chip gets a ring, quiet enough to leave on all movie. M mutes and unmutes you; the mic button turns white when you're muted and your chip shows the crossed-out mic.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div><div data-kit="top" data-speaking="b" data-a-mic="muted"></div>
+    <div class="layer-notes" role="status"><p class="note"><span class="note__who note__who--a mq">You</span><span class="note__what" data-icon="mic-off">muted. Press M to talk.</span></p></div>
+    <div data-kit="controls" data-voice="muted"></div>
+  </div></div></div>
+</section>
+
+<!-- D12 -->
+<section class="mock" id="D12">
+  <div class="mock__caption"><span class="mock__id">D12</span><h2 class="mock__title">Microphone blocked</h2>
+    <p class="mock__note">Opens under your own chip when you press M or the mic button and Chrome blocks the microphone. It's at the top so it never covers subtitles. Steps are for full screen, where the address bar is hidden. The mic button carries a rose dot until it's fixed.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div><div data-kit="top" data-a-mic="denied"></div>
+    <div class="popover" role="dialog" aria-labelledby="d12-h" style="top: 78px; right: 40px; width: 380px">
+      <p id="d12-h" class="popover__title">Chrome is blocking your microphone</p>
+      <ol style="display: flex; flex-direction: column; gap: 6px; color: var(--color-text-muted); line-height: 1.45">
+        <li>1. Press F to leave full screen.</li>
+        <li>2. Click the icon at the left of the address bar.</li>
+        <li>3. Turn Microphone on, then come back here.</li>
+      </ol>
+      <p class="fine">The movie keeps playing for both of you, and chat still works.</p>
+      <div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn btn--ghost btn--sm">Not now</button><button class="btn btn--secondary btn--sm" data-icon="refresh">Try again</button></div>
+    </div>
+    <div data-kit="controls" data-voice="denied"></div>
+  </div></div></div>
+</section>
+
+<!-- D13 -->
+<section class="mock" id="D13">
+  <div class="mock__caption"><span class="mock__id">D13</span><h2 class="mock__title">Reconnecting to Alex</h2>
+    <p class="mock__note">The link dropped. The movie pauses on both laptops at the same frame. Retries quietly for up to 60 s, then D14. When it's back: "Alex is back" note, then Back in 2.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div data-kit="top" data-b="away" data-b-away="reconnecting"></div>
+    <div class="state-card" role="status">
+      <div class="state-card__head"><span class="spinner" style="width: 32px; height: 32px; border-width: 3px"></span><h2 class="state-card__title mq">Reconnecting to Alex</h2></div>
+      <p class="state-card__body">Paused at 1:12:03 for both of you. It picks up from here as soon as you’re connected again. Usually a few seconds.</p>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D14 -->
+<section class="mock" id="D14">
+  <div class="mock__caption"><span class="mock__id">D14</span><h2 class="mock__title">Lost Alex</h2>
+    <p class="mock__note">After 60 s without Alex. The host chooses; the default (focused) is to wait. If the host keeps watching, Alex rejoins at the host's spot when they're back, with a note saying how much they missed.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div data-kit="top" data-b="away" data-b-away="left"></div>
+    <div class="state-card" role="alertdialog" aria-labelledby="d14-h">
+      <div class="state-card__head"><span data-icon="wifi-off" data-icon-class="icon--lg" style="color: var(--color-rose)"></span><h2 id="d14-h" class="state-card__title mq">Alex dropped out</h2></div>
+      <p class="state-card__body">Alex’s laptop stopped answering a minute ago. It could be their Wi-Fi, or the tab was closed. When Alex opens the invite again, they come straight back here.</p>
+      <div class="state-card__actions"><button class="btn btn--primary btn--sm is-focus">Wait for Alex</button><button class="btn btn--secondary btn--sm">Keep watching alone</button></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D15 -->
+<section class="mock" id="D15">
+  <div class="mock__caption"><span class="mock__id">D15</span><h2 class="mock__title">Viewer: Alex's laptop went to sleep</h2>
+    <p class="mock__note">From the viewer's laptop (Alex is hosting, so Alex is the white chip). The host's laptop stops sending without warning when it sleeps or the tab is discarded. The viewer gets the reason in plain words and doesn't have to do anything.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div data-kit="top" data-me="b" data-b="away" data-b-away="asleep"></div>
+    <div class="state-card" role="status">
+      <div class="state-card__head"><span data-icon="moon" data-icon-class="icon--lg"></span><h2 class="state-card__title mq">Alex’s laptop is asleep</h2></div>
+      <p class="state-card__body">The movie comes from Alex’s laptop, and it stopped sending. It’s paused here at 1:12:03 and carries on when Alex’s laptop wakes up. You can still send Alex a chat message.</p>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D16 -->
+<section class="mock" id="D16">
+  <div class="mock__caption"><span class="mock__id">D16</span><h2 class="mock__title">Host: keep this laptop awake</h2>
+    <p class="mock__note">The host's laptop serves the movie, so its warnings are about Alex too. Shown in the notes spot at 15% battery (not plugged in), and as a note when the host comes back to the tab after leaving it hidden for over a minute. Screen sleep is held off with Wake Lock while playing.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div>
+    <div class="layer-notes" role="alert"><p class="toast"><span data-icon="battery"></span><span>Battery at 15%. Plug in: if this laptop sleeps, the movie stops for Alex too.</span><button class="btn btn--ink-outline btn--sm">OK</button></p></div>
+  </div></div></div>
+</section>
+
+<!-- D16b -->
+<section class="mock" id="D16b">
+  <div class="mock__caption"><span class="mock__id">D16b</span><h2 class="mock__title">Host: back after leaving the tab</h2>
+    <p class="mock__note">While the host's tab is hidden the movie keeps going, but nothing in the page can be seen, so the warning goes in the tab itself: its title becomes "Alex is watching. Keep this tab open". When the host comes back after more than a minute away, this note says why it matters. It never shows on the viewer's laptop.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div>
+    <div class="layer-notes" role="status"><p class="toast"><span data-icon="tab"></span><span>Welcome back. Keep this tab open while you watch: the movie plays to Alex from here.</span><button class="btn btn--ink-outline btn--sm">OK</button></p></div>
+  </div></div></div>
+</section>
+
+<!-- D17 -->
+<section class="mock" id="D17">
+  <div class="mock__caption"><span class="mock__id">D17</span><h2 class="mock__title">Viewer: out of space</h2>
+    <p class="mock__note">From the viewer's laptop. PopcornSync keeps the next few minutes on disk and deletes what's been watched; if the disk is completely full even that fails. Paused for both. Alex sees "Alex's laptop is out of space" with the same numbers.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div data-kit="top" data-me="b"></div>
+    <div class="state-card" role="alertdialog" aria-labelledby="d17-h">
+      <div class="state-card__head"><span data-icon="storage" data-icon-class="icon--lg" style="color: var(--color-rose)"></span><h2 id="d17-h" class="state-card__title mq">This laptop is full</h2></div>
+      <p class="state-card__body">The movie needs about 2 GB free here to keep playing smoothly, and there’s 140 MB. Empty the Recycle Bin or delete a few large files, then try again. Paused for both of you.</p>
+      <div class="state-card__actions"><button class="btn btn--primary btn--sm" data-icon="refresh">Try again</button></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D18 -->
+<section class="mock" id="D18">
+  <div class="mock__caption"><span class="mock__id">D18</span><h2 class="mock__title">Host: the movie file can't be read</h2>
+    <p class="mock__note">The file was moved, renamed or on a drive that was unplugged. The browser can't reopen it alone, so the host chooses it again and everything continues from the same second. Alex sees "Alex needs to find the movie file again".</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture" data-sub="none"></div><div class="player__dim"></div>
+    <div data-kit="top"></div>
+    <div class="state-card" role="alertdialog" aria-labelledby="d18-h">
+      <div class="state-card__head"><span data-icon="folder" data-icon-class="icon--lg" style="color: var(--color-rose)"></span><h2 id="d18-h" class="state-card__title mq">Can’t find the movie</h2></div>
+      <p class="state-card__body">The file was moved, renamed or its drive unplugged. Choose it again and you’ll both carry on from 1:12:03.</p>
+      <div class="state-card__actions"><button class="btn btn--primary btn--sm is-focus" data-icon="folder">Choose the file</button></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- D19 -->
+<section class="mock" id="D19">
+  <div class="mock__caption"><span class="mock__id">D19</span><h2 class="mock__title">Keyboard shortcuts</h2>
+    <p class="mock__note">? opens it, Esc or ? closes it. It doesn't pause the movie, and it sits high on the screen so subtitles stay visible.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player">
+    <div data-kit="picture"></div>
+    <div class="backdrop" style="align-items: flex-start; padding-top: 72px; background: linear-gradient(180deg, rgba(0,0,0,.65) 0%, rgba(0,0,0,.65) 62%, transparent 70%)">
+      <section class="help" role="dialog" aria-modal="true" aria-labelledby="d19-h">
+        <div style="display: flex; align-items: center"><h2 id="d19-h" class="mq" style="font-size: 34px; flex: 1">Keyboard shortcuts</h2><button class="icon-btn" aria-label="Close (Esc)" data-icon="close"></button></div>
+        <dl class="help__grid">
+          <div class="help__item"><dt>Play or pause, for both</dt><dd class="help__keys"><kbd class="kbd">Space</kbd><kbd class="kbd">K</kbd></dd></div>
+          <div class="help__item"><dt>Chat</dt><dd class="help__keys"><kbd class="kbd">T</kbd><kbd class="kbd">Enter</kbd></dd></div>
+          <div class="help__item"><dt>Back or ahead 10 s</dt><dd class="help__keys"><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd></dd></div>
+          <div class="help__item"><dt>Chat history</dt><dd class="help__keys"><kbd class="kbd">H</kbd></dd></div>
+          <div class="help__item"><dt>Movie volume</dt><dd class="help__keys"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd></dd></div>
+          <div class="help__item"><dt>Full screen</dt><dd class="help__keys"><kbd class="kbd">F</kbd></dd></div>
+          <div class="help__item"><dt>Mute or unmute your voice</dt><dd class="help__keys"><kbd class="kbd">M</kbd></dd></div>
+          <div class="help__item"><dt>Settings</dt><dd class="help__keys"><kbd class="kbd">S</kbd></dd></div>
+          <div class="help__item"><dt>Subtitles on or off</dt><dd class="help__keys"><kbd class="kbd">C</kbd></dd></div>
+          <div class="help__item"><dt>This list</dt><dd class="help__keys"><kbd class="kbd">?</kbd></dd></div>
+          <div class="help__item"><dt>Subtitles earlier or later, for both</dt><dd class="help__keys"><kbd class="kbd">[</kbd><kbd class="kbd">]</kbd></dd></div>
+          <div class="help__item"><dt>Close whatever is open</dt><dd class="help__keys"><kbd class="kbd">Esc</kbd></dd></div>
+        </dl>
+        <p class="fine">Shortcuts pause while you’re typing a message.</p>
+      </section>
+    </div>
+  </div></div></div>
+</section>
+</body>
+</html>

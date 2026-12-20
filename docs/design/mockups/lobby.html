@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: lobby</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="first-run.html">First run</a><a href="lobby.html" aria-current="page">Lobby</a><a href="watching.html">Watching</a><a href="panels.html">Chat history and settings</a><a href="end-and-errors.html">End and errors</a><a href="../components.html">Components</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+
+<div class="gallery-intro">
+  <h1 class="mq">Lobby</h1>
+  <p>Where the two of you meet before the movie. The marquee shows tonight's movie; each person has an "Admit one" ticket that gets a READY stamp. The movie plays from the host's laptop, but either of you can press Start once you're both ready. In the host frames you are the host and Alex is watching from home; in C4 and C8 you are the viewer and Alex is the host.</p>
+</div>
+
+<!-- C1 -->
+<section class="mock" id="C1">
+  <div class="mock__caption"><span class="mock__id">C1</span><h2 class="mock__title">Host: no movie yet, waiting for Alex</h2>
+    <p class="mock__note">The host's home screen on every visit after setup. Both jobs can happen in either order. The empty ticket for Alex carries the one action that helps: send the link again. Dropping a file anywhere on the window also works.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="connecting"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t here yet</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee marquee--dim" style="width: var(--content-width)" aria-labelledby="c1-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <h1 id="c1-h" class="marquee__title mq" style="font-size: 64px; color: var(--color-on-marquee-muted)">Not chosen yet</h1>
+          <div class="drop">
+            <span data-icon="film" data-icon-class="icon--lg" style="color: var(--color-on-marquee-muted)"></span>
+            <p class="drop__text"><strong>Choose a movie from this laptop</strong>Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</p>
+            <button class="btn btn--primary" data-icon="folder">Choose movie</button>
+          </div>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's coming">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--pending mq">Pick a movie</span></div></li>
+          <li class="person person--empty"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Not here yet. This changes as soon as Alex opens the invite.</span>
+            <div class="person__stamp-row"><button class="btn btn--secondary btn--sm" data-icon="copy">Copy invite link</button></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why"><strong>Start</strong> unlocks when you’ve picked a movie and Alex is here and ready.</p>
+          <button class="btn btn--primary btn--lg" disabled aria-describedby="c1-why">Start the movie</button>
+          <p id="c1-why" class="fine">Waiting for: a movie, and Alex.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C2 -->
+<section class="mock" id="C2">
+  <div class="mock__caption"><span class="mock__id">C2</span><h2 class="mock__title">Host: movie checked, Alex is here but not ready</h2>
+    <p class="mock__note">The title comes from the file name. The checks found the length, picture, sound and a matching subtitles file, and Alex's browser confirmed it can play this kind of video. The connection test came back fast enough to stream. Alex's ticket shows what they're doing right now. Start stays disabled with the reason written under it, never a mystery greyed-out button.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee" style="width: var(--content-width)" aria-labelledby="c2-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <div class="movie-row">
+            <h1 id="c2-h" class="marquee__title mq">The Quiet Orchard</h1>
+            <div class="movie-row__actions"><button class="btn btn--secondary btn--sm">Change movie</button></div>
+          </div>
+          <ul class="chips"><li class="chip">1 h 58 min</li><li class="chip">4K HDR</li><li class="chip">5.1 sound</li><li class="chip">Subtitles: English (.srt), found next to the movie</li><li class="chip">Plays on Alex’s laptop</li></ul>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's coming">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span>
+            <div class="person__stamp-row"><span class="stamp mq">Ready</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here. Checking their sound and headphones.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why">You can talk now. Your voice is on and Alex can hear you.</p>
+          <button class="btn btn--primary btn--lg" disabled aria-describedby="c2-why">Start the movie</button>
+          <p id="c2-why" class="fine">Waiting for Alex to say they’re ready.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C3 -->
+<section class="mock" id="C3">
+  <div class="mock__caption"><span class="mock__id">C3</span><h2 class="mock__title">Host: both ready</h2>
+    <p class="mock__note">Alex's READY stamp lands with the 320 ms stamp motion (a plain fade under reduced motion) and focus moves to Start. Start shows on both laptops and whoever presses it first starts the movie; Enter works too. Starting goes full screen on both laptops after a 3-2-1 on the marquee.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee" style="width: var(--content-width)" aria-labelledby="c3-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <div class="movie-row">
+            <h1 id="c3-h" class="marquee__title mq">The Quiet Orchard</h1>
+            <div class="movie-row__actions"><button class="btn btn--secondary btn--sm">Change movie</button></div>
+          </div>
+          <ul class="chips"><li class="chip">1 h 58 min</li><li class="chip">4K HDR</li><li class="chip">5.1 sound</li><li class="chip">Subtitles: English (.srt), found next to the movie</li><li class="chip">Plays on Alex’s laptop</li></ul>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's coming">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span>
+            <div class="person__stamp-row"><span class="stamp mq">Ready</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here, with headphones on.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--tilt-right mq">Ready</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why">Starts from the beginning. It goes full screen on both laptops.</p>
+          <button class="btn btn--primary btn--lg is-focus">Start the movie</button>
+          <p class="fine">Press Enter to start.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C4 -->
+<section class="mock" id="C4">
+  <div class="mock__caption"><span class="mock__id">C4</span><h2 class="mock__title">Viewer: Alex is choosing a movie</h2>
+    <p class="mock__note">The same lobby from the other laptop. Alex made the room, so Alex's ticket is white here too and yours is rose: the colours belong to people, not to "me", so a screenshot from either laptop reads the same. "I'm ready" is the viewer's one job; once both are ready this button becomes Start, as in C3. Either person can host; "choose one yourself" swaps roles for tonight.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee marquee--dim" style="width: var(--content-width)" aria-labelledby="c4-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <h1 id="c4-h" class="marquee__title mq" style="font-size: 64px">Alex is choosing</h1>
+          <p class="drop__text" style="flex: none">It shows up here as soon as Alex picks one, and plays straight from Alex’s laptop. You don’t need a copy.</p>
+          <p class="marquee__meta">Have a movie on this laptop instead?&nbsp;<button class="btn btn--ghost btn--sm" style="padding: 0 4px">Choose one yourself</button></p>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's coming">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Hosting tonight.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--pending mq">Picking a movie</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Wear headphones so Alex doesn’t hear the movie twice.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--pending mq">Not ready</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why">When you’re both ready, either of you can start. You can talk now.</p>
+          <button class="btn btn--primary btn--lg" data-icon="check">I’m ready</button>
+          <p class="fine">Shortcut: R</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C5 -->
+<section class="mock" id="C5">
+  <div class="mock__caption"><span class="mock__id">C5</span><h2 class="mock__title">Movie check failed: Dolby Vision only</h2>
+    <p class="mock__note">Checks run the moment a file is chosen, on the host's laptop, in a few seconds. Each failure says what's wrong with this file and what to get instead. Other failures use the same card: "isn't a video PopcornSync can play" (wrong format) and "can't be read" (damaged or still downloading). The full set is in microcopy.md.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee marquee--dim" style="width: var(--content-width)" aria-labelledby="c5-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">This file won’t play</p>
+          <h1 id="c5-h" class="marquee__title mq" style="font-size: 56px">The.Quiet.Orchard.2160p.DV.mkv</h1>
+          <div class="movie-row" style="align-items: center">
+            <ul class="chips"><li class="chip">1 h 58 min</li><li class="chip">4K</li><li class="chip">Dolby Vision only</li></ul>
+            <div class="movie-row__actions"><button class="btn btn--primary btn--sm" data-icon="folder">Choose another file</button></div>
+          </div>
+        </div>
+      </section>
+      <section class="check-card" aria-labelledby="c5-why" role="alert">
+        <div>
+          <h2 id="c5-why" class="mq">Why it won’t play</h2>
+          <p>This copy is in Dolby Vision only, a kind of HDR that Chrome can’t show. Colours would come out green and purple.</p>
+          <p>Look for a version of the movie labelled <strong style="color: #fff">HDR10</strong> or <strong style="color: #fff">HDR</strong>. Files labelled “DV HDR10” work too.</p>
+        </div>
+        <div>
+          <h2 class="mq">Checked</h2>
+          <ul class="checks">
+            <li data-icon="check">MKV file, readable</li>
+            <li data-icon="check">4K picture, 1 h 58 min</li>
+            <li data-icon="check">Sound: 5.1, plays as stereo</li>
+            <li data-state="fail" data-icon="close">HDR type: Dolby Vision only</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C6 -->
+<section class="mock" id="C6">
+  <div class="mock__caption"><span class="mock__id">C6</span><h2 class="mock__title">Host: connection too slow to stream, offer to send it ahead</h2>
+    <p class="mock__note">The connection test runs as soon as both are here and a movie is chosen (about 10 s, shown as a progress chip). When the measured speed is under what this file needs, the host sees the choice plainly. Streaming anyway is allowed; it just pauses more.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="1"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee" style="width: var(--content-width)" aria-labelledby="c6-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <h1 id="c6-h" class="marquee__title mq">The Quiet Orchard</h1>
+          <div class="speed" aria-label="Connection speed compared with what the movie needs">
+            <div class="speed__bar"><div class="speed__fill" style="width: 30%"></div><div class="speed__need" style="left: 70%"></div></div>
+            <div class="speed__legend"><span>Your link to Alex: about 18 Mbps</span><span>This movie needs about 42 Mbps</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="check-card" aria-labelledby="c6-q" style="grid-template-columns: 1.3fr 1fr; align-items: center">
+        <div>
+          <h2 id="c6-q" class="mq">Send it to Alex first?</h2>
+          <p>The connection between your laptops is slower than this movie needs, so it would keep pausing. Sending it ahead takes about <strong style="color: #fff">1 h 20 min</strong>, and you can start before it’s finished, once enough has arrived to play through.</p>
+          <p>It needs 61 GB of space on Alex’s laptop. Alex is asked first.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <button class="btn btn--primary" data-icon="download">Send it ahead</button>
+          <button class="btn btn--secondary">Stream anyway</button>
+          <p class="fine">Or pick a smaller copy of the movie, such as 1080p.</p>
+        </div>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C7 -->
+<section class="mock" id="C7">
+  <div class="mock__caption"><span class="mock__id">C7</span><h2 class="mock__title">Host: sending ahead, in progress</h2>
+    <p class="mock__note">The marquee becomes a progress board. "Start early" unlocks when what's arrived plus what will arrive during the movie covers the whole runtime with a 10-minute margin. The tab must stay open; the warning says so in words. Wake Lock keeps the screen on while sending.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="1"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee" style="width: var(--content-width)" aria-labelledby="c7-h">
+        <div class="marquee__inner">
+          <div class="marquee__row"><p class="marquee__eyebrow mq">Sending to Alex</p><p class="marquee__meta tnum">23.4 of 61 GB</p></div>
+          <h1 id="c7-h" class="marquee__title mq">The Quiet Orchard</h1>
+          <div class="progress progress--on-marquee" role="progressbar" aria-label="Sent to Alex" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100" style="--value: 38%; --at: 52%; height: 14px; overflow: visible">
+            <div class="progress__fill"></div><div class="progress__mark" title="Enough to start"></div>
+          </div>
+          <div class="speed__legend tnum"><span>38% sent, about 50 min left</span><span>You can start at the marker, in about 11 min</span></div>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's coming">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Sending. Keep this tab open and the laptop plugged in.</span>
+            <div class="person__stamp-row"><span class="stamp mq">Ready</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Saving it on their laptop. 61 GB of 140 GB free.</span>
+            <div class="person__stamp-row"><span class="stamp stamp--tilt-right mq">Ready</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why">Talk or chat while you wait. Closing this tab pauses sending; it carries on where it left off.</p>
+          <button class="btn btn--primary btn--lg" disabled aria-describedby="c7-why">Start early</button>
+          <p id="c7-why" class="fine">Not enough has arrived yet to play without stopping.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C8 -->
+<section class="mock" id="C8">
+  <div class="mock__caption"><span class="mock__id">C8</span><h2 class="mock__title">Viewer: asked for space to save the movie</h2>
+    <p class="mock__note">The browser gives each site 1 GB by default for the rolling buffer. Sending ahead needs the whole file, so the viewer is asked in plain numbers before anything is written. After the movie the saved copy is deleted (shown on the end screen). The browser's own storage prompt, if any, follows this dialog.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="1"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee" style="width: var(--content-width)" aria-hidden="true">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Tonight’s movie</p>
+          <h1 class="marquee__title mq">The Quiet Orchard</h1>
+          <ul class="chips"><li class="chip">1 h 58 min</li><li class="chip">4K HDR</li></ul>
+        </div>
+      </section>
+    </main>
+    <div class="backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="c8-h">
+        <h2 id="c8-h" class="dialog__title mq">Save the movie here first?</h2>
+        <p class="dialog__body">Your connection to Alex is too slow to stream this one. Alex wants to send it ahead so it plays smoothly. It’s saved privately in Chrome and deleted when the movie ends.</p>
+        <dl class="facts" style="color: #1a0000">
+          <dt style="color: #6e2a2a">Space needed</dt><dd>61 GB</dd>
+          <dt style="color: #6e2a2a">Free on this laptop</dt><dd>140 GB</dd>
+          <dt style="color: #6e2a2a">Time to send</dt><dd>About 1 h 20 min, you can start sooner</dd>
+        </dl>
+        <div class="dialog__actions"><button class="btn btn--ink-outline">Not tonight</button><button class="btn btn--ink is-focus">Save 61 GB</button></div>
+      </div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- C9 -->
+<section class="mock" id="C9">
+  <div class="mock__caption"><span class="mock__id">C9</span><h2 class="mock__title">Couldn't connect to Alex</h2>
+    <p class="mock__note">Both tabs see each other through the meeting service, but no route between the laptops works and no relay is set up. The copy names things people can actually try, in the order most likely to help. Trying again happens on its own every 30 s as well.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="offline" data-icon="wifi-off" data-icon-class="icon--sm">Can’t reach Alex</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main">
+      <section class="ticket" style="width: 900px" aria-labelledby="c9-h">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">Alex is online, but</p>
+          <h1 id="c9-h" class="ticket__title mq" style="font-size: 60px">Your laptops can’t<br>reach each other</h1>
+          <p class="ticket__body">Some home and office networks block direct links between computers. Usually one of these fixes it:</p>
+          <ol class="ticket__list" style="font-size: 15px; gap: 8px">
+            <li>1. Turn off any VPN, on either laptop.</li>
+            <li>2. Try a different Wi-Fi, or a phone hotspot, on one side.</li>
+            <li>3. If one of you is at work or school, try from home.</li>
+          </ol>
+          <div style="display: flex; gap: 12px"><button class="btn btn--ink" data-icon="refresh">Try again</button><button class="btn btn--ink-outline">Chat instead</button></div>
+        </div>
+        <aside class="ticket__stub" aria-label="Status">
+          <p class="ticket__stub-title mq">Status</p>
+          <ul class="checks" style="color: #1a0000">
+            <li data-icon="check">You’re online</li>
+            <li data-icon="check">Alex is online</li>
+            <li style="color: #550000; font-weight: 700" data-icon="close">Direct link</li>
+          </ul>
+          <p style="font-size: 13px; line-height: 1.45; color: #6e2a2a">Trying again by itself every 30 seconds.</p>
+        </aside>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- C10 -->
+<section class="mock" id="C10">
+  <div class="mock__caption"><span class="mock__id">C10</span><h2 class="mock__title">Connection status, every state</h2>
+    <p class="mock__note">The one chip in the lobby's top bar, shown here in each state it can be in. Words always carry the meaning; the bars and the dashed outline only repeat it. During the movie the same states appear only when something is wrong (see watching.html).</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="justify-content: center; align-items: center">
+    <div style="display: grid; grid-template-columns: auto 1fr; gap: 22px 40px; align-items: center; width: 900px">
+      <span class="status" data-state="connecting"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t here yet</span><p class="why">Nobody else in the room. Neutral, not an error.</p>
+      <span class="status" data-state="connecting"><span class="spinner" style="width: 14px; height: 14px"></span>Connecting to Alex</span><p class="why">Alex arrived; the link is being set up. Usually under 3 seconds.</p>
+      <span class="status" data-state="connecting"><span class="spinner" style="width: 14px; height: 14px"></span>Testing your connection</span><p class="why">The 10 second speed test after a movie is chosen.</p>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span><p class="why">Direct and fast enough for the chosen movie.</p>
+      <span class="status" data-state="direct"><span class="signal" data-level="1"><i></i><i></i><i></i></span>Connected to Alex</span><p class="why">Direct but slow: one bar. Fine for talking; the movie needs sending ahead (C6). The bars compare the measured speed with what the movie needs.</p>
+      <span class="status" data-state="relay"><span class="signal" data-level="2"><i></i><i></i><i></i></span>Connected the long way round</span><p class="why">Your laptops couldn’t link directly, so the connection goes through a relay. Usually fine; the bars say whether it’s fast enough.</p>
+      <span class="status" data-state="reconnecting"><span class="spinner" style="width: 14px; height: 14px"></span>Reconnecting to Alex</span><p class="why">The link dropped. Tries for 60 s before saying it lost Alex.</p>
+      <span class="status" data-state="offline" data-icon="wifi-off" data-icon-class="icon--sm">Can’t reach Alex</span><p class="why">Both online, no route (C9).</p>
+      <span class="status" data-state="offline" data-icon="wifi-off" data-icon-class="icon--sm">You’re offline</span><p class="why">This laptop has no internet (F3).</p>
+    </div>
+  </div></div></div>
+</section>
+</body>
+</html>

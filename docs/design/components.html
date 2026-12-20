@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync components</title>
+<link rel="icon" href="brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="mockups/mockups.css">
+<script src="mockups/kit.js"></script>
+<style>
+  .inv { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+  .inv > section { padding: 48px 0; border-bottom: 1px solid var(--color-line); }
+  .inv h2 { font-size: 40px; margin-bottom: 8px; }
+  .inv h3 { font-size: 15px; font-weight: 700; margin: 28px 0 12px; }
+  .inv .lead { color: var(--color-text-muted); max-width: 75ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px 24px; align-items: flex-start; }
+  .cell { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .cell > small { font-size: 12px; color: var(--color-text-subtle); }
+  .on-ticket { padding: 24px; background: var(--color-white); border-radius: 4px; color: var(--color-ticket-text); }
+  .on-ticket .cell > small { color: var(--color-ticket-muted); }
+  .on-marquee { padding: 24px; background: var(--color-marquee); border-radius: 4px; }
+  .on-picture { position: relative; padding: 24px; border-radius: 4px; background: linear-gradient(180deg, #3e1016, #8a2a26 60%, #c8583c); }
+  .swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+  .swatch { border-radius: 4px; overflow: hidden; border: 1px solid var(--color-line); font-size: 13px; }
+  .swatch__chip { height: 84px; }
+  .swatch__meta { padding: 8px 10px; background: var(--color-surface-1); display: flex; flex-direction: column; gap: 2px; }
+  .swatch__meta code { font-family: var(--font-key); font-size: 12px; color: var(--color-text-subtle); }
+  table.contrast { border-collapse: collapse; font-size: 14px; width: 100%; }
+  .contrast th, .contrast td { padding: 8px 12px; border-bottom: 1px solid var(--color-line); text-align: left; }
+  .contrast th { color: var(--color-text-subtle); font-weight: 600; font-size: 12px; }
+  .contrast .sample { display: inline-block; padding: 4px 10px; border-radius: 3px; font-weight: 600; }
+  .type-row { display: flex; align-items: baseline; gap: 24px; padding: 8px 0; border-bottom: 1px solid var(--color-line); }
+  .type-row > code { width: 160px; flex: none; font-family: var(--font-key); font-size: 12px; color: var(--color-text-subtle); }
+  .icons { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; }
+  .icons div { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border: 1px solid var(--color-line); border-radius: 4px; font-size: 11px; color: var(--color-text-subtle); }
+  .demo-player { position: relative; height: 170px; border-radius: 4px; overflow: hidden; }
+</style>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="mockups/index.html"><img class="brand__logo" src="brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="mockups/index.html">Overview</a><a href="mockups/first-run.html">First run</a><a href="mockups/lobby.html">Lobby</a><a href="mockups/watching.html">Watching</a><a href="mockups/panels.html">Chat history and settings</a><a href="mockups/end-and-errors.html">End and errors</a><a href="components.html" aria-current="page">Components</a></nav>
+</div>
+
+<main class="inv">
+  <div class="gallery-intro" style="padding: 0; margin-top: 40px"><h1 class="mq">Components</h1>
+    <p>Every piece of the interface with its states. Hover, focus and pressed are shown with static classes (<code>is-hover</code>, <code>is-focus</code>, <code>is-active</code>); in the app they come from <code>:hover</code>, <code>:focus-visible</code> and <code>:active</code>. All values come from tokens.css; class names map one-to-one onto React components.</p></div>
+
+  <section id="colour">
+    <h2 class="mq">Colour</h2>
+    <p class="lead">Burgundy, black and white, with one rose for the second person. Red can't mean "error" in a red theme, so trouble is shown with an icon and words, in rose on black and burgundy on white.</p>
+    <div class="swatches" style="margin-top: 20px">
+      <div class="swatch"><div class="swatch__chip" style="background: #000"></div><div class="swatch__meta"><strong>Black</strong><code>--color-black #000000</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #550000"></div><div class="swatch__meta"><strong>Burgundy</strong><code>--color-burgundy #550000</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #3A0000"></div><div class="swatch__meta"><strong>Deep burgundy</strong><code>#3A0000</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #8E1B2C"></div><div class="swatch__meta"><strong>Wine</strong><code>#8E1B2C</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #E8A0A6"></div><div class="swatch__meta"><strong>Rose</strong><code>#E8A0A6</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #F6D4D7"></div><div class="swatch__meta"><strong>Blush</strong><code>#F6D4D7</code></div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: #fff"></div><div class="swatch__meta"><strong>White</strong><code>--color-white #FFFFFF</code></div></div>
+    </div>
+    <h3>Contrast of every text pairing in use (computed on this page)</h3>
+    <table class="contrast" id="contrast">
+      <thead><tr><th>Sample</th><th>Text</th><th>On</th><th>Used for</th><th>Ratio</th><th>WCAG AA</th></tr></thead>
+      <tbody>
+        <tr data-fg="#FFFFFF" data-bg="#000000" data-use="Body text, headings on black"></tr>
+        <tr data-fg="#BDBDBD" data-bg="#000000" data-use="Muted text"></tr>
+        <tr data-fg="#9A9A9A" data-bg="#000000" data-use="Subtle text, hints"></tr>
+        <tr data-fg="#9A9A9A" data-bg="#121212" data-use="Subtle text in panels"></tr>
+        <tr data-fg="#767676" data-bg="#000000" data-use="Control borders (3:1 needed)" data-min="3"></tr>
+        <tr data-fg="#550000" data-bg="#FFFFFF" data-use="Ticket ink, primary button label"></tr>
+        <tr data-fg="#1A0000" data-bg="#FFFFFF" data-use="Ticket body text"></tr>
+        <tr data-fg="#6E2A2A" data-bg="#FFFFFF" data-use="Ticket hints"></tr>
+        <tr data-fg="#FFFFFF" data-bg="#550000" data-use="Ink button, marquee title"></tr>
+        <tr data-fg="#FFFFFF" data-bg="#8E1B2C" data-use="Ink button hover"></tr>
+        <tr data-fg="#E8A0A6" data-bg="#550000" data-use="Marquee eyebrow"></tr>
+        <tr data-fg="#E6C8C8" data-bg="#550000" data-use="Marquee details"></tr>
+        <tr data-fg="#E8A0A6" data-bg="#000000" data-use="Trouble text and icons on black"></tr>
+        <tr data-fg="#3A0000" data-bg="#E8A0A6" data-use="Alex's ticket and chip"></tr>
+        <tr data-fg="#1A0000" data-bg="#E8A0A6" data-use="Alex's chat bubble"></tr>
+        <tr data-fg="#550000" data-bg="#F6D4D7" data-use="Primary button hover"></tr>
+        <tr data-fg="#FFFFFF" data-bg="#0A0A0A" data-use="Notes and cards over the movie (glass)"></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="type">
+    <h2 class="mq">Type</h2>
+    <p class="lead">One family pair, both already on the laptop: a condensed sans in capitals for the marquee voice (headlines, names, stamps, main buttons) and the system sans for everything you read. The room key uses monospace so 0/O and 1/I can't be confused.</p>
+    <div style="margin-top: 20px">
+      <div class="type-row"><code>Marquee 96</code><span class="mq" style="font-size: 96px">That’s a wrap</span></div>
+      <div class="type-row"><code>Marquee 76 (3xl)</code><span class="mq" style="font-size: 76px">Alex saved you a seat</span></div>
+      <div class="type-row"><code>Marquee 48 (2xl)</code><span class="mq" style="font-size: 48px">Catching up</span></div>
+      <div class="type-row"><code>Marquee 26</code><span class="mq" style="font-size: 26px">Admit two</span></div>
+      <div class="type-row"><code>UI 20 semibold</code><span style="font-size: 20px; font-weight: 600">Chrome is blocking your microphone</span></div>
+      <div class="type-row"><code>UI 16 body</code><span>The movie comes straight from Alex’s laptop to yours.</span></div>
+      <div class="type-row"><code>UI 14</code><span style="font-size: 14px">Waiting for Alex to say they’re ready.</span></div>
+      <div class="type-row"><code>UI 13 hint</code><span style="font-size: 13px; color: var(--color-text-subtle)">Alex will see this name. You can change it later.</span></div>
+      <div class="type-row"><code>Key 18 mono</code><span class="key">H7QM-2XPA-9KDE-T4RW-ZB8N-C3VY-6FJS</span></div>
+      <div class="type-row" style="background: #3e1016; padding: 16px"><code>Subtitle, medium</code><span style="font-size: 38px; font-weight: 600; text-shadow: var(--shadow-subtitle)">I kept the lantern lit, just in case.</span></div>
+    </div>
+  </section>
+
+  <section id="buttons">
+    <h2 class="mq">Buttons</h2>
+    <h3>On black: primary, secondary, ghost, danger</h3>
+    <div class="row">
+      <div class="cell"><button class="btn btn--primary">Start the movie</button><small>Default</small></div>
+      <div class="cell"><button class="btn btn--primary is-hover">Start the movie</button><small>Hover</small></div>
+      <div class="cell"><button class="btn btn--primary is-focus">Start the movie</button><small>Focus</small></div>
+      <div class="cell"><button class="btn btn--primary is-active">Start the movie</button><small>Pressed</small></div>
+      <div class="cell"><button class="btn btn--primary" disabled>Start the movie</button><small>Disabled, always with a reason next to it</small></div>
+    </div>
+    <div class="row" style="margin-top: 16px">
+      <div class="cell"><button class="btn btn--secondary">Change movie</button><small>Default</small></div>
+      <div class="cell"><button class="btn btn--secondary is-hover">Change movie</button><small>Hover</small></div>
+      <div class="cell"><button class="btn btn--secondary is-focus">Change movie</button><small>Focus</small></div>
+      <div class="cell"><button class="btn btn--secondary is-active">Change movie</button><small>Pressed</small></div>
+      <div class="cell"><button class="btn btn--secondary" disabled>Change movie</button><small>Disabled</small></div>
+    </div>
+    <div class="row" style="margin-top: 16px">
+      <div class="cell"><button class="btn btn--ghost">Keep streaming</button><small>Ghost</small></div>
+      <div class="cell"><button class="btn btn--ghost is-hover">Keep streaming</button><small>Hover</small></div>
+      <div class="cell"><button class="btn btn--ghost is-focus">Keep streaming</button><small>Focus</small></div>
+      <div class="cell"><button class="btn btn--danger" data-icon="trash">Delete chat history</button><small>Danger</small></div>
+      <div class="cell"><button class="btn btn--danger is-hover" data-icon="trash">Delete chat history</button><small>Danger hover</small></div>
+      <div class="cell"><button class="btn btn--danger is-focus" data-icon="trash">Delete chat history</button><small>Danger focus</small></div>
+    </div>
+    <h3>Sizes</h3>
+    <div class="row" style="align-items: center"><button class="btn btn--primary btn--sm">Small</button><button class="btn btn--primary">Medium</button><button class="btn btn--primary btn--lg">Large</button><button class="btn btn--secondary btn--sm" data-icon="copy">With icon</button></div>
+    <h3>On a white ticket or dialog: ink and ink outline</h3>
+    <div class="on-ticket ticket" style="display: block"><div class="row">
+      <div class="cell"><button class="btn btn--ink">Join Alex</button><small>Default</small></div>
+      <div class="cell"><button class="btn btn--ink is-hover">Join Alex</button><small>Hover</small></div>
+      <div class="cell"><button class="btn btn--ink is-focus">Join Alex</button><small>Focus (burgundy ring)</small></div>
+      <div class="cell"><button class="btn btn--ink is-active">Join Alex</button><small>Pressed</small></div>
+      <div class="cell"><button class="btn btn--ink" disabled>Join Alex</button><small>Disabled</small></div>
+      <div class="cell"><button class="btn btn--ink-outline">Join anyway</button><small>Outline</small></div>
+      <div class="cell"><button class="btn btn--ink-outline is-hover">Join anyway</button><small>Outline hover</small></div>
+      <div class="cell"><button class="btn btn--ink-outline is-focus">Join anyway</button><small>Outline focus</small></div>
+    </div></div>
+    <h3>Icon buttons (player and panels)</h3>
+    <div class="row on-picture">
+      <div class="cell"><button class="icon-btn" aria-label="Pause" data-icon="pause"></button><small style="color: #fff">Default</small></div>
+      <div class="cell"><button class="icon-btn is-hover" aria-label="Pause" data-icon="pause"></button><small style="color: #fff">Hover</small></div>
+      <div class="cell"><button class="icon-btn is-focus" aria-label="Pause" data-icon="pause"></button><small style="color: #fff">Focus</small></div>
+      <div class="cell"><button class="icon-btn is-active" aria-label="Pause" data-icon="pause"></button><small style="color: #fff">Pressed</small></div>
+      <div class="cell"><button class="icon-btn" aria-pressed="true" aria-label="Unmute your voice" data-icon="mic-off"></button><small style="color: #fff">Toggled on</small></div>
+      <div class="cell"><button class="icon-btn has-alert" aria-label="Microphone blocked" data-icon="mic-off"></button><small style="color: #fff">Needs attention</small></div>
+      <div class="cell"><button class="icon-btn" disabled aria-label="Subtitles" data-icon="cc"></button><small style="color: #fff">Disabled</small></div>
+    </div>
+  </section>
+
+  <section id="fields">
+    <h2 class="mq">Fields</h2>
+    <h3>Text input on black</h3>
+    <div class="row">
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-1">Your name</label><input id="f-1" class="input" value="Sam"><small>Default</small></div>
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-2">Your name</label><input id="f-2" class="input is-hover" value="Sam"><small>Hover</small></div>
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-3">Your name</label><input id="f-3" class="input is-focus" value="Sam"><small>Focus</small></div>
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-4">Your name</label><input id="f-4" class="input is-error" aria-invalid="true" value=""><p class="field__error" data-icon="warning" data-icon-class="icon--sm">Type a name for Alex to see.</p></div>
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-5">Your name</label><input id="f-5" class="input" disabled value="Sam"><small>Disabled</small></div>
+    </div>
+    <h3>Text input on a ticket</h3>
+    <div class="on-ticket ticket" style="display: block"><div class="row">
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-6">Your name</label><input id="f-6" class="input input--ticket" value="Sam"><small>Default</small></div>
+      <div class="cell field" style="width: 260px"><label class="field__label" for="f-7">Your name</label><input id="f-7" class="input input--ticket is-focus" value="Sam"><small>Focus</small></div>
+      <div class="cell field" style="width: 300px"><label class="field__label" for="f-8">Room key</label><input id="f-8" class="input input--ticket key is-error" aria-invalid="true" value="H7QM-2XPA-9KDE" style="font-size: 16px"><p class="field__error" data-icon="warning" data-icon-class="icon--sm">That key is too short.</p></div>
+    </div></div>
+    <h3>Switch, choice, slider, list</h3>
+    <div class="row" style="align-items: center">
+      <div class="cell"><button class="switch" role="switch" aria-checked="false" aria-label="Off"></button><small>Off</small></div>
+      <div class="cell"><button class="switch" role="switch" aria-checked="true" aria-label="On"></button><small>On</small></div>
+      <div class="cell"><button class="switch is-focus" role="switch" aria-checked="true" aria-label="Focus"></button><small>Focus</small></div>
+      <div class="cell"><button class="switch" role="switch" aria-checked="false" disabled aria-label="Disabled"></button><small>Disabled</small></div>
+      <div class="cell"><div class="segmented" role="radiogroup" aria-label="Subtitle size"><label><input type="radio" name="seg"><span>Small</span></label><label><input type="radio" name="seg" checked><span>Medium</span></label><label><input type="radio" name="seg"><span>Large</span></label></div><small>Segmented</small></div>
+      <div class="cell" style="width: 220px"><input class="range" type="range" aria-label="Alex's voice" value="60" style="--fill: 60%"><small>Slider</small></div>
+      <div class="cell" style="width: 260px"><select class="select" aria-label="Microphone"><option>Headset microphone (USB)</option></select><small>Select</small></div>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2 class="mq">Status and progress</h2>
+    <div class="row" style="align-items: center">
+      <span class="status" data-state="connecting"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t here yet</span>
+      <span class="status" data-state="connecting"><span class="spinner" style="width: 14px; height: 14px"></span>Connecting to Alex</span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+      <span class="status" data-state="relay"><span class="signal" data-level="2"><i></i><i></i><i></i></span>Connected the long way round</span>
+      <span class="status" data-state="reconnecting"><span class="spinner" style="width: 14px; height: 14px"></span>Reconnecting to Alex</span>
+      <span class="status" data-state="offline" data-icon="wifi-off" data-icon-class="icon--sm">Can’t reach Alex</span>
+    </div>
+    <h3>Progress bar, ring, spinner, checks</h3>
+    <div class="row" style="align-items: center">
+      <div class="cell" style="width: 320px"><div class="progress" style="--value: 38%; --at: 52%; overflow: visible; align-self: stretch"><div class="progress__fill"></div><div class="progress__mark"></div></div><small>With "enough to start" marker</small></div>
+      <div class="cell"><svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring__track" cx="32" cy="32" r="27"/><circle class="ring__fill" cx="32" cy="32" r="27" stroke-dasharray="169.6" stroke-dashoffset="64"/></svg><small>Ring, catching up</small></div>
+      <div class="cell"><span class="spinner"></span><small>Spinner (dotted, still, under reduced motion)</small></div>
+      <ul class="checks"><li data-icon="check">MKV file, readable</li><li data-state="pending"><span class="spinner" style="width: 16px; height: 16px"></span>Checking the HDR type</li><li data-state="fail" data-icon="close">HDR type: Dolby Vision only</li></ul>
+    </div>
+  </section>
+
+  <section id="tickets">
+    <h2 class="mq">Tickets, stamps and the marquee</h2>
+    <p class="lead">The white ticket holds anything that needs a decision before you can go on. The perforated stub holds secondary facts. The notches take the colour behind the ticket through <code>--notch-bg</code>.</p>
+    <h3>Ticket with stub</h3>
+    <section class="ticket" style="width: 760px">
+      <div class="ticket__main"><p class="ticket__eyebrow">Eyebrow: who or what this is about</p><h4 class="ticket__title ticket__title--md mq">Ticket headline</h4><p class="ticket__body">Body text explains what happened and what to do next, in one or two sentences.</p><div><button class="btn btn--ink">Main action</button></div></div>
+      <aside class="ticket__stub"><p class="ticket__stub-title mq">Stub</p><p style="font-size: 14px">Supporting facts.</p></aside>
+    </section>
+    <h3>Stamps</h3>
+    <div class="on-ticket" style="display: flex; gap: 24px; align-items: center; color: var(--color-burgundy)">
+      <span class="stamp mq">Ready</span><span class="stamp stamp--tilt-right mq">Ready</span><span class="stamp stamp--pending mq">Getting ready</span><span class="stamp mq">Seen</span>
+    </div>
+    <h3>Person tickets</h3>
+    <ul class="people">
+      <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Person A: made the room.</span><div class="person__stamp-row"><span class="stamp mq">Ready</span></div></li>
+      <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Person B: joined from the link.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li>
+      <li class="person person--empty"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Not here.</span><div class="person__stamp-row"><button class="btn btn--secondary btn--sm" data-icon="copy">Copy invite link</button></div></li>
+    </ul>
+    <h3>Marquee board: lit and dim</h3>
+    <div class="row">
+      <section class="marquee" style="width: 560px"><div class="marquee__inner"><p class="marquee__eyebrow mq">Tonight’s movie</p><p class="marquee__title mq" style="font-size: 56px">The Quiet Orchard</p><ul class="chips"><li class="chip">1 h 58 min</li><li class="chip">4K HDR</li></ul></div></section>
+      <section class="marquee marquee--dim" style="width: 560px"><div class="marquee__inner"><p class="marquee__eyebrow mq">Tonight’s movie</p><p class="marquee__title mq" style="font-size: 56px; color: var(--color-on-marquee-muted)">Not chosen yet</p><p class="marquee__meta">Dim: waiting or failed.</p></div></section>
+    </div>
+  </section>
+
+  <section id="notes">
+    <h2 class="mq">Notes, toasts, banners</h2>
+    <div class="on-picture" style="display: flex; flex-direction: column; gap: 16px; align-items: flex-start">
+      <p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="pause">paused at 1:12:03</span></p>
+      <p class="note"><span class="note__who note__who--a mq">You</span><span class="note__what" data-icon="play">pressed play</span></p>
+      <p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="back">jumped back to 1:02:40 <span class="note__aside">&nbsp;from 1:12:03</span></span></p>
+      <p class="note"><span class="note__who note__who--b mq">Alex</span><span class="note__what" data-icon="cc">moved subtitles 0.4 s later</span></p>
+      <p class="toast"><span data-icon="battery"></span><span>Battery at 15%. Plug in: if this laptop sleeps, the movie stops for Alex too.</span><button class="btn btn--ink-outline btn--sm">OK</button></p>
+      <p class="toast"><span data-icon="check"></span><span>Invite link copied</span></p>
+    </div>
+    <div class="banner" style="margin-top: 16px"><span data-icon="info"></span><p class="banner__text"><strong>Banner title</strong>For something worth knowing that doesn't block anything.</p><button class="btn btn--secondary btn--sm">Action</button></div>
+  </section>
+
+  <section id="chat">
+    <h2 class="mq">Chat</h2>
+    <div class="on-picture" style="display: flex; gap: 40px; align-items: flex-end">
+      <div class="chat-lane" style="align-items: flex-start">
+        <p class="bubble bubble--b bubble--fading"><span class="bubble__who">Alex</span>Fading, older</p>
+        <p class="bubble bubble--a"><span class="bubble__who">You</span>From you (person A)</p>
+        <p class="bubble bubble--b"><span class="bubble__who">Alex</span>From Alex (person B), long messages wrap at 360 px wide</p>
+        <p class="typing"><span class="dot" style="width: 6px; height: 6px"></span>Alex is typing</p>
+      </div>
+      <div class="cell"><form class="chat-input" onsubmit="return false"><input aria-label="Message to Alex" placeholder="Message Alex"><button class="icon-btn" aria-label="Send" style="width: 36px; height: 36px" data-icon="send"></button></form><p class="chat-input__hint" style="align-self: stretch">Enter to send. Esc to close. The movie keeps playing.</p></div>
+    </div>
+  </section>
+
+  <section id="player">
+    <h2 class="mq">Player pieces</h2>
+    <h3>Presence chips</h3>
+    <div class="row" style="align-items: center"><ul class="presence">
+      <li class="presence__chip presence__chip--a">You</li>
+      <li class="presence__chip presence__chip--b is-speaking">Alex<span data-icon="mic"></span></li>
+      <li class="presence__chip presence__chip--a">You<span data-icon="mic-off"></span></li>
+      <li class="presence__chip presence__chip--a">You<span data-icon="warning"></span></li>
+      <li class="presence__chip is-away">Alex reconnecting</li>
+    </ul></div>
+    <h3>Control bar, normal and in subtitle-timing mode</h3>
+    <div class="demo-player player"><div class="scrim-bottom" style="height: 100%"></div><div data-kit="controls"></div></div>
+    <div class="demo-player player" style="margin-top: 12px"><div class="scrim-bottom" style="height: 100%"></div><div data-kit="controls" data-open="timing" data-timing="+0.4 s" data-timing-hint="Showing 0.4 s later"></div></div>
+    <h3>State card, tooltip, keys</h3>
+    <div class="row" style="align-items: center">
+      <div class="state-card" style="position: static; transform: none"><div class="state-card__head"><span class="spinner" style="width: 32px; height: 32px; border-width: 3px"></span><h4 class="state-card__title mq">Reconnecting to Alex</h4></div><p class="state-card__body">Paused at 1:12:03 for both of you.</p></div>
+      <div class="cell" style="position: relative; height: 40px; width: 120px"><span class="tooltip" style="left: 0; top: 0">1:20:00</span></div>
+      <div class="help__keys"><kbd class="kbd">Space</kbd><kbd class="kbd">K</kbd><kbd class="kbd">[</kbd><kbd class="kbd">]</kbd><kbd class="kbd">Esc</kbd></div>
+    </div>
+  </section>
+
+  <section id="panels">
+    <h2 class="mq">Panels and dialogs</h2>
+    <div class="row">
+      <div style="position: relative; width: 440px; height: 380px"><aside class="panel" style="position: absolute"><header class="panel__header"><h4 class="panel__title mq">Settings</h4><button class="icon-btn" aria-label="Close" data-icon="close"></button></header>
+        <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">Selected</button><button class="tab is-hover" role="tab" aria-selected="false">Not selected</button><button class="tab is-focus" role="tab" aria-selected="false">Focus</button></div>
+        <div class="panel__body"><div class="setting"><span class="setting__title">Setting title</span><p class="setting__desc">One line on what it does and who it affects.</p></div><div class="setting"><div class="switch-row"><button class="switch" role="switch" aria-checked="true" aria-label="Example"></button><div class="switch-row__text"><span class="switch-row__title">Switch setting</span><span class="switch-row__desc">Applies at once.</span></div></div></div></div></aside></div>
+      <div class="dialog" role="dialog" aria-label="Example"><h4 class="dialog__title mq">Dialog title?</h4><p class="dialog__body">What will happen, to whom, and whether it can be undone.</p><div class="dialog__actions"><button class="btn btn--ink-outline is-focus">Safe choice</button><button class="btn btn--ink">Do it</button></div></div>
+    </div>
+  </section>
+
+  <section id="icons">
+    <h2 class="mq">Icons</h2>
+    <p class="lead">24 px grid, 1.9 px stroke, square-ish ends to match the condensed type. Every icon-only button has a text label for screen readers that includes its shortcut.</p>
+    <div class="icons" id="icon-grid" style="margin-top: 20px"></div>
+  </section>
+</main>
+<script>
+  function lum(hex) {
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  document.querySelectorAll('#contrast tbody tr').forEach(tr => {
+    const { fg, bg, use, min } = tr.dataset;
+    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    const r = (a + 0.05) / (b + 0.05);
+    const need = min ? +min : 4.5;
+    tr.innerHTML = `<td><span class="sample" style="color:${fg};background:${bg};${bg === '#000000' ? 'outline:1px solid #2a2a2a' : ''}">Aa</span></td><td><code>${fg}</code></td><td><code>${bg}</code></td><td>${use}</td><td class="tnum">${r.toFixed(2)}:1</td><td>${r >= need ? 'Pass' : 'Fails'}${min ? ' (non-text)' : ''}</td>`;
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    const names = ['play','pause','volume','volume-off','mic','mic-off','cc','timing','chat','history','settings','fullscreen','fullscreen-exit','check','close','copy','warning','info','wifi-off','film','folder','key','trash','download','refresh','keyboard','send','moon','battery','link','storage','tab','eye','plus','minus','back','chrome','users','lock'];
+    document.getElementById('icon-grid').innerHTML = names.map(n => `<div>${kitIcon(n)}<span>${n}</span></div>`).join('');
+  });
+</script>
+</body>
+</html>

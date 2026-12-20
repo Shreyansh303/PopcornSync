@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: end of movie and errors</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="first-run.html">First run</a><a href="lobby.html">Lobby</a><a href="watching.html">Watching</a><a href="panels.html">Chat history and settings</a><a href="end-and-errors.html" aria-current="page">End and errors</a><a href="../components.html">Components</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+
+<div class="gallery-intro">
+  <h1 class="mq">End of the movie, errors and empty states</h1>
+  <p>The end screen leaves full screen and turns the marquee into a "that's a wrap" board. Errors use the white ticket when they block everything and the plain dark card when they're about one thing. Each says what happened and what to do, without apologising.</p>
+</div>
+
+<!-- F1 -->
+<section class="mock" id="F1">
+  <div class="mock__caption"><span class="mock__id">F1</span><h2 class="mock__title">End of the movie, host</h2>
+    <p class="mock__note">Shown when the video ends, on both laptops at once. If the credits are still rolling, "Back to the credits" returns to them. The tickets get a SEEN stamp. "Watch again" restarts in sync; "Pick another movie" goes back to the lobby with Alex still connected.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+    </header>
+    <main class="screen__main lobby" style="gap: 28px">
+      <section class="marquee wrap-board" style="width: var(--content-width)" aria-labelledby="f1-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">The Quiet Orchard</p>
+          <h1 id="f1-h" class="marquee__title mq">That’s a wrap</h1>
+          <p class="marquee__meta">You watched it together, 1 h 58 min, and sent each other 7 messages.</p>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="torn" aria-label="Tickets">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><div class="person__stamp-row"><span class="stamp mq">Seen</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><div class="person__stamp-row"><span class="stamp stamp--tilt-right mq">Seen</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <div class="wrap-actions"><button class="btn btn--primary btn--lg is-focus" style="flex: 1">Pick another movie</button><button class="btn btn--secondary btn--lg" data-icon="refresh">Watch again</button></div>
+          <button class="btn btn--ghost" style="align-self: flex-start">Back to the credits</button>
+          <p class="done-note"><span data-icon="check"></span>The parts of the movie on Alex’s laptop have been deleted.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F2 -->
+<section class="mock" id="F2">
+  <div class="mock__caption"><span class="mock__id">F2</span><h2 class="mock__title">End of the movie, viewer</h2>
+    <p class="mock__note">The viewer's version of the same board. Only the host can pick another movie or restart, so the viewer's actions are about them: stay and talk, or leave. When the movie was sent ahead, the line reads "The saved copy (61 GB) was deleted from this laptop", or "kept" if they chose to keep it.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span>
+    </header>
+    <main class="screen__main lobby" style="gap: 28px">
+      <section class="marquee wrap-board" style="width: var(--content-width)" aria-labelledby="f2-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">The Quiet Orchard</p>
+          <h1 id="f2-h" class="marquee__title mq">That’s a wrap</h1>
+          <p class="marquee__meta">You watched it together, 1 h 58 min, and sent each other 7 messages.</p>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="torn" aria-label="Tickets">
+          <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><div class="person__stamp-row"><span class="stamp mq">Seen</span></div></li>
+          <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">You</span><div class="person__stamp-row"><span class="stamp stamp--tilt-right mq">Seen</span></div></li>
+        </ul>
+        <div class="lobby-actions">
+          <p class="why">Alex can pick another movie or play this one again. You’ll see it here.</p>
+          <div class="wrap-actions"><button class="btn btn--primary btn--lg is-focus" style="flex: 1">Stay and talk</button><button class="btn btn--secondary btn--lg">Leave</button></div>
+          <p class="done-note"><span data-icon="check"></span>The parts of the movie on this laptop have been deleted.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F3 -->
+<section class="mock" id="F3">
+  <div class="mock__caption"><span class="mock__id">F3</span><h2 class="mock__title">No internet on this laptop</h2>
+    <p class="mock__note">The page is cached, so it opens even offline and can say so instead of showing Chrome's own error. It checks again by itself when the network comes back.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="offline" data-icon="wifi-off" data-icon-class="icon--sm">You’re offline</span>
+    </header>
+    <main class="screen__main">
+      <div class="empty">
+        <span data-icon="wifi-off" data-icon-class="icon--lg" style="width: 48px; height: 48px; color: var(--color-rose)"></span>
+        <h1 class="empty__title mq" style="font-size: 56px">This laptop is offline</h1>
+        <p class="empty__body">PopcornSync needs the internet to find Alex, even though the movie itself goes straight between your laptops. Check the Wi-Fi, then come back. This page reconnects on its own.</p>
+        <div class="empty__actions"><button class="btn btn--primary" data-icon="refresh">Try again</button></div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F4 -->
+<section class="mock" id="F4">
+  <div class="mock__caption"><span class="mock__id">F4</span><h2 class="mock__title">Viewer: Alex isn't online</h2>
+    <p class="mock__note">The viewer's lobby when the host's PopcornSync isn't open. Not an error, so no warning colour. After 10 minutes of waiting it adds the hint in F5.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="connecting"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t online</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <section class="marquee marquee--dim" style="width: var(--content-width)" aria-labelledby="f4-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Waiting for Alex</p>
+          <h1 id="f4-h" class="marquee__title mq" style="font-size: 64px">Alex isn’t online</h1>
+          <p class="drop__text" style="color: var(--color-on-marquee-muted); font-size: 15px; line-height: 1.5">You’ll connect by yourselves as soon as Alex opens PopcornSync. Keep this tab open, or come back to the same link later.</p>
+        </div>
+      </section>
+      <div class="lobby-row">
+        <ul class="people" aria-label="Who's here">
+          <li class="person person--empty" style="min-height: 180px"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Not online right now.</span></li>
+          <li class="person person--b" style="min-height: 180px"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Here and waiting.</span></li>
+        </ul>
+        <div class="lobby-actions" style="justify-content: center">
+          <p class="why">Nothing to do here. This changes by itself the moment Alex opens the room.</p>
+        </div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F5 -->
+<section class="mock" id="F5">
+  <div class="mock__caption"><span class="mock__id">F5</span><h2 class="mock__title">Still waiting: maybe an old link</h2>
+    <p class="mock__note">A key that's well formed but belongs to an old room (after "Make a new room") looks exactly like "Alex is offline": there's no server that could tell them apart. After 10 minutes the lobby adds this banner so a stuck viewer has something to try. See open questions.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar">
+      <a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+      <span class="topbar__spacer"></span>
+      <span class="status" data-state="connecting"><span class="dot" style="background: transparent; border: 2px solid currentColor"></span>Alex isn’t online</span>
+      <button class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </header>
+    <main class="screen__main lobby">
+      <div class="banner" role="status" style="width: var(--content-width)">
+        <span data-icon="info"></span>
+        <p class="banner__text"><strong>Alex says they’re online but you can’t see each other?</strong>The link may be from an old room. Ask Alex to copy the invite link from Settings and send it again.</p>
+        <button class="btn btn--secondary btn--sm" data-icon="key">Paste a new link</button>
+      </div>
+      <section class="marquee marquee--dim" style="width: var(--content-width)" aria-labelledby="f5-h">
+        <div class="marquee__inner">
+          <p class="marquee__eyebrow mq">Waiting for Alex</p>
+          <h1 id="f5-h" class="marquee__title mq" style="font-size: 64px">Alex isn’t online</h1>
+          <p class="drop__text" style="color: var(--color-on-marquee-muted); font-size: 15px; line-height: 1.5">Waiting for 12 minutes. You’ll connect by yourselves as soon as Alex opens PopcornSync.</p>
+        </div>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F6 -->
+<section class="mock" id="F6">
+  <div class="mock__caption"><span class="mock__id">F6</span><h2 class="mock__title">Already open in another tab</h2>
+    <p class="mock__note">Two tabs on one laptop would fight over the microphone and the movie. The newer tab offers to take over; the older one then shows this same card with "Use this tab" so either can be chosen.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen" style="align-items: center">
+    <header class="brand brand--lg" style="margin-top: 8px"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></header>
+    <main class="screen__main">
+      <section class="ticket" style="width: 820px" aria-labelledby="f6-h">
+        <div class="ticket__main">
+          <p class="ticket__eyebrow">One tab at a time</p>
+          <h1 id="f6-h" class="ticket__title mq" style="font-size: 60px">PopcornSync is open<br>in another tab</h1>
+          <p class="ticket__body">Only one tab can talk to Alex at once. Switch to the other tab, or use this one instead and the other one stops.</p>
+          <div style="display: flex; gap: 12px"><button class="btn btn--ink is-focus" data-icon="tab">Use this tab</button></div>
+        </div>
+      </section>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- F7 -->
+<section class="mock" id="F7">
+  <div class="mock__caption"><span class="mock__id">F7</span><h2 class="mock__title">Something broke</h2>
+    <p class="mock__note">The last-resort screen for an unexpected error. Reloading keeps the room and chat (they're saved on the laptop) and rejoins the movie where it was. "Copy details" copies a technical report with no chat text or names, for whoever maintains the site.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a></header>
+    <main class="screen__main">
+      <div class="empty">
+        <span data-icon="warning" data-icon-class="icon--lg" style="width: 48px; height: 48px; color: var(--color-rose)"></span>
+        <h1 class="empty__title mq" style="font-size: 48px">PopcornSync stopped working</h1>
+        <p class="empty__body">Something unexpected went wrong on this page. Reloading fixes it almost every time, and brings you back to Alex and the same spot in the movie.</p>
+        <div class="empty__actions"><button class="btn btn--primary is-focus" data-icon="refresh">Reload</button><button class="btn btn--secondary" data-icon="copy">Copy details</button></div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+</body>
+</html>

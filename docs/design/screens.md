@@ -1,0 +1,204 @@
+# Screen inventory and interaction spec
+
+Every screen and state from the brief, with the mockup frame that shows it. Frames are 1440 × 900 and live in [mockups/](mockups/index.html); open a page and its frame IDs match the ones here. Strings for every state are in [microcopy.md](microcopy.md).
+
+## Screen inventory
+
+### 1. Invite and first open (viewer, first time) — [first-run.html](mockups/first-run.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| Link valid, Alex is here | A1 | Name prefilled from the invite. Enter joins. |
+| Link valid, Alex isn't here | A2 | "Join and wait". Saves the room on this laptop. |
+| Key missing or wrong | A3 | Paste-the-key field with inline error. The key carries a checksum, so cut-off and mistyped keys are caught at once. |
+| Opened in Safari or Firefox | A4 | Copy link button. Names Chrome only; Edge isn't blocked, just not promised. |
+| Browser can't play this kind of video | A5 | Check again / Join anyway (voice and chat only). |
+
+### 2. Room setup (host, first time) — [first-run.html](mockups/first-run.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| Make the room | B1 | Your name, who it's for (optional), a note on the invite (optional). |
+| Room made | B2 | Invite link with copy, key in groups of four, warning that the key is the only lock. |
+
+### 3. Lobby — [lobby.html](mockups/lobby.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| Waiting for the other person, no movie | C1 | Empty ticket for Alex with "Copy invite link". |
+| Other person here but not ready | C2 | Start disabled with the reason underneath. |
+| Both ready | C3 | READY stamps, Start focused, on both laptops. |
+| Viewer's side, host choosing | C4 | "I'm ready". "Choose one yourself" lets the viewer host tonight. |
+| Movie checks failed | C5 | Dolby Vision only shown; wrong format and unreadable use the same card. |
+| Connection too slow, offer download first | C6 | Measured speed against what the movie needs, time estimate. |
+| Download first in progress (host) | C7 | Progress, time left, marker for "enough to start", Start early. |
+| Download first, viewer asked for space | C8 | Space needed, free space, time. |
+| Couldn't connect (no direct route, no relay) | C9 | Steps to try, retries every 30 s. |
+| Connection status, all states | C10 | Not here yet, connecting, testing, connected, slow, the long way round (relay), reconnecting, can't reach, offline. |
+
+### 4. Watching — [watching.html](mockups/watching.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| Controls shown | D1 | Seek bar shows played (white) and already on this laptop (rose). Hover tooltip. |
+| Controls hidden | D2 | Nothing but the movie. |
+| Chat pop-ups | D3 | Right lane, above the subtitle zone. |
+| Writing a message | D4 | Movie keeps playing. Typing indicator. |
+| Who did it | D5 | "Alex paused at 1:12:03". |
+| Near-simultaneous actions | D6 | "Alex paused, just after you pressed play". |
+| Jump note | D7 | "Jumped back to 1:02:40 from 1:12:03". |
+| Both paused, catching up | D8 | Who's waiting, progress ring, a way out after 10 s. |
+| Resume countdown | D9 | "Back in 2". |
+| Subtitle timing, shared | D10 | The control bar becomes the timing bar. |
+| Voice: speaking, muted | D11 | Ring on the talking person's chip. |
+| Microphone blocked | D12 | Steps that work in full screen. |
+| Reconnecting | D13 | Paused for both. |
+| Other person left | D14 | Wait for Alex / Keep watching alone. |
+| Host's laptop asleep (viewer's side) | D15 | |
+| Host warned: battery | D16 | |
+| Host warned: tab was hidden | D16b | Tab title also changes while hidden. |
+| Storage full on the viewer's laptop | D17 | |
+| Movie file moved or closed on the host | D18 | Choose the file again, carry on from the same second. |
+| Keyboard shortcuts | D19 | |
+
+### 5. Chat history — [panels.html](mockups/panels.html)
+
+| State | Frame |
+|---|---|
+| With messages | E1 |
+| Empty | E2 |
+
+### 6. Settings — [panels.html](mockups/panels.html)
+
+| Tab | Frame | Contains |
+|---|---|---|
+| You and sound | E3 | Name, microphone choice and level, output device, movie volume, voice volume. |
+| Subtitles | E4 | Shared file, shared timing, size (just for you), dark box. |
+| Storage | E5 | Space while streaming (default 1 GB), sent-ahead movies, keep after the movie, slow-connection default. |
+| Room and chat | E6 | Copy invite link, show the key, delete chat history, make a new room. |
+| Confirm new room | E7 | |
+| Confirm delete chat | E8 | |
+
+### 7. End of movie — [end-and-errors.html](mockups/end-and-errors.html)
+
+| State | Frame |
+|---|---|
+| Host | F1 |
+| Viewer | F2 |
+
+### 8. Errors and empty states
+
+| Brief item | Frame |
+|---|---|
+| No internet | F3 |
+| The other person is offline | F4 (and A2 on first open) |
+| The room key is wrong | A3 (malformed), F5 (well formed but from an old room) |
+| Storage full on the viewer's laptop | D17, and the "needs 61 GB, 40 GB free" message in flow 4 |
+| Movie file moved or closed on the host | D18 |
+| Browser doesn't support this video | A5 |
+| No direct connection and no relay | C9 |
+| Empty chat | E2 |
+| No movie chosen | C1 |
+| Second tab open | F6 |
+| Unexpected error | F7 |
+
+## Layout
+
+- **Picture.** The video is letterboxed to its own shape inside the window. The app knows the picture rectangle and exposes it to CSS as `--pic-top` and `--pic-h`. All overlay positions are relative to the picture, not the window, so they stay right for 2.39:1, 1.85:1 and 16:9 films.
+- **Subtitle zone.** The bottom 20% of the picture. Nothing goes there except subtitles and, while it's showing, the control bar. "Show subtitle zone" on the mockup pages draws it.
+- **Notes** (who did it, warnings) sit top-centre, 92 px from the top of the window. For wide films that's in the black bar; for 16:9 it's over the top of the picture, well away from subtitles.
+- **Chat** sits in a right-hand lane 40 px from the edge, its bottom 16 px above the subtitle zone. At most three messages; new ones push old ones up.
+- **State cards** (catching up, reconnecting, errors) sit centred at 42% of the picture height.
+- **Popovers** are never anchored to the control bar, because they would cover subtitles. Subtitle timing becomes a mode of the control bar (D10). Microphone help opens under your own chip at the top (D12). The shortcut list sits in the upper part of the screen (D19).
+- **Panels** (chat history, settings) push the picture left and shrink it to fit, instead of covering it (E1 to E6). Subtitles scale with the picture height, so they shrink with it.
+- **Subtitles** are sized as a fraction of the picture height: 5.1%, 6.3% (default), 7.8% or 9.3%. That's 31, 38, 47 or 56 px on a 602 px tall picture.
+
+## Keyboard
+
+Everything works with the keyboard. Focus is always visible: a 3 px white ring on black, a burgundy ring on white tickets and dialogs.
+
+### Shortcuts while watching
+
+| Keys | Action | Shared with Alex? |
+|---|---|---|
+| Space, K | Play or pause | Yes |
+| ← / → | Back or ahead 10 s | Yes |
+| ↑ / ↓ | Movie volume ±10% | No |
+| M | Mute or unmute your voice | No (Alex sees your chip change) |
+| C | Subtitles on or off | No |
+| [ / ] | Subtitles 0.1 s earlier or later | Yes |
+| T, Enter | Open the chat box | No |
+| H | Chat history | No |
+| S | Settings | No |
+| F | Full screen on or off | No |
+| ? | Keyboard shortcuts | No |
+| Esc | Close whatever is open: chat box, popover, panel, shortcut list, in that order. In full screen with nothing open, Chrome leaves full screen. | No |
+
+### Shortcuts in the lobby
+
+| Keys | Action |
+|---|---|
+| Enter | The focused button, which is Start when both are ready |
+| R | I'm ready / Not ready (viewer) |
+| T, Enter | Chat box |
+| S, H, ? | Settings, chat history, shortcuts |
+
+### Rules
+
+- Shortcuts are single keys with no modifiers, so they never clash with Chrome's own.
+- While the chat box or any text field has focus, shortcuts are off and keys type. Esc leaves the field.
+- Holding ← or →, or [ or ], repeats every 250 ms after a 500 ms delay. Repeated presses send one shared action when you stop (after 400 ms), not one for each step.
+- Opening a panel moves focus to its first control. Closing it returns focus to whatever opened it.
+- Dialogs trap focus and start on the safe choice (E7, E8). Esc is the same as the safe choice.
+- The seek bar is a slider: ←/→ move 10 s, Page Up/Down 60 s, Home/End jump to the start or end. Its value is spoken as "1:12:03 of 1:58:42".
+
+## Timings
+
+All in tokens.css as `--t-*` and `--dur-*`.
+
+| What | Timing |
+|---|---|
+| Controls hide while playing | 3 s after the last mouse move or key press. They stay while paused, while the pointer is over them, while a field has focus, and while the timing bar is open. |
+| Controls show and hide | 240 ms fade |
+| Pointer hides | Together with the controls |
+| Who-did-it note | 2.5 s, then a 400 ms fade |
+| Merging notes | Same person, same kind of action within 1.5 s: one note, updated ("jumped back 30 s") |
+| Near-simultaneous | Two actions from different people within 1 s: "just after you" |
+| Chat pop-up | 5 s + 60 ms per character, up to 12 s, then a 600 ms fade. Hovering the lane holds every message in it. |
+| Typing indicator | Shows after 1 s of typing, goes 3 s after the last key |
+| Catching up | Nothing for the first 0.8 s. Then the card. After 10 s it adds the reason and choices. |
+| Resume countdown | 2 s ("Back in 2"), after any pause neither person chose |
+| Reconnecting | Retries for 60 s, then "Alex dropped out" |
+| Couldn't connect | Retries every 30 s |
+| Tooltips | After 500 ms hovering, or at once on keyboard focus |
+| "Copied" on copy buttons | 2 s |
+| Old-link hint (F5) | After 10 minutes waiting |
+| Host "welcome back" note | After the tab was hidden for more than 60 s |
+| Battery warning | At 15% while not plugged in, once, and again at 5% |
+
+## When both people act at once
+
+The last action wins, on both laptops. Each action carries the time it was pressed (by a shared clock the two laptops agree on when they connect), so both laptops pick the same winner even when messages cross.
+
+What you see:
+
+- The movie does what the later action said, on both laptops.
+- One note, from the later person, with "just after you" when the earlier action was yours and less than 1 s before (D6). Examples: "Alex paused, just after you pressed play" and "Alex jumped to 0:48:10, just after you jumped to 1:02:00".
+- If you were the later one, your laptop shows "You paused, just after Alex pressed play". Nobody is left wondering whether their button worked.
+- Holding ← or → counts as one action that ends when you let go.
+
+## Motion
+
+- Motion is small and answers what someone did. Controls fade in and out (240 ms), notes and chat slide 24 px in from where they sit (400 ms), panels slide in from the right (400 ms).
+- The one signature moment: the READY stamp lands on a ticket (320 ms, slight rotation and scale).
+- The marquee's bulbs don't chase or blink.
+- With `prefers-reduced-motion: reduce` every duration is 0: things appear and disappear without sliding, fading or stamping. The spinner turns into a still dotted ring.
+
+## Accessibility notes
+
+- Contrast: every text pairing is listed and measured on [components.html](components.html#colour). All pass AA; the lowest is subtle text in panels at 6.7:1. Control borders are 4.6:1 against black.
+- Status never relies on colour alone. Every state has words, and icons repeat them. Rose and burgundy mark trouble, together with an icon and words.
+- The two people are told apart by name first, and by ticket colour second. Person A (who made the room) is white and person B is rose on both laptops.
+- Notes and chat pop-ups are announced politely (`aria-live="polite"`). Blocking states (lost Alex, file can't be read, storage full) use `role="alertdialog"` and take focus.
+- Every icon button has a label that includes its shortcut, for example "Chat history (H)".
+- Text can be zoomed to 200% in the lobby and on tickets without anything being cut off. The player's chrome scales with the window.
