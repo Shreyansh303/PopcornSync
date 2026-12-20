@@ -1,0 +1,909 @@
+// A private room for exactly two people. joinRoom() joins the signaling room (trystero, Nostr, the
+// passphrase encrypts signaling), opens the control and bulk channels to the other person, and keeps a
+// Link to them alive:
+//
+// - Retry: a peer that was seen but did not link within connectTimeoutMs (the first attempt failing is
+//   normal), or a peer-connect-failed error, makes the room rejoin signaling from scratch (a fresh
+//   attempt) with backoff.
+//   Signaling stays joined while waiting to retry, so the other side can still find this one; with no
+//   one seen at all, there is nothing to retry and it just stays joined.
+// - Exactly two: a third person's hello is answered with room-full and their link is closed; they try
+//   once more (in case the person they would replace is in fact gone), then see 'room-full'
+//   (rejected-us) and stop. The two inside see 'room-full' (rejected-other) and carry on. A newcomer with
+//   the same client id as the current peer is that peer reconnecting, not a third one; the client id is
+//   kept in sessionStorage, so a reload is the same person.
+// - Who gets the seat (the place of the other person), decided by each side when someone says hello:
+//   1. The same client id as the seat's: that person on a newer link takes over their own seat.
+//   2. Never someone with this side's own role while the seat holds the other role.
+//   3. If the seat holds this side's own role (two viewers, two hosts: no pair), someone with the other
+//      role takes it at once; the one dropped gets room-full on its live link, which means "keep
+//      looking", not "stop".
+//   4. Otherwise a newcomer gets the seat only when its holder has been silent for aliveSilenceMs. That
+//      holds while this side is reconnecting too: a seat is kept for the person who just dropped.
+//   So a working pair always stays together, and a reload (same client id) always gets its seat back.
+//   Once a link is live, the other links stop saying hello and only answer.
+// - Bye: a Leave frees the seat at once ('peer-left', bye). The bye a page sends as it goes away (closed
+//   or reloading; it cannot tell which) keeps the seat: 'link-lost', and 'peer-left' (bye) only if they
+//   are not back within pageGoneMs.
+// - Reconnect: when the link drops without a bye, the room says 'link-lost', keeps retrying, and when the
+//   same person is back on a new link (new session ids) says 'link-restored'. Outstanding requests of the
+//   old link fail with reason 'link-lost' and its partial windows are dropped; what the other side had
+//   asked of this side is void ('cancelled', all). Request ids never repeat within a room, and supply()
+//   and failRequest() name the link a request came on, so an answer can never reach a different request.
+
+import { Emitter, every, errText, randomId, randomU32, realClock, type Clock } from './channel.ts';
+import { connectionWords, describePair, selectedPair, type PairInfo } from './candidates.ts';
+import { Link, type HelloDecision, type LinkEvents, type LinkStats, type PeerHello, type SelfInfo } from './link.ts';
+import { NetLog, type LogValue } from './log.ts';
+import { isIndex, type Extensions, type Role } from './protocol.ts';
+import type { ReassemblerLimits } from './reassembler.ts';
+import { chooseRelays } from './relays.ts';
+import type { SchedulerConfig } from './scheduler.ts';
+import type { PeerChannels, Signaling, SignalingError, SignalingFactory } from './signaling.ts';
+import { browserTabs, roomKey, type RoomHold, type TabSeat, type Tabs } from './tabs.ts';
+import { createTrysteroSignaling } from './trysteroSignaling.ts';
+
+export const APP_ID = 'popcornsync-app-v1';
+
+/** 'elsewhere': this room is open in another tab of this browser; this one waits (see useThisTab). */
+export type RoomPhase = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'room-full' | 'elsewhere' | 'left';
+
+export interface RoomTiming {
+  /** A peer seen but not linked after this long: rejoin signaling. */
+  connectTimeoutMs: number;
+  /** After a peer-connect-failed error, wait this long for trystero's own retry before rejoining. */
+  connectFailedGraceMs: number;
+  /** Delays before each rejoin, by consecutive failure count (the last one repeats). */
+  retryDelaysMs: number[];
+  /** After the link drops, rejoin this soon if nothing else is connecting. */
+  lostRetryMs: number;
+  /** A link heard from within this long is alive (a newcomer with another client id is then a third person). */
+  aliveSilenceMs: number;
+  /** A link silent this long is closed. */
+  deadSilenceMs: number;
+  /** A lost peer not back after this long counts as gone ('peer-left', reason 'lost'). */
+  giveUpMs: number;
+  /** After a page's bye (closed or reloading), wait this long for them before 'peer-left' (reason 'bye'). */
+  pageGoneMs: number;
+  statsIntervalMs: number;
+}
+
+export const DEFAULT_TIMING: RoomTiming = {
+  connectTimeoutMs: 20_000,
+  connectFailedGraceMs: 6000,
+  retryDelaysMs: [1000, 2000, 4000, 8000, 15_000],
+  lostRetryMs: 1000,
+  aliveSilenceMs: 3500,
+  deadSilenceMs: 20_000,
+  giveUpMs: 60_000,
+  pageGoneMs: 10_000,
+  statsIntervalMs: 2000,
+};
+
+export interface RoomOptions {
+  role: Role;
+  /** Default: trystero (Nostr). Tests pass FakeSignalingHub.factory. */
+  signaling?: SignalingFactory;
+  clock?: Clock;
+  /** Nostr relays. Default: the ?relays= override on the page URL, else the built-in list. */
+  relayUrls?: string[];
+  /** Ask for priority "high" on the control channel (default true). */
+  controlPriority?: boolean;
+  scheduler?: Partial<SchedulerConfig>;
+  limits?: Partial<ReassemblerLimits>;
+  extensions?: Extensions;
+  timing?: Partial<RoomTiming>;
+  /** Who this side is (16 hex digits). Default: from `tabs` (per tab, kept over a reload). */
+  clientId?: string;
+  /**
+   * This browser's tabs: one client id per live tab, one tab per room, and the seat kept over a
+   * reload. Default: browserTabs() in a page; none in Node (tests pass a fake).
+   */
+  tabs?: Tabs | null;
+}
+
+export interface PeerSummary { name: string; role: Role }
+
+/** Which request, on which link: pass the 'request' event back to supply() or failRequest(). */
+export interface RequestRef { id: number; link: number }
+export type RoomRequest = LinkEvents['request'] & { link: number };
+
+export interface RoomEvents {
+  status: RoomPhase;
+  /** Signaling found someone; the link to them is being set up. */
+  'peer-arrived': { peerId: string };
+  'peer-connected': PeerSummary & { restored: boolean };
+  /** 'room-full': they were two of a role and took someone with the other role; this side keeps looking. */
+  'peer-left': PeerSummary & { reason: 'bye' | 'lost' | 'replaced' | 'room-full' };
+  'link-lost': { reason: string };
+  /** The same person is back on a new link: ask again for what is still needed. */
+  'link-restored': PeerSummary;
+  'room-full': { side: 'rejected-us' | 'rejected-other'; name: string | null };
+  'connection-kind': { pair: PairInfo | null; text: string; words: string };
+  retrying: { attempt: number; reason: string; inMs: number };
+  error: { code: string; message: string };
+  /**
+   * This room is already open in another tab of this browser. This tab waits (phase 'elsewhere'):
+   * useThisTab() takes the room over, and it starts by itself once the other tab leaves.
+   */
+  elsewhere: void;
+  /** Another tab of this browser took this room over (its useThisTab()); this one has left. */
+  'taken-over': void;
+  // From the current link:
+  /** The other side asked for a window: answer with supply(request, bytes) or failRequest(request, ...). */
+  request: RoomRequest;
+  /** The other side cancelled requests. Also { ids: [], all: true } when a link ends: nothing asked on it can be answered. */
+  cancelled: LinkEvents['cancelled'] & { link: number };
+  window: LinkEvents['window'];
+  'window-failed': LinkEvents['window-failed'];
+  message: LinkEvents['message'];
+  rtt: number;
+}
+
+export interface RoomStats {
+  phase: RoomPhase;
+  room: string;
+  self: PeerSummary;
+  peer: PeerSummary | null;
+  attempt: number;
+  relays: { open: number; total: number };
+  connection: PairInfo | null;
+  connectionText: string;
+  controlPriority: string | null;
+  /** The current link's number (the 'link' of its requests). */
+  linkNumber: number | null;
+  link: LinkStats | null;
+}
+
+interface Entry {
+  peerId: string;
+  channels: PeerChannels;
+  link: Link;
+  /** Set when it becomes the live link; requests on it carry this number. */
+  serial: number;
+  /** The peer said bye on this link: by leaving, or as its page went away. */
+  bye: 'leave' | 'page' | null;
+  /** Closed on purpose because a newer link took over: from the same person, or someone else. */
+  replacedBy: 'same' | 'other' | null;
+  /** The other side turned us away on this (live) link: it took someone else. */
+  dropped: boolean;
+  /** Linked on this side only: the other side turned us away (our accept crossed its refusal). */
+  refused: boolean;
+  unsubs: (() => void)[];
+}
+
+const CLIENT_ID_RE = /^[0-9a-f]{16}$/;
+
+/** Joins a room. The passphrase goes to the signaling layer and nowhere else. */
+export function joinRoom(roomName: string, passphrase: string, displayName: string, options: RoomOptions): Room {
+  return new Room(roomName, passphrase, displayName, options);
+}
+
+export class Room {
+  readonly events = new Emitter<RoomEvents>();
+  readonly roomName: string;
+  readonly displayName: string;
+  readonly role: Role;
+  private client: string;
+  readonly log: NetLog;
+  phase: RoomPhase = 'waiting';
+
+  private readonly clock: Clock;
+  private readonly timing: RoomTiming;
+  private readonly opts: RoomOptions;
+  private readonly factory: SignalingFactory;
+  private readonly relayUrls: string[];
+  private readonly newSignaling: () => Signaling;
+  private signaling: Signaling | null = null;
+  private attempt = 0;
+  private failures = 0;
+  private sawPeerThisAttempt = false;
+  private readonly entries = new Map<string, Entry>();
+  private main: Entry | null = null;
+  /** The seat: who this side is paired with, or waiting for after a drop (while lostAt is set). */
+  private lastPeer: PeerHello | null = null;
+  private lostAt: number | null = null;
+  /** When the seat's holder was last heard from, once their link is gone. */
+  private seatHeardAt = 0;
+  /** How long after lostAt they count as gone, and with which reason. */
+  private giveUp: { afterMs: number; reason: 'lost' | 'bye' } = { afterMs: 0, reason: 'lost' };
+  private connectDeadline: number | null = null;
+  private recycleTimer: unknown = null;
+  private lostRetryTimer: unknown = null;
+  private pair: PairInfo | null = null;
+  private controlPriority: string | null = null;
+  private lastStatsAt = 0;
+  private statsBusy = false;
+  private readonly turnedAway = new Map<string, number>();
+  private retriedRoomFull = false;
+  private linkSerial = 0;
+  /** Request ids for the whole room's life (random start, so a reload is unlikely to reuse them either). */
+  private nextRequestId = (randomU32() % 0x7fffffff) + 1;
+  private readonly takeRequestId = (): number => {
+    const id = this.nextRequestId;
+    this.nextRequestId = id >= 0xffffffff ? 1 : id + 1;
+    return id;
+  };
+  private maxRate: { bps: number | null } | null = null;
+  private readonly stopTick: () => void;
+  private readonly onPageHide = () => this.main?.link.sendBye(true);
+  private readonly tabs: Tabs | null;
+  private hold: RoomHold | null = null;
+  /** This room for `tabs`: a hash of the room name and passphrase (see roomKey). */
+  private tabKey: Promise<string> | null = null;
+  private tabRoom: string | null = null;
+  private cancelWait: (() => void) | null = null;
+
+  constructor(roomName: string, passphrase: string, displayName: string, options: RoomOptions) {
+    this.roomName = roomName.trim();
+    this.displayName = displayName.trim().slice(0, 64);
+    this.role = options.role;
+    this.opts = options;
+    this.clock = options.clock ?? realClock;
+    this.timing = { ...DEFAULT_TIMING, ...options.timing };
+    if (options.clientId !== undefined && !CLIENT_ID_RE.test(options.clientId)) throw new Error('clientId must be 16 hex digits');
+    this.tabs = options.tabs === undefined ? browserTabs() : options.tabs;
+    this.client = options.clientId ?? randomId(8);
+    this.factory = options.signaling ?? createTrysteroSignaling;
+    this.log = new NetLog(() => this.clock.now());
+    this.events.onListenerError = (type, e) => this.logEvent('listener-error', { event: type, message: errText(e) });
+    if (!this.roomName) throw new Error('room name is empty');
+    if (!passphrase) throw new Error('passphrase is empty');
+    if (options.relayUrls) this.relayUrls = [...options.relayUrls];
+    else {
+      const relays = chooseRelays(typeof location === 'undefined' ? '' : location.search);
+      this.relayUrls = relays.urls;
+      if (relays.ignored.length) this.logEvent('relays-ignored', { count: relays.ignored.length });
+      this.logEvent('relay-list', { source: relays.source, urls: relays.urls.join(' ') });
+    }
+    // The passphrase lives only in this closure (not on the object, so it is never serialized or logged).
+    const cfg = { appId: APP_ID, roomName: this.roomName, relayUrls: this.relayUrls, controlPriority: options.controlPriority !== false };
+    this.newSignaling = () => this.factory({ ...cfg, passphrase });
+    if (this.tabs) this.tabKey = roomKey(this.roomName, passphrase);
+    this.logEvent('joined', { room: this.roomName, role: this.role, appId: APP_ID });
+    this.begin();
+    this.stopTick = every(this.clock, 1000, () => this.onTick());
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  // ---- public API -------------------------------------------------------------------------------
+
+  /** Who this side is: kept across reconnects, and per tab across a reload. */
+  get clientId(): string {
+    return this.client;
+  }
+
+  /** In phase 'elsewhere': take the room over in this tab. The other tab gets 'taken-over' and leaves. */
+  async useThisTab(): Promise<void> {
+    if (this.phase !== 'elsewhere' || !this.tabs) return;
+    this.cancelWait?.();
+    this.cancelWait = null;
+    this.logEvent('use-this-tab');
+    this.onHeld(await this.tabs.takeRoom(this.tabRoom!, () => this.onTakenOver()));
+  }
+
+  get linked(): boolean {
+    return Boolean(this.main?.link.linked);
+  }
+
+  /** The current link, if any. Prefer the methods below, which survive reconnects. */
+  get link(): Link | null {
+    return this.main?.link.linked ? this.main.link : null;
+  }
+
+  /** Asks the current link for windows (see Link.request): ids, or null when not linked. A bad index throws a RangeError. */
+  request(indexes: number[], opts?: { urgent?: boolean }): number[] | null {
+    for (const i of indexes) if (!isIndex(i)) throw new RangeError(`not a window index: ${String(i)}`);
+    return this.link?.request(indexes, opts) ?? null;
+  }
+
+  cancel(ids: number[] | 'all'): void {
+    this.link?.cancel(ids);
+  }
+
+  /**
+   * The bytes for a request (pass the 'request' event). False if it can no longer be answered: cancelled,
+   * or asked on a link that has since ended (it is never matched to another request).
+   */
+  supply(req: RequestRef, bytes: Uint8Array<ArrayBuffer>): boolean {
+    return this.linkFor(req)?.supply(req.id, bytes) ?? false;
+  }
+
+  /** Answers a request with an error (code and message are cut to 64 and 500 characters). False as for supply(). */
+  failRequest(req: RequestRef, code: string, message: string): boolean {
+    return this.linkFor(req)?.failRequest(req.id, code, message) ?? false;
+  }
+
+  private linkFor(req: RequestRef): Link | null {
+    const m = this.main;
+    return m && m.serial === req.link && m.link.linked ? m.link : null;
+  }
+
+  /** Sends an extension message (registered in options.extensions on the other side). False when not linked or longer than 16 KiB of JSON. */
+  send(msg: { t: string; [field: string]: unknown }): boolean {
+    return this.link?.send(msg) ?? false;
+  }
+
+  /** Ceiling on the send rate in bytes per second (positive and finite), or null for none; kept for later links. */
+  setMaxRate(bytesPerSec: number | null): void {
+    if (bytesPerSec !== null && !(typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0)) {
+      throw new RangeError('max rate must be a positive, finite number of bytes per second, or null');
+    }
+    this.maxRate = { bps: bytesPerSec };
+    this.link?.setMaxRate(bytesPerSec);
+  }
+
+  stats(): RoomStats {
+    const peer = this.main?.link.peer ?? this.lastPeer;
+    return {
+      phase: this.phase,
+      room: this.roomName,
+      self: { name: this.displayName, role: this.role },
+      peer: peer ? { name: peer.name, role: peer.role } : null,
+      attempt: this.attempt,
+      relays: this.signaling?.relayStatus() ?? { open: 0, total: 0 },
+      connection: this.pair,
+      connectionText: this.pair ? `${connectionWords(this.pair)}; ${describePair(this.pair)}` : 'unknown',
+      controlPriority: this.controlPriority,
+      linkNumber: this.main?.link.linked ? this.main.serial : null,
+      link: this.main ? this.main.link.stats() : null,
+    };
+  }
+
+  /** Leaves the room: says bye, closes every link and leaves signaling. */
+  async leave(): Promise<void> {
+    if (this.phase === 'left') return;
+    const main = this.main;
+    this.setPhase('left');
+    this.saveSeat(null); // leaving on purpose: a later visit is not a reload
+    if (main?.link.linked) {
+      main.link.sendBye();
+      // Let the bye leave before the channels close and trystero announces the leave.
+      await this.wait(() => main.channels.control.bufferedAmount === 0, 500);
+      await this.wait(() => false, 150);
+    }
+    await this.shutdown('left the room');
+    this.logEvent('left');
+  }
+
+  /** Resolves when cond() is true (checked every 20 ms) or after maxMs. */
+  private wait(cond: () => boolean, maxMs: number): Promise<void> {
+    const until = this.clock.now() + maxMs;
+    return new Promise((resolve) => {
+      const check = () => (cond() || this.clock.now() >= until ? resolve() : this.clock.setTimeout(check, 20));
+      check();
+    });
+  }
+
+  // ---- attempts and retry -----------------------------------------------------------------------
+
+  /** Claims this tab's client id and the room, then starts (or waits, if another tab has the room open). */
+  private begin(): void {
+    const tabs = this.tabs;
+    if (!tabs) {
+      this.startAttempt();
+      return;
+    }
+    void (async () => {
+      const room = await this.tabKey!;
+      this.tabRoom = room;
+      let seat: TabSeat | null = null;
+      if (this.opts.clientId === undefined) {
+        const { id, kept } = await tabs.claimClient();
+        this.client = id;
+        // A reload of this tab: keep the seat for the person it was paired with.
+        if (kept) seat = tabs.seat(room);
+      }
+      if (this.hasLeft()) return;
+      const hold = await tabs.holdRoom(room, () => this.onTakenOver());
+      if (hold) {
+        this.onHeld(hold, seat);
+        return;
+      }
+      if (this.hasLeft()) return;
+      this.setPhase('elsewhere');
+      this.logEvent('elsewhere');
+      this.events.emit('elsewhere', undefined);
+      this.cancelWait = tabs.waitRoom(room, () => this.onTakenOver(), (h) => this.onHeld(h, seat));
+    })().catch((e: unknown) => this.emitError('tabs', errText(e)));
+  }
+
+  /** The seat this tab keeps over a reload (see Tabs). */
+  private saveSeat(seat: TabSeat | null): void {
+    if (this.tabs && this.tabRoom !== null) this.tabs.setSeat(this.tabRoom, seat);
+  }
+
+  /** (A method, so that TypeScript does not narrow `phase` across awaits.) */
+  private hasLeft(): boolean {
+    return this.phase === 'left';
+  }
+
+  private onHeld(hold: RoomHold, seat: TabSeat | null = null): void {
+    this.cancelWait = null;
+    if (this.phase === 'left' || this.signaling) {
+      hold.release();
+      return;
+    }
+    this.hold = hold;
+    if (seat) {
+      // Reserved for them until they had the chance to answer: from the first peer seen, aliveSilenceMs.
+      this.lastPeer = { client: seat.client, name: seat.name, role: seat.role, sid: 0 };
+      this.lostAt = this.clock.now();
+      this.seatHeardAt = Infinity;
+      this.giveUp = { afterMs: this.timing.giveUpMs, reason: 'lost' };
+      this.logEvent('seat-kept', { role: seat.role });
+    }
+    this.setPhase('waiting');
+    this.startAttempt();
+  }
+
+  private onTakenOver(): void {
+    if (this.phase === 'left') return;
+    this.hold = null;
+    this.logEvent('taken-over');
+    this.events.emit('taken-over', undefined);
+    void this.leave();
+  }
+
+  private startAttempt(): void {
+    this.attempt++;
+    this.sawPeerThisAttempt = false;
+    let sig: Signaling;
+    try {
+      sig = this.newSignaling();
+    } catch (e) {
+      this.emitError('signaling', errText(e));
+      this.scheduleRecycle('signaling failed to start');
+      return;
+    }
+    this.signaling = sig;
+    this.logEvent('attempt', { n: this.attempt });
+    sig.onPeerJoin((peerId) => this.signaling === sig && this.onPeerJoin(sig, peerId));
+    sig.onPeerLeave((peerId) => this.signaling === sig && this.onPeerLeave(peerId));
+    sig.onError((e) => this.signaling === sig && this.onSignalingError(e));
+    if (this.phase === 'connecting' || this.phase === 'reconnecting') this.connectDeadline = this.clock.now() + this.timing.connectTimeoutMs;
+  }
+
+  /**
+   * After a backoff delay, leaves the current signaling attempt and starts a new one right away. The
+   * current one stays joined during the delay (the other side can still find this one, and a link that
+   * comes up meanwhile cancels the retry).
+   */
+  private scheduleRecycle(reason: string, delayMs?: number): void {
+    if (this.recycleTimer !== null || this.phase === 'left' || this.phase === 'room-full') return;
+    this.failures++;
+    const d = this.timing.retryDelaysMs;
+    const delay = delayMs ?? d[Math.min(this.failures - 1, d.length - 1)] ?? 1000;
+    this.connectDeadline = null;
+    this.logEvent('retrying', { attempt: this.attempt + 1, reason, inMs: delay });
+    this.events.emit('retrying', { attempt: this.attempt + 1, reason, inMs: delay });
+    this.recycleTimer = this.clock.setTimeout(() => {
+      this.recycleTimer = null;
+      if (this.phase === 'left' || this.phase === 'room-full' || this.main?.link.linked) return;
+      void this.recycle();
+    }, delay);
+  }
+
+  private async recycle(): Promise<void> {
+    const old = this.signaling;
+    this.signaling = null;
+    for (const e of [...this.entries.values()]) if (e !== this.main) e.link.close('retrying');
+    if (old) {
+      // trystero allows joining again once the old room is leaving; wait briefly for its goodbyes.
+      const left = old.leave().catch((e: unknown) => this.logEvent('error', { where: 'signaling.leave', message: errText(e) }));
+      await Promise.race([left, new Promise<void>((resolve) => this.clock.setTimeout(resolve, 300))]);
+    }
+    if (this.phase !== 'left' && this.phase !== 'room-full' && !this.signaling) this.startAttempt();
+  }
+
+  private onTick(): void {
+    const now = this.clock.now();
+    const main = this.main;
+    // Really linked (the other side accepted too): a later refusal gets its own second try.
+    if (main?.link.confirmed) this.retriedRoomFull = false;
+    if (main && main.link.linked && now - main.link.lastHeardAt > this.timing.deadSilenceMs) {
+      main.link.close(`no message for ${Math.round(this.timing.deadSilenceMs / 1000)} s`);
+    }
+    if (!this.main && this.connectDeadline !== null && now >= this.connectDeadline) {
+      this.connectDeadline = null;
+      if (this.sawPeerThisAttempt) this.scheduleRecycle('connect timeout');
+      else if (this.phase === 'reconnecting') {
+        // Nobody seen: rejoining would only make this side unreachable for a moment. Unless the relays are gone.
+        if ((this.signaling?.relayStatus().open ?? 0) === 0) this.scheduleRecycle('no relay connection');
+        else this.connectDeadline = now + this.timing.connectTimeoutMs;
+      } else if (this.phase === 'connecting') this.setPhase('waiting');
+    }
+    if (!this.main && this.lostAt !== null && now - this.lostAt >= this.giveUp.afterMs) {
+      const p = this.lastPeer;
+      const reason = this.giveUp.reason;
+      this.lostAt = null;
+      this.lastPeer = null;
+      if (this.phase === 'reconnecting') this.setPhase('waiting');
+      this.saveSeat(null);
+      if (p) {
+        this.logEvent('peer-left', { reason });
+        this.events.emit('peer-left', { name: p.name, role: p.role, reason });
+      }
+    }
+    if (this.main && now - this.lastStatsAt >= this.timing.statsIntervalMs) this.pollStats();
+  }
+
+  // ---- peers ------------------------------------------------------------------------------------
+
+  private mainAlive(): boolean {
+    const m = this.main;
+    return Boolean(m && m.link.linked && this.clock.now() - m.link.lastHeardAt < this.timing.aliveSilenceMs);
+  }
+
+  private onPeerJoin(sig: Signaling, peerId: string): void {
+    if (this.phase === 'left' || this.phase === 'room-full') return;
+    this.logEvent('peer-arrived', { peerId });
+    this.events.emit('peer-arrived', { peerId });
+    this.sawPeerThisAttempt = true;
+    if (this.seatHeardAt === Infinity) this.seatHeardAt = this.clock.now(); // a seat kept over a reload
+    this.entries.get(peerId)?.link.close('peer joined again');
+    let channels: PeerChannels | null;
+    try {
+      channels = sig.openChannels(peerId);
+    } catch (e) {
+      this.emitError('channels', errText(e));
+      return;
+    }
+    if (!channels) {
+      this.emitError('channels', 'signaling exposed no connection for this peer');
+      return;
+    }
+    if (channels.controlPriority !== null || this.controlPriority === null) this.controlPriority = channels.controlPriority;
+    const self: SelfInfo = { client: this.clientId, name: this.displayName, role: this.role };
+    const entry = {} as Entry;
+    const link = new Link({
+      control: channels.control,
+      bulk: channels.bulk,
+      self,
+      clock: this.clock,
+      scheduler: this.opts.scheduler,
+      limits: this.opts.limits,
+      extensions: this.opts.extensions,
+      active: !this.mainAlive(),
+      decide: (peer) => this.decide(entry, peer),
+      nextRequestId: this.takeRequestId,
+      log: (type, data) => this.logEvent(type, { peerId, ...data }),
+    });
+    Object.assign(entry, { peerId, channels, link, serial: 0, bye: null, replacedBy: null, dropped: false, refused: false, unsubs: [] });
+    this.entries.set(peerId, entry);
+    const ev = link.events;
+    const fromMain = <K extends 'window' | 'window-failed' | 'message' | 'rtt'>(type: K) =>
+      ev.on(type, (payload) => {
+        if (this.main === entry) this.events.emit(type, payload as RoomEvents[K]);
+      });
+    entry.unsubs.push(
+      ev.on('linked', () => this.onLinked(entry)),
+      ev.on('closed', ({ reason }) => this.onClosed(entry, reason)),
+      ev.on('room-full', () => this.onRoomFullMessage(entry)),
+      ev.on('bye', ({ page }) => {
+        entry.bye = page ? 'page' : 'leave';
+        // The link is over; do not wait for the channels to close (a page that goes away may never close them).
+        entry.link.close(page ? 'their page went away' : 'they left');
+      }),
+      ev.on('version-mismatch', ({ ours, theirs }) =>
+        this.emitError('version-mismatch', `The other side uses protocol version ${theirs}; this page uses ${ours}. Both need to reload the page.`),
+      ),
+      ev.on('peer-error', ({ code, message }) => this.logEvent('peer-error', { code, message })),
+      ev.on('turned-away', ({ client, name }) => {
+        if (this.main === entry) this.noteTurnedAway(client, name);
+      }),
+      ev.on('request', (r) => {
+        if (this.main === entry) this.events.emit('request', { ...r, link: entry.serial });
+      }),
+      ev.on('cancelled', (c) => {
+        if (this.main === entry) this.events.emit('cancelled', { ...c, link: entry.serial });
+      }),
+      fromMain('window'),
+      fromMain('window-failed'),
+      fromMain('message'),
+      fromMain('rtt'),
+      channels.onConnectionState((state) => {
+        this.logEvent('connection-state', { peerId, state });
+        if (state === 'failed' || state === 'closed') link.close(`connection ${state}`);
+      }),
+    );
+    if (!this.main) {
+      if (this.phase === 'waiting') this.setPhase('connecting');
+      this.connectDeadline ??= this.clock.now() + this.timing.connectTimeoutMs;
+    }
+  }
+
+  /** Who gets the seat when someone says hello (the rules are in the header). */
+  private decide(entry: Entry, peer: PeerHello): HelloDecision {
+    const main = this.main;
+    if (main === entry) return 'accept';
+    // The seat: the current peer, or the one this side is waiting for after a drop.
+    const seat = main?.link.peer ?? (this.lostAt !== null ? this.lastPeer : null);
+    if (!seat) return 'accept';
+    if (peer.client === seat.client) {
+      // 1. The same person on a newer link takes over their own seat; the old link is stale.
+      if (main) {
+        main.replacedBy = 'same';
+        main.link.close('replaced by a newer link');
+      }
+      return 'accept';
+    }
+    const seatIsPair = seat.role !== this.role;
+    const sameRole = peer.role === this.role;
+    if (!seatIsPair && !sameRole) {
+      // 3. Two of a role are no pair: someone with the other role takes the seat.
+      this.logEvent('gave-way', { message: `two ${this.role}s are no pair; a ${peer.role} takes the place` });
+      if (main) {
+        main.replacedBy = 'other';
+        main.link.rejectRoomFull();
+        this.events.emit('cancelled', { ids: [], all: true, link: main.serial });
+      }
+      return 'accept';
+    }
+    // 2. Never someone with this side's own role while the seat holds the other role.
+    // 4. Otherwise only once the seat's holder has been silent past aliveSilenceMs.
+    if (!(seatIsPair && sameRole) && !this.seatAlive()) {
+      if (main) {
+        main.replacedBy = 'other';
+        main.link.close('silent; replaced by someone else');
+      }
+      return 'accept';
+    }
+    this.noteTurnedAway(peer.client, peer.name);
+    main?.link.sendTurnedAway(peer.client, peer.name);
+    return 'room-full';
+  }
+
+  /** Whether the seat's holder (the current peer, or the one waited for after a drop) was heard from within aliveSilenceMs. */
+  private seatAlive(): boolean {
+    if (this.main) return this.mainAlive();
+    return this.lastPeer !== null && this.lostAt !== null && this.clock.now() - this.seatHeardAt < this.timing.aliveSilenceMs;
+  }
+
+  /** Reports a third person turned away, once per person (both of us may turn them away and tell the other). */
+  private noteTurnedAway(client: string, name: string): void {
+    const now = this.clock.now();
+    for (const [c, at] of this.turnedAway) if (now - at > 60_000) this.turnedAway.delete(c);
+    if (this.turnedAway.has(client) || client === this.clientId) return;
+    this.turnedAway.set(client, now);
+    this.logEvent('room-full', { side: 'rejected-other' });
+    this.events.emit('room-full', { side: 'rejected-other', name });
+  }
+
+  private onLinked(entry: Entry): void {
+    const peer = entry.link.peer!;
+    entry.serial = ++this.linkSerial;
+    this.main = entry;
+    this.connectDeadline = null;
+    this.failures = 0;
+    if (this.recycleTimer !== null) {
+      // Linked while waiting to retry: no need.
+      this.clock.clearTimeout(this.recycleTimer);
+      this.recycleTimer = null;
+    }
+    for (const e of this.entries.values()) if (e !== entry) e.link.deactivate();
+    if (this.maxRate) entry.link.setMaxRate(this.maxRate.bps);
+    const prev = this.lastPeer;
+    const restored = prev !== null && prev.client === peer.client;
+    if (prev && !restored) {
+      this.logEvent('peer-left', { reason: 'replaced' });
+      this.events.emit('peer-left', { name: prev.name, role: prev.role, reason: 'replaced' });
+    }
+    this.lastPeer = peer;
+    this.lostAt = null;
+    this.saveSeat({ client: peer.client, role: peer.role, name: peer.name });
+    if (this.lostRetryTimer !== null) this.clock.clearTimeout(this.lostRetryTimer);
+    this.lostRetryTimer = null;
+    this.setPhase('connected');
+    this.logEvent('peer-connected', { peerId: entry.peerId, role: peer.role, restored, ms: Math.round(this.clock.now() - entry.link.createdAt) });
+    this.events.emit('peer-connected', { name: peer.name, role: peer.role, restored });
+    if (restored) this.events.emit('link-restored', { name: peer.name, role: peer.role });
+    if (peer.role === this.role) this.emitError('role-conflict', `Both sides joined as ${peer.role}.`);
+    this.pollStats();
+  }
+
+  private onClosed(entry: Entry, reason: string): void {
+    for (const u of entry.unsubs) u();
+    if (this.entries.get(entry.peerId) === entry) this.entries.delete(entry.peerId);
+    if (entry !== this.main) return;
+    this.main = null;
+    this.setPair(null);
+    if (this.phase === 'left' || this.phase === 'room-full') return;
+    const peer = entry.link.peer!;
+    const now = this.clock.now();
+    // Whatever the other side asked of this side on that link can no longer be answered.
+    this.events.emit('cancelled', { ids: [], all: true, link: entry.serial });
+    if (entry.replacedBy === 'other') return; // the newcomer's 'peer-connected' follows, with 'peer-left' (replaced)
+    if (entry.replacedBy === 'same') {
+      // The same person is on a newer link, accepted right now: 'link-restored' follows.
+      this.lostAt ??= now;
+      this.setPhase('reconnecting');
+      this.logEvent('link-lost', { reason });
+      this.events.emit('link-lost', { reason });
+      return;
+    }
+    for (const e of this.entries.values()) e.link.activate();
+    if (entry.refused) {
+      // Never really linked: undo, then as for any refusal.
+      this.lastPeer = null;
+      this.lostAt = null;
+      this.saveSeat(null);
+      this.setPhase(this.entries.size > 0 ? 'connecting' : 'waiting');
+      this.logEvent('peer-left', { reason: 'room-full' });
+      this.events.emit('peer-left', { name: peer.name, role: peer.role, reason: 'room-full' });
+      this.onTurnedAway(peer.name);
+      return;
+    }
+    if (entry.dropped) {
+      this.lastPeer = null;
+      this.lostAt = null;
+      this.setPhase(this.entries.size > 0 ? 'connecting' : 'waiting');
+      this.connectDeadline = now + this.timing.connectTimeoutMs;
+      this.saveSeat(null);
+      this.logEvent('peer-left', { reason: 'room-full' });
+      this.events.emit('peer-left', { name: peer.name, role: peer.role, reason: 'room-full' });
+      // Nothing re-dials that peer by itself: ask again soon, to get in if a place is free or hear for sure
+      // that it is not (the retry is skipped if a link comes up meanwhile).
+      this.scheduleRecycle('the other side took someone who was waiting longer');
+      return;
+    }
+    if (entry.bye === 'leave') {
+      this.lastPeer = null;
+      this.lostAt = null;
+      this.setPhase('waiting');
+      this.saveSeat(null);
+      this.logEvent('peer-left', { reason: 'bye' });
+      this.events.emit('peer-left', { name: peer.name, role: peer.role, reason: 'bye' });
+      return;
+    }
+    // Lost, or their page went away (closed or reloading): the seat is kept for them for now.
+    const page = entry.bye === 'page';
+    this.lostAt = now;
+    this.seatHeardAt = entry.link.lastHeardAt;
+    this.giveUp = page ? { afterMs: this.timing.pageGoneMs, reason: 'bye' } : { afterMs: this.timing.giveUpMs, reason: 'lost' };
+    if (page) reason = 'their page was closed or reloaded';
+    this.setPhase('reconnecting');
+    this.logEvent('link-lost', { reason });
+    this.events.emit('link-lost', { reason });
+    this.connectDeadline = now + this.timing.connectTimeoutMs;
+    this.lostRetryTimer = this.clock.setTimeout(() => {
+      this.lostRetryTimer = null;
+      const opening = [...this.entries.values()].some((e) => e.link.state === 'opening');
+      if (!this.main && !opening) this.scheduleRecycle('link lost');
+    }, this.timing.lostRetryMs);
+  }
+
+  private onRoomFullMessage(entry: Entry): void {
+    if (entry === this.main) {
+      if (!entry.link.confirmed) {
+        // It never accepted us: this side took its hello while it was turning us away.
+        entry.refused = true;
+        entry.link.close('turned away: room full');
+        return;
+      }
+      // They were two of a role and took someone with the other role: drop this link and keep looking.
+      entry.dropped = true;
+      entry.link.close('the other side took someone else');
+      return;
+    }
+    if (this.main) {
+      // An extra peer turned us away; we have our link (or are getting it back).
+      entry.link.close('room-full from an extra peer');
+      return;
+    }
+    const seat = this.lostAt !== null ? this.lastPeer : null;
+    const from = entry.link.heard;
+    if (seat && from && from.client !== seat.client) {
+      // Waiting for our own peer, and someone else (a third person) turned us away: not the room's answer.
+      entry.link.close('room-full from someone else');
+      return;
+    }
+    const name = entry.link.peer?.name ?? from?.name ?? null;
+    entry.link.close('turned away: room full');
+    this.onTurnedAway(name);
+  }
+
+  /** Turned away by someone inside: once more a little later, then 'room-full' for good. */
+  private onTurnedAway(name: string | null): void {
+    if (this.phase === 'room-full' || this.phase === 'left') return;
+    if (!this.retriedRoomFull) {
+      // Once more, a little later: the person we would replace may be gone (a reload or crash with no bye)
+      // and only look alive to the other side for aliveSilenceMs.
+      this.retriedRoomFull = true;
+      this.logEvent('room-full-retry', { inMs: this.timing.aliveSilenceMs + 500 });
+      this.scheduleRecycle('room full; trying once more', this.timing.aliveSilenceMs + 500);
+      return;
+    }
+    this.logEvent('room-full', { side: 'rejected-us' });
+    this.setPhase('room-full');
+    this.events.emit('room-full', { side: 'rejected-us', name });
+    void this.shutdown('room full');
+  }
+
+  private onPeerLeave(peerId: string): void {
+    this.logEvent('peer-left-signaling', { peerId });
+    this.entries.get(peerId)?.link.close('peer left the room');
+  }
+
+  private onSignalingError(e: SignalingError): void {
+    this.logEvent('signaling-error', { code: e.code, message: e.message, peerId: e.peerId ?? null });
+    if (e.code === 'peer-connect-failed' || e.code === 'handshake-failed') {
+      this.sawPeerThisAttempt = true;
+      if (!this.main) {
+        if (this.phase === 'waiting') this.setPhase('connecting');
+        const at = this.clock.now() + this.timing.connectFailedGraceMs;
+        this.connectDeadline = Math.min(this.connectDeadline ?? Infinity, at);
+      }
+    } else if (e.code === 'decrypt-failed') {
+      this.emitError('decrypt-failed', 'Someone is in this room with a different passphrase.');
+    } else if (e.code === 'relay-failed') {
+      this.emitError('relay-failed', e.message);
+    }
+  }
+
+  // ---- stats, log, teardown ---------------------------------------------------------------------
+
+  private pollStats(): void {
+    const entry = this.main;
+    if (!entry || this.statsBusy) return;
+    this.statsBusy = true;
+    this.lastStatsAt = this.clock.now();
+    entry.channels.getStats().then(
+      (report) => {
+        this.statsBusy = false;
+        if (this.main === entry) this.setPair(selectedPair(report));
+      },
+      (e: unknown) => {
+        this.statsBusy = false;
+        this.logEvent('error', { where: 'getStats', message: errText(e) });
+      },
+    );
+  }
+
+  private setPair(pair: PairInfo | null): void {
+    const prev = this.pair;
+    this.pair = pair;
+    const text = pair ? describePair(pair) : 'unknown';
+    if ((prev ? describePair(prev) : 'unknown') === text) return;
+    this.logEvent('connection-kind', { text, relayed: pair?.relayed ?? null, family: pair?.family ?? null });
+    this.events.emit('connection-kind', { pair, text, words: connectionWords(pair) });
+  }
+
+  private setPhase(p: RoomPhase): void {
+    if (this.phase === p) return;
+    this.phase = p;
+    this.logEvent('status', { phase: p });
+    this.events.emit('status', p);
+  }
+
+  private emitError(code: string, message: string): void {
+    this.logEvent('error', { code, message });
+    this.events.emit('error', { code, message });
+  }
+
+  private logEvent(type: string, data?: Record<string, LogValue>): void {
+    this.log.push(type, data);
+  }
+
+  private async shutdown(reason: string): Promise<void> {
+    this.stopTick();
+    this.cancelWait?.();
+    this.cancelWait = null;
+    this.hold?.release();
+    this.hold = null;
+    if (this.recycleTimer !== null) this.clock.clearTimeout(this.recycleTimer);
+    if (this.lostRetryTimer !== null) this.clock.clearTimeout(this.lostRetryTimer);
+    this.recycleTimer = null;
+    this.lostRetryTimer = null;
+    this.connectDeadline = null;
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide);
+    for (const e of [...this.entries.values()]) e.link.close(reason);
+    const sig = this.signaling;
+    this.signaling = null;
+    try {
+      await sig?.leave();
+    } catch (e) {
+      this.logEvent('error', { where: 'signaling.leave', message: errText(e) });
+    }
+  }
+}

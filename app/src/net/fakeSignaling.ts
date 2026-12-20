@@ -1,0 +1,251 @@
+// In-memory signaling for Room tests: a hub that every fake "trystero room" joins. Members of the same
+// room name with the same passphrase see each other join and get a FakeWire between them; the channels
+// on it are created when each side calls openChannels (messages before that are lost, as with real
+// pre-negotiated channels). Members with another passphrase get a decrypt-failed error instead.
+//
+//   const hub = new FakeSignalingHub({ clock, bandwidthBytesPerSec: 20e6, latencyMs: 10 });
+//   const room = joinRoom('r', 'secret', 'Ann', { role: 'host', signaling: hub.factory, clock });
+//   hub.failNextConnects = 1;   // the next pairing fails with peer-connect-failed
+//   hub.cutAll();               // every wire disconnects (signaling stays up)
+//   hub.cutOneSide(sig);        // only sig's side notices; the other's link stays open and silent
+//   hub.vanish(sig);            // sig's page is gone with no goodbye (a crash or a closed laptop)
+
+import { realClock, randomId, type Clock } from './channel.ts';
+import type { StatsLike } from './candidates.ts';
+import { FakeWire, type FakeChannel } from './fakeChannel.ts';
+import type { PeerChannels, Signaling, SignalingConfig, SignalingError, SignalingFactory } from './signaling.ts';
+
+export interface FakeHubOptions {
+  clock?: Clock;
+  bandwidthBytesPerSec?: number;
+  latencyMs?: number;
+  /** Delay between joining and seeing the others, in ms. */
+  discoveryMs?: number;
+}
+
+interface Pairing {
+  wire: FakeWire;
+  a: FakeSignaling;
+  b: FakeSignaling;
+  ends: Map<FakeSignaling, { control: FakeChannel; bulk: FakeChannel }>;
+  /** Connection state as each side sees it. */
+  states: Map<FakeSignaling, string>;
+  listeners: Map<FakeSignaling, Set<(s: string) => void>>;
+}
+
+export class FakeSignalingHub {
+  readonly clock: Clock;
+  private readonly members = new Set<FakeSignaling>();
+  private readonly pairings: Pairing[] = [];
+  /** The next N pairings fail with peer-connect-failed on both sides (and never join). */
+  failNextConnects = 0;
+  /** Every SignalingConfig seen, without the passphrase. */
+  readonly configs: Omit<SignalingConfig, 'passphrase'>[] = [];
+  readonly opts: FakeHubOptions;
+
+  constructor(opts: FakeHubOptions = {}) {
+    this.opts = opts;
+    this.clock = opts.clock ?? realClock;
+  }
+
+  readonly factory: SignalingFactory = (cfg) => {
+    const { passphrase: _secret, ...rest } = cfg;
+    this.configs.push(rest);
+    const m = new FakeSignaling(this, cfg);
+    this.clock.setTimeout(() => this.admit(m), this.opts.discoveryMs ?? 10);
+    return m;
+  };
+
+  get memberCount(): number {
+    return this.members.size;
+  }
+
+  private admit(m: FakeSignaling): void {
+    if (m.left) return;
+    for (const other of this.members) {
+      if (other.cfg.roomName !== m.cfg.roomName || other.cfg.appId !== m.cfg.appId) continue;
+      if (!other.samePassphrase(m)) {
+        m.emitError({ code: 'decrypt-failed', message: 'failed to decrypt offer', peerId: other.id });
+        other.emitError({ code: 'decrypt-failed', message: 'failed to decrypt offer', peerId: m.id });
+        continue;
+      }
+      if (this.failNextConnects > 0) {
+        this.failNextConnects--;
+        m.emitError({ code: 'peer-connect-failed', message: 'could not connect', peerId: other.id });
+        other.emitError({ code: 'peer-connect-failed', message: 'could not connect', peerId: m.id });
+        continue;
+      }
+      const wire = new FakeWire({ bandwidthBytesPerSec: this.opts.bandwidthBytesPerSec, latencyMs: this.opts.latencyMs, clock: this.clock });
+      const p: Pairing = { wire, a: m, b: other, ends: new Map(), states: new Map([[m, 'connected'], [other, 'connected']]), listeners: new Map([[m, new Set()], [other, new Set()]]) };
+      this.pairings.push(p);
+      m.emitJoin(other.id);
+      other.emitJoin(m.id);
+    }
+    this.members.add(m);
+  }
+
+  _pairing(m: FakeSignaling, peerId: string): Pairing | undefined {
+    return this.pairings.find((p) => (p.a === m && p.b.id === peerId) || (p.b === m && p.a.id === peerId));
+  }
+
+  _openChannels(m: FakeSignaling, peerId: string): PeerChannels | null {
+    const p = this._pairing(m, peerId);
+    if (!p || p.states.get(m) !== 'connected') return null;
+    if (p.ends.size === 0) {
+      const [ca, cb] = p.wire.channelPair('control');
+      const [ba, bb] = p.wire.channelPair('bulk');
+      p.ends.set(p.a, { control: ca, bulk: ba });
+      p.ends.set(p.b, { control: cb, bulk: bb });
+    }
+    const mine = p.ends.get(m)!;
+    return {
+      control: mine.control,
+      bulk: mine.bulk,
+      getStats: async () => fakeStats(),
+      connectionState: () => p.states.get(m) ?? 'closed',
+      onConnectionState: (fn) => {
+        const set = p.listeners.get(m)!;
+        set.add(fn);
+        return () => set.delete(fn);
+      },
+      controlPriority: null,
+    };
+  }
+
+  _leave(m: FakeSignaling): void {
+    if (!this.members.has(m)) return; // vanished: nobody hears this leave
+    this.members.delete(m);
+    for (const p of [...this.pairings]) {
+      if (p.a !== m && p.b !== m) continue;
+      const other = p.a === m ? p.b : p.a;
+      this.dropPairing(p);
+      other.emitLeave(m.id);
+    }
+  }
+
+  private setState(p: Pairing, side: FakeSignaling, state: string): void {
+    p.states.set(side, state);
+    for (const fn of p.listeners.get(side) ?? []) fn(state);
+  }
+
+  private unpair(p: Pairing): void {
+    const i = this.pairings.indexOf(p);
+    if (i >= 0) this.pairings.splice(i, 1);
+  }
+
+  private dropPairing(p: Pairing): void {
+    this.unpair(p);
+    p.wire.disconnect();
+    this.setState(p, p.a, 'closed');
+    this.setState(p, p.b, 'closed');
+  }
+
+  /** Network cut: every wire disconnects and the connections fail, but nobody leaves signaling. */
+  cutAll(): void {
+    for (const p of [...this.pairings]) {
+      this.unpair(p);
+      p.wire.disconnect();
+      this.setState(p, p.a, 'failed');
+      this.setState(p, p.b, 'failed');
+    }
+  }
+
+  /**
+   * A cut only `side` notices: its connections fail and its channels close. The other side's channels
+   * stay open but nothing arrives any more, and a later leave by `side` never reaches it (the path is gone).
+   */
+  cutOneSide(side: Signaling): void {
+    for (const p of [...this.pairings]) {
+      if (p.a !== side && p.b !== side) continue;
+      this.unpair(p);
+      p.wire.cutOneSide(p.a === side ? 0 : 1);
+      this.setState(p, side as FakeSignaling, 'failed');
+    }
+  }
+
+  /** `side`'s page is gone without a goodbye: the others' links to it go silent, and they never see it leave. */
+  vanish(side: Signaling): void {
+    for (const p of [...this.pairings]) {
+      if (p.a !== side && p.b !== side) continue;
+      this.unpair(p);
+      p.wire.cutOneSide(p.a === side ? 0 : 1);
+    }
+    this.members.delete(side as FakeSignaling);
+    (side as FakeSignaling).left = true;
+  }
+
+  /** The wires in use (for checking bufferedAmount and traffic). */
+  wires(): FakeWire[] {
+    return this.pairings.map((p) => p.wire);
+  }
+}
+
+class FakeSignaling implements Signaling {
+  readonly id = randomId(6);
+  left = false;
+  private joins: ((id: string) => void)[] = [];
+  private leaves: ((id: string) => void)[] = [];
+  private errors: ((e: SignalingError) => void)[] = [];
+
+  private readonly hub: FakeSignalingHub;
+  /** The config without the passphrase, which is kept in a private field (never serialized). */
+  readonly cfg: Omit<SignalingConfig, 'passphrase'>;
+  readonly #passphrase: string;
+
+  constructor(hub: FakeSignalingHub, cfg: SignalingConfig) {
+    this.hub = hub;
+    const { passphrase, ...rest } = cfg;
+    this.cfg = rest;
+    this.#passphrase = passphrase;
+  }
+
+  samePassphrase(other: FakeSignaling): boolean {
+    return this.#passphrase === other.#passphrase;
+  }
+
+  onPeerJoin(fn: (peerId: string) => void): void {
+    this.joins.push(fn);
+  }
+  onPeerLeave(fn: (peerId: string) => void): void {
+    this.leaves.push(fn);
+  }
+  onError(fn: (e: SignalingError) => void): void {
+    this.errors.push(fn);
+  }
+  openChannels(peerId: string): PeerChannels | null {
+    return this.left ? null : this.hub._openChannels(this, peerId);
+  }
+  relayStatus(): { open: number; total: number } {
+    return { open: this.left ? 0 : 1, total: 1 };
+  }
+  async leave(): Promise<void> {
+    if (this.left) return;
+    this.left = true;
+    this.hub._leave(this);
+  }
+
+  emitJoin(peerId: string): void {
+    this.hub.clock.setTimeout(() => {
+      if (!this.left) for (const fn of this.joins) fn(peerId);
+    }, 0);
+  }
+  emitLeave(peerId: string): void {
+    this.hub.clock.setTimeout(() => {
+      if (!this.left) for (const fn of this.leaves) fn(peerId);
+    }, 0);
+  }
+  emitError(e: SignalingError): void {
+    this.hub.clock.setTimeout(() => {
+      if (!this.left) for (const fn of this.errors) fn(e);
+    }, 0);
+  }
+}
+
+function fakeStats(): StatsLike[] {
+  return [
+    { id: 'T1', type: 'transport', selectedCandidatePairId: 'CP1' },
+    { id: 'CP1', type: 'candidate-pair', localCandidateId: 'L1', remoteCandidateId: 'R1', state: 'succeeded', nominated: true, currentRoundTripTime: 0.001 },
+    { id: 'L1', type: 'local-candidate', candidateType: 'host', protocol: 'udp', address: '192.0.2.1' },
+    { id: 'R1', type: 'remote-candidate', candidateType: 'host', protocol: 'udp', address: '192.0.2.2' },
+  ];
+}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SafariNote } from './SafariNote.tsx';
 import { detectCurrentBrowser } from './browserCheck.ts';
 import { LocalMovieView } from './views/LocalMovieView.tsx';
+import { NetDevPanel } from './views/NetDevPanel.tsx';
 
 export function App() {
   const [dismissed, setDismissed] = useState(false);
@@ -13,10 +14,7 @@ export function App() {
         <SafariNote url={location.href} onContinue={() => setDismissed(true)} />
       ) : (
         <>
-          <section className="room-placeholder">
-            <h2>Watch together</h2>
-            <p className="muted">Rooms are coming in a later step.</p>
-          </section>
+          <NetDevPanel />
           <LocalMovieView />
         </>
       )}

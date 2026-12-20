@@ -1,0 +1,69 @@
+// Signaling over trystero's Nostr strategy: the room passphrase is trystero's password, so the offers
+// and answers on the public relays are encrypted. ICE uses trystero's default public STUN servers
+// (Google, Cloudflare); no TURN. Once trystero reports a peer, the control and bulk channels are created
+// pre-negotiated (fixed ids, no extra signaling) on the RTCPeerConnection it exposes; trystero's own
+// channel is left alone.
+
+import { getRelaySockets, joinRoom } from 'trystero';
+import type { RoomError } from 'trystero';
+import type { StatsLike } from './candidates.ts';
+import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
+import type { PeerChannels, Signaling, SignalingConfig, SignalingError } from './signaling.ts';
+
+export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
+  const room = joinRoom({ appId: cfg.appId, password: cfg.passphrase, identity: 'none', relayConfig: { urls: cfg.relayUrls } }, cfg.roomName);
+  const errorHandlers: ((e: SignalingError) => void)[] = [];
+  room.onError((err: RoomError) => {
+    const e: SignalingError = { code: err.code, message: err.message };
+    if ('peerId' in err && typeof err.peerId === 'string') e.peerId = err.peerId;
+    for (const fn of errorHandlers) fn(e);
+  });
+
+  return {
+    onPeerJoin: (fn) => {
+      room.onPeerJoin(({ peerId }) => fn(peerId));
+    },
+    onPeerLeave: (fn) => {
+      room.onPeerLeave(({ peerId }) => fn(peerId));
+    },
+    onError: (fn) => {
+      errorHandlers.push(fn);
+    },
+    openChannels: (peerId) => {
+      const pc = room.getPeers()[peerId]?.connection ?? null;
+      return pc ? openOn(pc, cfg.controlPriority) : null;
+    },
+    relayStatus: () => {
+      const sockets = Object.values(getRelaySockets());
+      return { open: sockets.filter((ws) => ws.readyState === WebSocket.OPEN).length, total: sockets.length };
+    },
+    leave: () => room.leave(),
+  };
+}
+
+function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
+  const base = { negotiated: true, ordered: true } as const;
+  let control: RTCDataChannel;
+  if (wantPriority) {
+    // RTCDataChannelInit.priority is in the WebRTC priority spec; browsers without it ignore the field.
+    try {
+      control = pc.createDataChannel('popcornsync-control', { ...base, id: CONTROL_CHANNEL_ID, priority: 'high' } as RTCDataChannelInit);
+    } catch {
+      control = pc.createDataChannel('popcornsync-control', { ...base, id: CONTROL_CHANNEL_ID });
+    }
+  } else control = pc.createDataChannel('popcornsync-control', { ...base, id: CONTROL_CHANNEL_ID });
+  const bulk = pc.createDataChannel('popcornsync-bulk', { ...base, id: BULK_CHANNEL_ID });
+  const reported = (control as RTCDataChannel & { priority?: unknown }).priority;
+  return {
+    control,
+    bulk,
+    getStats: async () => [...(await pc.getStats()).values()] as StatsLike[],
+    connectionState: () => pc.connectionState,
+    onConnectionState: (fn) => {
+      const h = () => fn(pc.connectionState);
+      pc.addEventListener('connectionstatechange', h);
+      return () => pc.removeEventListener('connectionstatechange', h);
+    },
+    controlPriority: typeof reported === 'string' ? reported : null,
+  };
+}
