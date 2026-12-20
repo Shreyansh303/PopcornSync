@@ -258,7 +258,10 @@ async function run() {
     channel: CHANNEL,
     headless: HEADLESS,
     // Muted unless E2E_AUDIO=1 (Playwright passes --mute-audio by default); autoplay still works.
-    args: ['--autoplay-policy=no-user-gesture-required'],
+    // WebRtcHideLocalIpsWithMdns off: both pages run in this one Chrome, and on a CI runner the
+    // ".local" names Chrome uses to hide host addresses may not resolve, leaving no usable candidate
+    // pair. Real users keep Chrome's default.
+    args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
     ignoreDefaultArgs: env.E2E_AUDIO === '1' ? ['--mute-audio'] : [],
   });
   result.environment.chromeVersion = browser.version();
@@ -305,7 +308,7 @@ async function run() {
   try {
     await viewerPage.locator('section.stream-dev').getByText(/Status: connected/).waitFor({ timeout: 90_000 });
   } catch {
-    result.reasons.push(`the viewer did not connect to the host within 90 s (${(await viewerPage.locator('section.stream-dev .controls').innerText()).replace(/\s+/g, ' ')})`);
+    result.reasons.push(`the viewer did not connect to the host within 90 s (${(await viewerPage.locator('section.stream-dev .controls').first().innerText()).replace(/\s+/g, ' ')})`);
     return;
   }
   result.numbers.connectWallSec = r1((Date.now() - t0) / 1000);

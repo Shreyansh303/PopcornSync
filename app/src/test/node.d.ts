@@ -10,3 +10,11 @@ declare module 'node:fs' {
 }
 
 declare const process: { env: Record<string, string | undefined> };
+
+declare module 'node:crypto' {
+  interface Hash {
+    update(data: Uint8Array): Hash;
+    digest(): Uint8Array;
+  }
+  export function createHash(algorithm: string): Hash;
+}

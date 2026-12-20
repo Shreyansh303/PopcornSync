@@ -13,5 +13,5 @@ export default defineConfig({
   optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   worker: { format: 'es' },
   build: { outDir: 'dist', target: 'es2022' },
-  test: { environment: 'node', include: ['src/**/*.test.ts'], testTimeout: 60000 },
+  test: { environment: 'node', include: ['src/**/*.test.ts'], setupFiles: ['src/test/setup.ts'], testTimeout: 60000 },
 });
