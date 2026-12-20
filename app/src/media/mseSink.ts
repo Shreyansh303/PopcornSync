@@ -209,7 +209,7 @@ export class MseSink {
       current: this.video.currentTime,
       producedEnd,
       aheadSec: AHEAD_SEC,
-      bytesAhead: bytesAhead(this.appended, this.video.currentTime),
+      bytesAhead: bytesAhead(this.appended, this.video.currentTime, producedEnd),
       maxBytesAhead: MAX_AHEAD_BYTES,
     });
   }

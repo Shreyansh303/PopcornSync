@@ -86,6 +86,9 @@ describe('buffer window math', () => {
     const a = [{ start: 0, end: 4, bytes: 10 }, { start: 4, end: 8, bytes: 20 }, { start: 8, end: 12, bytes: 30 }];
     expect(bytesAhead(a, 5)).toBe(50);
     expect(bytesAhead(a, 12)).toBe(0);
+    // After a seek back: windows past where the owner has filled (beyond a gap) do not count.
+    expect(bytesAhead(a, 1, 4)).toBe(10);
+    expect(bytesAhead([...a, { start: 40, end: 44, bytes: 1e9 }], 5, 12)).toBe(50);
   });
   it('finds buffered ends and intersects tracks', () => {
     const v = [{ start: 0, end: 10 }, { start: 20, end: 30 }];

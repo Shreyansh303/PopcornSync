@@ -126,10 +126,14 @@ export interface AppendedWindow {
   bytes: number;
 }
 
-/** Bytes of appended windows that end after the current time (what still sits ahead in the buffer). */
-export function bytesAhead(appended: readonly AppendedWindow[], current: number): number {
+/**
+ * Bytes of appended windows that end after the current time and start before `until` (what still sits
+ * ahead in the buffer, up to where the owner has filled it). Pass the owner's produced end as `until`:
+ * after a seek back, data left further ahead (past a gap) must not stop the gap from being filled.
+ */
+export function bytesAhead(appended: readonly AppendedWindow[], current: number, until = Infinity): number {
   let sum = 0;
-  for (const w of appended) if (w.end > current) sum += w.bytes;
+  for (const w of appended) if (w.end > current && w.start < until) sum += w.bytes;
   return sum;
 }
 

@@ -1,6 +1,7 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { BlobByteSource, HttpByteSource } from '../media/byteSource.ts';
 import { LocalPlayer, type MovieSource, PlayerError } from '../media/localPlayer.ts';
+import type { LocalProvider } from '../stream/localProvider.ts';
 import { Diagnostics, type Report, fmtTime } from './Diagnostics.tsx';
 
 /** ?movie=/__movie (test hook): play a file the dev/preview server exposes, see scripts/local-movie-plugin.mjs. */
@@ -20,7 +21,8 @@ const parseTime = (text: string): number | null => {
 
 let toastId = 0;
 
-export function LocalMovieView() {
+/** onProvider: the playing movie's provider (null when a new file starts), so the streaming panel can serve it. */
+export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider | null) => void } = {}) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<LocalPlayer | null>(null);
@@ -50,6 +52,7 @@ export function LocalMovieView() {
 
   const start = useCallback(async (source: MovieSource, ignoreHdr = false) => {
     playerRef.current?.dispose();
+    onProvider?.(null);
     setError(null);
     setReport(null);
     const startedAt = performance.now();
@@ -61,6 +64,9 @@ export function LocalMovieView() {
         onError: (e) => {
           setError(e);
           setStatus('Stopped.');
+        },
+        onProvider: (p) => {
+          if (playerRef.current === player) onProvider?.(p);
         },
       },
       startedAt,
@@ -77,7 +83,7 @@ export function LocalMovieView() {
       setStatus('Stopped.');
     }
     setReport(player.report());
-  }, []);
+  }, [onProvider]);
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

@@ -12,7 +12,8 @@
 
 import { MAX_WINDOW_BYTES, MAX_WINDOW_INDEX, type ExtensionValidator } from './protocol.ts';
 
-export const DEV_TEST_INDEX = MAX_WINDOW_INDEX;
+/** Top of the test transfer's index range: below the indexes reserved for streaming (stream/wire.ts uses the very top for the header). */
+export const DEV_TEST_INDEX = MAX_WINDOW_INDEX - 256;
 /** Most windows in one test transfer (the receiver's outstanding request limit). */
 export const DEV_TEST_MAX_WINDOWS = 64;
 /** Window size the panel uses for a test transfer. */

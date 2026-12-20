@@ -6,7 +6,8 @@ import { type FFmpegCore, loadCore } from '../../scripts/ffmpeg-node.mjs';
 import { hevcCodecString } from './hevc.ts';
 import { listBoxes } from './mp4.ts';
 import { MOVIE_PATH, NodeByteSource, movieAvailable } from '../test/movie.ts';
-import { AUDIO_FIRST_CHUNK_SEC, type AudioEncoder, type MoviePlan, Remuxer, type WindowResult, audioEncodeArgs, openMovie } from './pipeline.ts';
+import { firstDifference } from '../test/bytes.ts';
+import { type AudioEncoder, type MoviePlan, Remuxer, type WindowResult, audioEncodeArgs, openMovie } from './pipeline.ts';
 
 class NodeCoreEncoder implements AudioEncoder {
   calls = 0;
@@ -143,13 +144,22 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
     const r = await remuxer.produceWindow(late, false);
     expect(r.start).toBeCloseTo(plan.windows[late].start / plan.ticksPerSec + plan.offsetSec, 6);
     expect(r.frames).toBeGreaterThan(0);
-    // after a reset the first chunk is encoded as soon as the short first-chunk length is there,
-    // from this window's audio only (nothing carried over from before the seek)
+    // a window carries its own audio, about its own length, whatever was produced before
     expect(r.audioChunks.length).toBeGreaterThanOrEqual(1);
-    expect(r.audioChunks[0].mediaSec).toBeGreaterThanOrEqual(AUDIO_FIRST_CHUNK_SEC - 0.1);
+    expect(r.audioChunks.reduce((sum, c) => sum + c.mediaSec, 0)).toBeGreaterThan(r.end - r.start - 0.5);
     expect(r.audioChunks.reduce((sum, c) => sum + c.mediaSec, 0)).toBeLessThanOrEqual(r.end - r.start + 1);
     expect(r.audioChunks[0].appendStart).toBeGreaterThanOrEqual(r.start - 1);
     // in flight: the read buffer, its video segment and its audio, nothing carried over
     expect(r.inFlightBytes).toBeLessThan(2 * r.bytesRead + 1e6);
+  });
+
+  it('gives a window the same bytes with the real encoder whether produced in sequence or alone after a jump', async () => {
+    const fresh = new Remuxer(src, plan, new NodeCoreEncoder(core, lines));
+    const alone = await fresh.produceWindow(first + 1);
+    expect(fresh.prerollReads).toBe(1);
+    const seq = results[1];
+    expect(firstDifference(alone.videoSegment, seq.videoSegment)).toBe(-1);
+    expect(alone.audioChunks.map((c) => [c.appendStart, c.appendEnd])).toEqual(seq.audioChunks.map((c) => [c.appendStart, c.appendEnd]));
+    alone.audioChunks.forEach((c, i) => expect(firstDifference(c.segment, seq.audioChunks[i].segment)).toBe(-1));
   });
 });

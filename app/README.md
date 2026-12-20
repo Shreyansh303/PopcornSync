@@ -2,7 +2,8 @@
 
 The real app: a website for watching a movie together. So far it has the media pipeline carried over
 from the player test (`spikes/player`), the net layer (rooms and a data link between two browsers, see
-[Net layer](#net-layer)) and a plain shell around them. Streaming and sync come later.
+[Net layer](#net-layer)), the host's side of streaming (see [Streaming](#streaming)) and a plain shell
+around them. The viewer's playback and sync come later.
 
 Vite + React + TypeScript (strict), plain CSS, no CDN: everything, including the ffmpeg.wasm core, is
 bundled into `dist/`.
@@ -62,18 +63,36 @@ null), `windows` (`startSec`, `durationSec`, `sourceBytes` per window, in movie 
 segments `initVideo` and `initAudio` as bytes. `encodeStreamHeader` / `decodeStreamHeader` turn it into
 one binary buffer (magic, lengths, JSON, then the init bytes) and back.
 
-Host: `WindowSource.open(src, encoder)` -> `header()` -> send the encoded header -> `produce(n, continuous)`
-for each window the viewer asks for, sending `videoSegment` and each audio chunk (`segment`,
+Host: `WindowSource.open(src, encoder)` -> `header()` -> send the encoded header -> `produce(n)` for each
+window the viewer asks for, in any order, sending `videoSegment` and each audio chunk (`segment`,
 `appendStart`, `appendEnd`). `header()` produces window 0 itself (the init segments carry HDR metadata read
-from it) and returns that same result from the next `produce(0, false)`, so callers never see a "not ready"
-state. Use `continuous = false` for the first window and after any jump, `true` for the window right after the
-previous one.
+from it) and returns that same result from the next `produce(0)`, so callers never see a "not ready"
+state.
+
+**A window's bytes depend only on the file and its index**, never on what was produced before or in
+which order, so any produced window can be cached and handed to anyone:
+- **Audio**: each window carries its own audio, one AAC chunk per contiguous run (normally one, about 4 s),
+  so consecutive windows' append windows join exactly. AAC frames are 1024 samples and E-AC-3 frames
+  1536, so audio is cut only on every second frame of the movie's frame grid (frame number = time /
+  frame duration). A window whose last frame falls mid-pair leaves it to the next window. This is
+  decided from each window's own frames.
+- **Priming**: the encoder is primed with up to 16 source frames before the chunk (`AUDIO_PREROLL_FRAMES`,
+  trimmed off by the append window). They come from the previous window, kept in memory from the previous
+  production, or read again after a jump (`prerollReads` counts these: one extra window read per jump,
+  no extra encode).
+- **Sequence numbers**: moof sequence numbers come from the index.
+- **DTS delay**: the video DTS delay is the SPS one, raised for one window only when that window needs
+  deeper reordering (`delayIncreases`).
+- **Checked by tests**: with the real ffmpeg encoder a window produced alone matches the same window
+  produced in sequence byte for byte.
+- `produce`'s old `continuous` argument is still accepted and ignored.
 
 Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, header, options)` -> `open()` ->
 `appendInit()` -> `appendWindow(window, sink.generation)` for each window received. Ask for more when
 `needsData(producedEnd)` is true; `onSeekOutsideBuffer(movieSec)` says which time to request next
 (`windowIndexAtSec(header.windows, sec)`); call `windowAppended()` after each current window.
-`LocalPlayer` is exactly this, with the two sides in one page.
+`LocalPlayer` is exactly this, with the two sides in one page, and the host side behind a `LocalProvider`
+(see [Streaming](#streaming)).
 
 ## What the page does
 
@@ -87,6 +106,8 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
   JSON, without the passphrase) and the recent log. Dev switches on the page URL: `?ctlprio=0` (no
   priority on the control channel), `?maxmbps=N` (send rate ceiling), `?relays=wss://a,wss://b`, `?tabs=0` (no one-tab-per-room
   rule, for the two-tab test in one browser).
+- The **Streaming (dev panel)** (plain, no design): a join form like the room panel's, with role host or
+  viewer (stub). See [Dev panel](#dev-panel).
 - On Safari (Mac, iPad including iPadOS's desktop-style user agent, iPhone) it first shows "PopcornSync
   works best in Chrome. Open this link in Chrome:" with the link, a Copy link button and a small
   Continue anyway link.
@@ -102,15 +123,16 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 | `media/pipeline.ts` | DOM-free `openMovie` and `Remuxer`: windows in, fMP4 segments out. |
 | `media/recyclingEncoder.ts`, `ffmpegAudio.ts` | The ffmpeg.wasm audio encoder: one worker recycled every 60 runs, with watchdogs. |
 | `media/capabilities.ts` | `checkSupport(header)`: what the browser says it can decode (isTypeSupported, decodingInfo, display). Needs only a stream header. |
-| `media/windowSource.ts` | **Window source** (no DOM): `WindowSource.open(src, encoder)` gives `windows` (the window table), `header()` (the stream header, below) and `produce(n, continuous)` (window N: a video segment starting with `moof` plus AAC chunks with append windows). Out-of-range indexes throw `WindowRangeError`. |
+| `media/windowSource.ts` | **Window source** (no DOM): `WindowSource.open(src, encoder)` gives `windows` (the window table), `header()` (the stream header, below) and `produce(n)` (window N, the same bytes whatever was produced before: a video segment starting with `moof` plus AAC chunks with append windows). Out-of-range indexes throw `WindowRangeError`. |
 | `media/streamHeader.ts` | The `StreamHeader` type, its binary encoding (`encodeStreamHeader` / `decodeStreamHeader`), MIME type helpers and the window lookup by time. |
 | `media/mseSink.ts` | **MSE sink**: `new MseSink(video, header, options)` (no MKV needed) appends the header's init segments and window bytes into a `<video>` (`open`, `appendInit()`, `appendWindow`), keeps about 30 s ahead and 10 s behind (`needsData`, `evict`), retries on quota errors, and reports seeks outside the buffer (`onSeekOutsideBuffer`) with a generation counter so stale data is dropped. It never produces data. |
-| `media/localPlayer.ts` | **Local-file mode**: `LocalPlayer` wires a `WindowSource` straight to an `MseSink` (browser support check, pump loop, diagnostics report). |
+| `media/localPlayer.ts` | **Local-file mode**: `LocalPlayer` plays a file through a `LocalProvider` into an `MseSink` (browser support check, pump loop, diagnostics report); `onProvider` hands the provider out so the host can serve the viewer from it. |
 | `media/errors.ts` | `PlayerError` (kind, message, detail). |
 | `net/` | The net layer, below. |
+| `stream/` | Streaming, below: wire format, `WindowProvider`, `LocalProvider`, `HostStreamer`, the viewer stub. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
-| `views/` | `LocalMovieView` (the test view), `Diagnostics` and `NetDevPanel`. |
-| `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder and a fake AAC encoder. |
+| `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel` and `StreamDevPanel`. |
+| `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder and `HeldSource` (reads that can be held or made to fail). |
 
 `scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the same wasm
 core in Node for the real-file tests.
@@ -377,3 +399,156 @@ signaling: hub.factory, clock })`; `hub.failNextConnects = 1` makes the next pai
 `hub.cutOneSide(sig)` cuts only what `sig`'s side sees (the other side's link stays open and silent, and
 never hears `sig` leave), and `hub.vanish(sig)` takes a member away with no goodbye (a crash). See
 `src/net/*.test.ts`.
+
+## Streaming
+
+`src/stream/`: the host's browser has the MKV; it serves the stream header and ready-to-play windows to
+the viewer over the room, and plays its own copy from the same windows.
+
+### WindowProvider
+
+Every consumer of windows uses one interface (`stream/provider.ts`):
+
+```ts
+interface WindowProvider {
+  header(): Promise<StreamInfo>;            // { header: StreamHeader, encoded: Uint8Array, streamId: string }
+  get(index: number, opts?: { urgent?: boolean; signal?: AbortSignal }): Promise<SinkWindow>;
+}
+```
+
+`header()` returns the same object for the provider's life. `get` rejects with a `StreamError` (`code`:
+`bad-index`, `unreadable`, `production-failed`, `closed`; `cause` keeps the original error) or, when the
+signal aborts first, a DOMException `AbortError`. `LocalProvider` is the host's (over the MKV);
+T8 adds a `RemoteProvider` for the viewer (over the room) with the same shape, so the player code is the
+same for both.
+
+### LocalProvider: production queue and cache
+
+`new LocalProvider(src, plan, encoder, { cacheBytes })` or `LocalProvider.open(src, encoder)`.
+The host's player and `HostStreamer` share one, so each window is produced once when both are near the
+same time.
+
+- **Queue**: one production at a time (remux plus the audio encode). Requests are taken in order;
+  `urgent` ones go before everything not urgent that has not started (and an urgent ask for a window
+  already queued moves it up). Two asks for one window share one production (`joined`). A request whose
+  every asker aborted before its production started is dropped (`cancelled`); a production that has
+  started finishes and goes into the cache.
+- **One `WindowSource`, any order**: window bytes never depend on history (see [The stream header and
+  the order of calls](#the-stream-header-and-the-order-of-calls)), so the host's player and the viewer
+  can be at different places and any cached window is right for either: audio stays gapless across a
+  seek forward, a seek back and play into cached windows. A production that does not follow the
+  previous one reads the previous window again for its audio priming.
+- **Cache**: produced windows, least recently used evicted first, bounded by bytes (default 256 MiB, about
+  25 windows of the 2160p test movie). A window larger than the bound is not kept.
+- **Header**: the first `header()` produces window 0 (the init segments carry HDR
+  metadata read from it), caches it and makes the stream id. Every `get` waits for it. After a failure
+  it is tried again on the next call.
+- **Errors**: an index outside the table is refused before queueing (`bad-index`); a failed read of the
+  file (`ByteSource.read` threw: the file is gone or changed, or the HTTP source failed) is `unreadable`;
+  anything else in production (remux, encoder) is `production-failed`. The failed request gets the error
+  and the queue goes on.
+- **Stats** (`stats()`): produced, cache hits, joined, cancelled before production, failures, queue
+  length, the window being produced, cache entries / bytes / limit / evictions, previous-window reads for priming (`prerollReads`),
+  and the production rate as a multiple of realtime (movie seconds produced per second of production
+  time, window 0 included).
+- `close()`: queued requests reject with `closed`; a production that is running finishes. The
+  `LocalPlayer` closes its provider when it is disposed or fails.
+
+### Wire format
+
+Both kinds of bulk object go through the room's normal request path (`request` / `supply`, see
+[Net layer](#net-layer)), so they get its framing, SHA-256 check, queue and flow control.
+
+**Header delivery**: a reserved window index, `HEADER_INDEX` = 2^31 - 1 (the largest index the protocol
+allows; no movie has that many windows). The top 256 indexes (`RESERVED_INDEX_FROM` = 2^31 - 256 and
+up) are reserved for such non-window objects: wire windows refuse them both ways, and the net dev test
+transfer uses 64 indexes just below them (`DEV_TEST_INDEX` = 2^31 - 257). The viewer asks for it like any window (urgent); the host
+answers with the **header envelope**: `"PSHE"` | u8 version (1) | 3 zero bytes | 16-byte stream id |
+the encoded stream header (`encodeStreamHeader`). Chosen because it needs no new message type and no
+change to the net layer, and the header (about 150 KB for the 2.5 h test movie, mostly the window table) is far
+over the 16 KiB control message limit anyway.
+
+**Stream id**: 16 bytes, shown as 32 hex characters: the first 8 bytes of SHA-256 of the encoded header
+(the content: the same movie gives the same half) and 8 random bytes made by each `LocalProvider` (each
+opening of the file). `decodeHeaderEnvelope` checks the content half against the header bytes. Every
+window carries the id; the viewer must pass the id of the header it holds to `decodeWireWindow` (the
+argument is required), which throws `StreamMismatchError` for a window of another movie or of another opening (the host reloaded or
+picked the file again: fetch the header again and start over). A reopened file has the same content
+half but a new random half: windows are the same bytes today, but the id still tells a viewer that the
+host restarted (its cache is gone, and a changed file on disk would not change the header).
+
+**Window** (`encodeWireWindow(index, streamId, window)` / `decodeWireWindow(bytes, { streamId, index })`),
+little-endian:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | magic `"PSWN"` |
+| 4 | 1 | version (1) |
+| 5 | 1 | flags (0) |
+| 6 | 2 | audio chunk count k (at most 256) |
+| 8 | 4 | window index (below `HEADER_INDEX`) |
+| 12 | 16 | stream id |
+| 28 | 8 | start (f64, MSE timeline seconds) |
+| 36 | 8 | end (f64) |
+| 44 | 4 | video segment length (more than 0) |
+| 48 | 20 x k | per audio chunk: appendStart (f64), appendEnd (f64), segment length (u32, more than 0) |
+| ... | | video segment, then the audio segments in order |
+
+Only what `MseSink.appendWindow` needs is sent (`SinkWindow`); the production numbers of a
+`WindowResult` stay on the host. Decoding is strict: magic, version, flags, the chunk count, finite and
+increasing times (`end > start`, `appendEnd > appendStart`), non-empty segments, and the lengths must add
+up to exactly the buffer's length; anything else throws `WireFormatError`. The decoded segments are views
+into the received buffer (no copy).
+
+### HostStreamer
+
+`new HostStreamer(room, provider)` answers the viewer's `request` events on the room: `HEADER_INDEX`
+with the header envelope, any other index with `provider.get(index, { urgent })` encoded as a wire
+window, through `room.supply`. Errors go back with `room.failRequest(request, code, message)` (the
+viewer sees `window-failed` with reason `peer-error: <code>`: `bad-index`, `unreadable`,
+`production-failed`, `closed`). A `cancelled` event (the viewer cancelled, or a link ended: `all`)
+aborts the matching `get`, so a request not yet in production is dropped. On `link-restored` it does
+nothing special: everything produced stays in the cache, and the new link's requests are answered like
+any other (the viewer asks again for what it still needs). `stats()`: windows and headers served, bytes
+served, request errors (and the last one), cancelled, being answered, plus the provider's stats (cache
+hits, production rate, queue length). `stop()` stops answering: every request being answered gets
+the error `closed` at once (and is dropped if its production has not started), so the viewer is never
+left waiting; requests that arrive after it (or before any streamer exists) go unanswered, so the
+viewer's provider needs its own timeout. The provider stays open.
+
+Known issues (not fixed yet):
+- **Video DTS delay**: a window that needs deeper reordering than the SPS promises gets a larger DTS
+  delay for that window only. So DTS steps back at its first keyframe and forward again at the next
+  window's keyframe. MSE accepts both at keyframes (`delayIncreases` counts such windows in the
+  player report).
+- **Host memory**: the cache (up to 256 MiB) sits on top of the MSE buffers and the player's in-flight
+  windows, and a window can be held twice: in the cache and in the SourceBuffer. That is fine on the
+  Windows host; watch it in long runs.
+
+### Dev panel
+
+**Streaming (dev panel)** on the page:
+
+- **Host**: join with role host, then play a movie in **Play a local movie** below (file pick, or
+  **Play test movie** with `?movie=/__movie`). Once the player has the stream header, the panel serves
+  the viewer from the same provider and shows the stats every second. Requests that arrive before
+  there is a movie wait unanswered. Picking another file makes a new stream (a new id).
+- **Viewer (stub)**: join with role viewer, **Fetch header** (stream id, window count, duration,
+  codecs), then **Fetch window** N or **Fetch the last window**. Each row shows the size, the time from
+  request to last byte, and whether the window decodes and its times match the header's table (and its
+  segments are `moof`+`mdat`). No playback (T8).
+- Two tabs of one browser: add `?tabs=0` to both (the one-tab-per-room rule would park the second tab),
+  e.g. `http://localhost:4173/?movie=/__movie&tabs=0` for the host and `http://localhost:4173/?tabs=0`
+  for the viewer. `window.popcornStreamer` is the host's streamer, for checks from the console.
+
+Tests (`src/stream/*.test.ts`): the wire format (round trips, every malformed case), the cache, the
+provider (order, urgent, cancel, sharing, bounds, errors; every window byte-identical whether
+produced in sequence, alone or after a scrambled order; seek forward, back, play through with gap-free
+audio) and `HostStreamer` through whole rooms on the fake signaling hub and fake channels
+(header, byte-identity with direct production for non-adjacent indexes and a jump back, urgent, cancel
+before production, shared and bounded cache, errors, reconnect mid-request, `stop()` answering what
+is in flight, stream-id mismatch). With `MOVIE_PATH` set:
+- the header and windows near the start, middle and end through the fake link match a fresh
+  `WindowSource` producing each window alone;
+- seek forward, back a little and play through gives gap-free audio, identical to sequential production;
+- `pipeline.test.ts` checks the same byte-identity with the real ffmpeg encoder.

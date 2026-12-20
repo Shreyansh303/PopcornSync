@@ -1,6 +1,6 @@
-// Local-file mode: wires a WindowSource straight to an MseSink, so a movie picked from disk (or
-// served by the dev hook) plays in a <video> with nothing in between. This is the same behaviour
-// as the player spike; later tasks reuse the two halves separately.
+// Local-file mode: a movie picked from disk (or served by the dev hook) plays in a <video> through
+// a LocalProvider (the host's production queue and cache over a WindowSource) into an MseSink. The
+// same provider can serve the viewer at the same time (stream/hostStreamer.ts, via onProvider).
 import type { ByteSource } from './byteSource.ts';
 import { describeMastering } from './hevc.ts';
 import { type SupportReport, checkSupport } from './capabilities.ts';
@@ -10,7 +10,9 @@ import { AHEAD_SEC, BEHIND_SEC, MAX_AHEAD_BYTES, MseSink, round } from './mseSin
 import { type MoviePlan, type WindowResult, openMovie } from './pipeline.ts';
 import { type StreamHeader, windowIndexAtSec } from './streamHeader.ts';
 import { EncoderFailedError, EncoderStoppedError } from './recyclingEncoder.ts';
-import { WindowSource } from './windowSource.ts';
+import type { WindowSource } from './windowSource.ts';
+import { LocalProvider } from '../stream/localProvider.ts';
+import { StreamError, isAbort } from '../stream/provider.ts';
 
 export { PlayerError } from './errors.ts';
 export type { PlayerErrorKind } from './errors.ts';
@@ -40,7 +42,12 @@ export interface MovieSource {
 export interface PlayerCallbacks {
   onStatus?: (s: string) => void;
   onError?: (e: PlayerError) => void;
+  /** The provider exists and has the stream header: hand it to a HostStreamer to serve the viewer too. */
+  onProvider?: (p: LocalProvider) => void;
 }
+
+/** The provider wraps production errors in StreamError; the player maps the original. */
+const unwrap = (e: unknown): unknown => (e instanceof StreamError && e.cause !== undefined ? e.cause : e);
 
 export class LocalPlayer {
   plan: MoviePlan | null = null;
@@ -50,7 +57,9 @@ export class LocalPlayer {
   private readonly cb: PlayerCallbacks;
   private readonly t0: number;
   private readonly encoder = createFfmpegAudioEncoder();
+  provider: LocalProvider | null = null;
   private windowSource: WindowSource | null = null;
+  private fetching: AbortController | null = null;
   private sink: MseSink | null = null;
   private header: StreamHeader | null = null;
   private released = false;
@@ -107,18 +116,21 @@ export class LocalPlayer {
     }
     this.checkAlive();
     // The host side: window source -> stream header (this also produces window 0, for the HDR metadata in the init segments).
-    this.windowSource = new WindowSource(src, plan, this.encoder);
+    this.provider = new LocalProvider(src, plan, this.encoder);
+    this.windowSource = this.provider.primary;
     this.status('Producing the first window…');
     let header: StreamHeader;
     try {
-      header = await this.windowSource.header();
-    } catch (e) {
+      header = (await this.provider.header()).header;
+    } catch (err) {
       this.checkAlive();
+      const e = unwrap(err);
       if (e instanceof EncoderStoppedError) throw e;
       throw e instanceof EncoderFailedError ? new PlayerError('audio', 'Audio encoding stopped working, so playback stopped.', e.message) : new PlayerError('file', `Could not read this file: ${(e as Error).message}`);
     }
     this.checkAlive();
     this.header = header;
+    this.cb.onProvider?.(this.provider);
 
     // The viewer side needs only the header from here on.
     this.status('Checking HEVC / HDR support…');
@@ -151,6 +163,7 @@ export class LocalPlayer {
         this.next = windowIndexAtSec(header.windows, movieSec);
         this.continuous = false;
         this.producedEnd = this.toMse(header.windows[this.next].startSec);
+        this.fetching?.abort(); // drop the old position's window if its production has not started
         this.wake?.();
       },
       onTick: () => this.wake?.(),
@@ -171,6 +184,8 @@ export class LocalPlayer {
     this.released = true;
     this.disposed = true;
     this.wake?.();
+    this.fetching?.abort();
+    this.provider?.close();
     this.sink?.dispose();
     this.encoder.terminate();
   }
@@ -190,17 +205,19 @@ export class LocalPlayer {
     if (this.disposed) throw new PlayerError('playback', 'Stopped.');
   }
 
-  private fail(e: unknown): void {
+  private fail(err: unknown): void {
+    const e = unwrap(err);
     if (this.disposed || e instanceof EncoderStoppedError) return;
-    const err =
+    const perr =
       e instanceof PlayerError ? e
       : e instanceof EncoderFailedError ? new PlayerError('audio', 'Audio encoding stopped working, so playback stopped.', e.message)
       : new PlayerError('playback', (e as Error)?.message ?? String(e));
-    this.errors.push(err.detail ? `${err.message} ${err.detail}` : err.message);
+    this.errors.push(perr.detail ? `${perr.message} ${perr.detail}` : perr.message);
     this.disposed = true;
     this.sink?.halt();
+    this.provider?.close();
     this.encoder.terminate();
-    this.cb.onError?.(err);
+    this.cb.onError?.(perr);
   }
 
   private toMse(sec: number): number {
@@ -224,7 +241,7 @@ export class LocalPlayer {
   private async pump(): Promise<void> {
     const plan = this.plan!;
     const sink = this.sink!;
-    const source = this.windowSource!;
+    const provider = this.provider!;
     while (!this.disposed) {
       await sink.evict();
       const gen = sink.generation;
@@ -236,7 +253,18 @@ export class LocalPlayer {
       }
       const idx = this.next;
       const t0 = performance.now();
-      const r = await source.produce(idx, this.continuous);
+      // Urgent after a seek (the first window at the new place); any cached window is valid as is.
+      const ac = new AbortController();
+      this.fetching = ac;
+      let r: WindowResult;
+      try {
+        r = await provider.get(idx, { urgent: !this.continuous, signal: ac.signal });
+      } catch (e) {
+        if (isAbort(e)) continue;
+        throw e;
+      } finally {
+        if (this.fetching === ac) this.fetching = null;
+      }
       const produced = performance.now();
       if (!sink.isCurrent(gen) || this.disposed) continue; // a seek moved the playhead meanwhile
       // Init segments are valid for every position, so they are appended whatever the seek generation.
@@ -332,8 +360,10 @@ export class LocalPlayer {
         ffmpegWorkersStarted: this.encoder.enginesStarted,
         dtsDelayIncreases: ws?.delayIncreases ?? 0,
         ctoViolations: ws?.ctoViolations ?? 0,
+        prerollReads: ws?.prerollReads ?? 0,
         recent: this.windows.slice(-15),
       },
+      provider: this.provider?.stats() ?? null,
       seeks: sr?.seeks ?? [],
       playback: sr?.playback ?? emptyPlayback(this.video),
       memory: {

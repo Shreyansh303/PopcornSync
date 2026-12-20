@@ -60,10 +60,10 @@ export const SYNTH = {
   audioBlockBytes: 10,
 };
 
-/** Builds the file. Returns its bytes. */
-export function buildSyntheticMkv(): Uint8Array {
+/** Builds the file (SYNTH.windows windows of 4 s unless `windows` says otherwise). Returns its bytes. */
+export function buildSyntheticMkv(windows = SYNTH.windows): Uint8Array {
   const ebmlHeader = el(0x1a45dfa3, str(0x4282, 'matroska'));
-  const info = el(0x1549a966, uint(0x2ad7b1, 1_000_000), float64(0x4489, SYNTH.durationSec * 1000));
+  const info = el(0x1549a966, uint(0x2ad7b1, 1_000_000), float64(0x4489, windows * SYNTH.windowSec * 1000));
   const tracks = el(
     0x1654ae6b,
     el(0xae, uint(0xd7, 1), uint(0x83, 1), str(0x86, 'V_MPEGH/ISO/HEVC'), el(0x63a2, HVCC), uint(0x23e383, 41_666_667), el(0xe0, uint(0xb0, 3840), uint(0xba, 2160))),
@@ -76,7 +76,7 @@ export function buildSyntheticMkv(): Uint8Array {
   const lp = (nal: number[]) => cat(new Uint8Array([0, 0, 0, nal.length]), new Uint8Array(nal));
 
   const clusters: { bytes: Uint8Array; keyOffsetInData: number }[] = [];
-  for (let c = 0; c < SYNTH.windows; c++) {
+  for (let c = 0; c < windows; c++) {
     const t0 = c * SYNTH.windowSec * 1000;
     const events: { t: number; order: number; bytes: Uint8Array }[] = [];
     for (let i = 0; i < SYNTH.windowSec * SYNTH.fps; i++) {

@@ -5,13 +5,14 @@
 //   - window N as fMP4 bytes: one video media segment (starts with a `moof` box) plus the AAC
 //     media segments of the audio chunks finished while producing it.
 //
-// Call order on the host: open (or construct) -> header() -> produce(0, false) -> produce(1, true) -> ...
+// Call order on the host: open (or construct) -> header() -> produce(n) for any n, in any order.
 // header() produces window 0 internally (the init segments carry HDR metadata read from it) and
-// hands that result back on the next produce(0, false), so nothing is read twice.
+// hands that result back on the next produce(0), so nothing is read twice.
 //
-// Windows should be produced in order. Pass `continuous = true` for a window that directly
-// follows the previously produced one, and `false` after a jump (start, seek): that drops the
-// audio pre-roll carried over from the earlier window.
+// Window N's bytes depend only on the file and N, never on what was produced before: each window
+// carries its own audio, primed from the previous window's last audio frames (kept from the previous
+// production, or read again after a jump). So any produced window can be cached and given to anyone.
+// The `continuous` argument is accepted for older callers and ignored.
 import type { ByteSource } from './byteSource.ts';
 import type { HdrSei } from './hevc.ts';
 import { type StreamHeader, type StreamWindow, windowIndexAtSec } from './streamHeader.ts';
@@ -96,6 +97,11 @@ export class WindowSource {
     return this.remuxer.ctoViolations;
   }
 
+  /** Productions that had to read the previous window again for its audio (after a jump). */
+  get prerollReads(): number {
+    return this.remuxer.prerollReads;
+  }
+
   /** Index of the window containing a movie time in seconds (clamped to the table). */
   windowIndexAtSec(sec: number): number {
     return windowIndexAtSec(this.table, sec);
@@ -106,7 +112,7 @@ export class WindowSource {
    * segments. Produces window 0 internally when nothing was produced yet.
    */
   async header(): Promise<StreamHeader> {
-    if (this.produced === 0) this.primed = await this.produce(0, false);
+    if (this.produced === 0) this.primed = await this.produce(0);
     const p = this.plan;
     const v = p.video.video;
     const init = this.initSegments();
@@ -138,12 +144,12 @@ export class WindowSource {
   }
 
   /** Window N as fMP4 bytes. Throws WindowRangeError for an index outside the table. */
-  async produce(index: number, continuous: boolean): Promise<WindowResult> {
+  async produce(index: number, _continuous?: boolean): Promise<WindowResult> {
     if (!Number.isInteger(index) || index < 0 || index >= this.windows.length) throw new WindowRangeError(index, this.windows.length);
     const primed = this.primed;
     this.primed = null;
-    if (primed && index === 0 && !continuous) return primed;
-    const r = await this.remuxer.produceWindow(index, continuous);
+    if (primed && index === 0) return primed;
+    const r = await this.remuxer.produceWindow(index);
     this.produced++;
     return r;
   }
