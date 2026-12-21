@@ -21,8 +21,16 @@ const parseTime = (text: string): number | null => {
 
 let toastId = 0;
 
-/** onProvider: the playing movie's provider (null when a new file starts), so the streaming panel can serve it. */
-export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider | null) => void } = {}) {
+interface LocalMovieViewProps {
+  /** The playing movie's provider (null when a new file starts), so the streaming panel can serve it. */
+  onProvider?: (p: LocalProvider | null) => void;
+  /** The player, once it has the stream header (null when a new file starts): the host's sync drives it. */
+  onPlayer?: (p: LocalPlayer | null) => void;
+  /** Set while watching together: seeks go here (through sync) and the element's own controls are off. */
+  seekVia?: ((sec: number) => void) | null;
+}
+
+export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieViewProps = {}) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<LocalPlayer | null>(null);
@@ -53,6 +61,7 @@ export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider 
   const start = useCallback(async (source: MovieSource, ignoreHdr = false) => {
     playerRef.current?.dispose();
     onProvider?.(null);
+    onPlayer?.(null);
     setError(null);
     setReport(null);
     const startedAt = performance.now();
@@ -66,7 +75,9 @@ export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider 
           setStatus('Stopped.');
         },
         onProvider: (p) => {
-          if (playerRef.current === player) onProvider?.(p);
+          if (playerRef.current !== player) return;
+          onProvider?.(p);
+          onPlayer?.(player);
         },
       },
       startedAt,
@@ -83,7 +94,7 @@ export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider 
       setStatus('Stopped.');
     }
     setReport(player.report());
-  }, [onProvider]);
+  }, [onProvider, onPlayer]);
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -125,7 +136,8 @@ export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider 
 
   const seek = (sec: number | null) => {
     if (sec === null) return setStatus('Could not read that time; use h:mm:ss.');
-    playerRef.current?.seekTo(sec);
+    if (seekVia) seekVia(sec);
+    else playerRef.current?.seekTo(sec);
   };
 
   const copyReport = async () => {
@@ -190,7 +202,7 @@ export function LocalMovieView({ onProvider }: { onProvider?: (p: LocalProvider 
       )}
 
       <div className={`stage${fullscreen ? ' is-fullscreen' : ''}`} ref={stageRef} onDoubleClick={toggleFullscreen}>
-        <video ref={videoRef} controls controlsList="nofullscreen" playsInline disablePictureInPicture />
+        <video ref={videoRef} controls={!seekVia} controlsList="nofullscreen" playsInline disablePictureInPicture />
         <div className="overlay" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} className="toast">

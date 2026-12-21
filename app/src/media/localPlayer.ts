@@ -5,6 +5,7 @@ import type { ByteSource } from './byteSource.ts';
 import { describeMastering } from './hevc.ts';
 import { type SupportReport, checkSupport } from './capabilities.ts';
 import { PlayerError } from './errors.ts';
+import { DeferredSeek } from './deferredSeek.ts';
 import { createFfmpegAudioEncoder } from './ffmpegAudio.ts';
 import { AHEAD_SEC, BEHIND_SEC, MAX_AHEAD_BYTES, MseSink, round } from './mseSink.ts';
 import { type MoviePlan, type WindowResult, openMovie } from './pipeline.ts';
@@ -58,6 +59,8 @@ export class LocalPlayer {
   private readonly t0: number;
   private readonly encoder = createFfmpegAudioEncoder();
   provider: LocalProvider | null = null;
+  /** Start playing by itself once the first window is in. Set false when sync decides when to play. */
+  autoplay = true;
   private windowSource: WindowSource | null = null;
   private fetching: AbortController | null = null;
   private sink: MseSink | null = null;
@@ -68,6 +71,8 @@ export class LocalPlayer {
   private continuous = false;
   private producedEnd = 0;
   private wake: (() => void) | null = null;
+  /** Seeks asked for before the sink can take them (sync can seek as soon as the header is known). */
+  private readonly deferred = new DeferredSeek();
 
   // diagnostics
   private readonly windows: WindowStat[] = [];
@@ -86,6 +91,20 @@ export class LocalPlayer {
     this.source = source;
     this.cb = cb;
     this.t0 = startedAt;
+  }
+
+  get videoElement(): HTMLVideoElement {
+    return this.video;
+  }
+
+  /** MSE timeline = movie time + this. */
+  get offsetSec(): number {
+    return this.header?.offsetSec ?? this.plan?.offsetSec ?? 0;
+  }
+
+  /** Length of the movie in seconds, null before the header. */
+  get durationSec(): number | null {
+    return this.header?.durationSec ?? null;
   }
 
   /** Movie time (seconds) of the playhead. */
@@ -167,16 +186,28 @@ export class LocalPlayer {
         this.wake?.();
       },
       onTick: () => this.wake?.(),
+      autoplay: () => this.autoplay,
     });
     await this.sink.open();
+    this.checkAlive();
+    // Init segments first: with metadata, a seek is an ordinary seek (before, the element ignores it).
+    await this.sink.appendInit();
+    this.checkAlive();
     this.next = 0;
     this.continuous = false;
+    const sink = this.sink;
+    const early = this.deferred.ready((sec) => sink.seekTo(sec));
+    if (early !== null) {
+      // Start the pump at the asked-for window, not at 0 (the seeking event then confirms it).
+      this.next = windowIndexAtSec(header.windows, Math.max(0, Math.min(early, header.durationSec - 0.5)));
+      this.producedEnd = this.toMse(header.windows[this.next].startSec);
+    }
     this.status('Producing the first window…');
     void this.pump().catch((e) => this.fail(e));
   }
 
   seekTo(movieSec: number): void {
-    this.sink?.seekTo(movieSec);
+    this.deferred.request(movieSec);
   }
 
   dispose(): void {

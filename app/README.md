@@ -3,7 +3,8 @@
 The real app: a website for watching a movie together. So far it has the media pipeline carried over
 from the player test (`spikes/player`), the net layer (rooms and a data link between two browsers, see
 [Net layer](#net-layer)), the host's side of streaming (see [Streaming](#streaming)) and a plain shell
-around them. The viewer's playback and sync come later.
+around them, the viewer's playback (see [Viewer](#viewer)), and sync (see [Sync](#sync)), wired to both
+players so the two watch together (see [Watching together](#watching-together)).
 
 Vite + React + TypeScript (strict), plain CSS, no CDN: everything, including the ffmpeg.wasm core, is
 bundled into `dist/`.
@@ -107,7 +108,9 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
   priority on the control channel), `?maxmbps=N` (send rate ceiling), `?relays=wss://a,wss://b`, `?tabs=0` (no one-tab-per-room
   rule, for the two-tab test in one browser).
 - The **Streaming (dev panel)** (plain, no design): a join form like the room panel's, with role host or
-  viewer (stub). See [Dev panel](#dev-panel).
+  viewer. The host serves the movie played below, and the viewer watches it. Both follow sync, with the
+  shared controls, the sync state, the notes and the gap. See [Dev panel](#dev-panel) and
+  [Watching together](#watching-together).
 - On Safari (Mac, iPad including iPadOS's desktop-style user agent, iPhone) it first shows "PopcornSync
   works best in Chrome. Open this link in Chrome:" with the link, a Copy link button and a small
   Continue anyway link.
@@ -130,6 +133,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 | `media/errors.ts` | `PlayerError` (kind, message, detail). |
 | `net/` | The net layer, below. |
 | `stream/` | Streaming, below: wire format, `WindowProvider`, `LocalProvider`, `HostStreamer`, `ProviderPlayer` (plays any `WindowProvider` into an `MseSink`), the viewer stub (used by the host tests). |
+| `watch/` | Watching together, below: `MediaPort` (the `PlayerPort` over a real `<video>`), `WatchTogether` (a `SyncSession` on the room), the `watch` message, the `window.popcornSync` stats hook. |
 | `sync/` | Sync, below: shared clock, shared playback state and arbitration, drift controller, `SyncSession` (the coordinator) and its `PlayerPort`. |
 | `viewer/` | The viewer, below: `RemoteProvider`, `ViewerCache`, `CachedSource`, `Prefetcher`, `ViewerSession`, the storage check. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
@@ -345,7 +349,10 @@ over 40 ms or a full channel buffer holds the rate at 0.9x the bandwidth until i
 (a queue over 120 ms: the bandwidth is reset to what was just delivered, which is the link's capacity
 while a queue stands, and the rate drops to half of it until the queue is down to about 50 ms) and
 probe-rtt (afterwards the rate from before the probe, through the pacer). A stall (a queue while under 1 Mbps got through) restarts from 8 Mbps, as does the next
-window after 5 s with nothing to send. Default ceiling 120 Mbps (`maxRateBps`, null for none): in the
+window after 5 s with nothing to send. The exception is an urgent window (a seek) after at most 60 s
+of idle time (`idleMemoryMs`). It starts at half the bandwidth measured before the pause
+(`urgentResumeShare`, never below 8 Mbps), then ramps as usual. In the tests, a 10 MB seek window
+after 6 s idle at the 120 Mbps ceiling took 1,275 ms from the gentle start and takes 765 ms now. Default ceiling 120 Mbps (`maxRateBps`, null for none): in the
 two-tab test, ramping to ~256 Mbps made Chrome's SCTP stack go quiet for 0.5 to 3 s (bulk and control
 alike); capped, it never did.
 
@@ -533,7 +540,8 @@ Known issues (not fixed yet):
 
 - **Host**: join with role host, then play a movie in **Play a local movie** below (file pick, or
   **Play test movie** with `?movie=/__movie`). Once the player has the stream header, the panel serves
-  the viewer from the same provider and shows the stats every second. Requests that arrive before
+  the viewer from the same provider and shows the stats every second. The host's player then follows
+  sync: see [Watching together](#watching-together). Requests that arrive before
   there is a movie wait unanswered. Picking another file makes a new stream (a new id).
 - **Viewer**: join with role viewer, then **Start watching** (see Viewer below).
 - Two tabs of one browser: add `?tabs=0` to both (the one-tab-per-room rule would park the second tab),
@@ -636,9 +644,13 @@ in a row. `production-failed`, `closed`, `unreadable` and bad deliveries are ret
 
 ### Viewer dev UI
 
-In **Streaming (dev panel)**, join as viewer, then **Start watching**: the video, **Play**, **Pause**,
-**Back 5 s**, **Go to** a time (`1:00:00`), a seek bar, the state, the cache (storage, bytes of the
-cap, windows, evictions, what opening cleaned up), where windows came from, the link, recent waits.
+In **Streaming (dev panel)**, join as viewer, then **Start watching**. You get:
+- the video;
+- the shared controls (see [Watching together](#watching-together));
+- **Back 5 s**, through sync too;
+- the player state, the cache (storage, bytes of the cap, windows, evictions, what opening cleaned
+  up), where windows came from, the link, recent waits.
+
 **Stop watching** purges the cache; leaving the room does too. **List storage** shows everything the
 app keeps in this origin (`listAppStorage()` in `viewer/storageCheck.ts`: OPFS paths, IndexedDB,
 Cache Storage, localStorage and sessionStorage keys); `movieDataEntries: 0` means no movie data is
@@ -877,7 +889,10 @@ after a start), the session takes a sample: actual - expected.
 The 40/12 ms hysteresis and the lag compensation keep it from hunting. Within 0.25 s of the end there
 is no correction.
 
-### What T12 implements and wires
+### Wiring
+
+`src/watch/` does this for the real players: see [Watching together](#watching-together). The
+interface and the calls it makes:
 
 ```ts
 interface PlayerPort {
@@ -903,9 +918,10 @@ session.events.on('note', ...); session.events.on('view', ...);
   directly.
 - `waiting` should be `video.seeking || readyState < HAVE_FUTURE_DATA` (or the player's own
   "waiting for a window" state).
-- Join the room with `extensions: SYNC_EXTENSIONS` (merged with any others).
-- Net needs no change. If `peer-connected` and `link-restored` both fire for one restore, the second
-  `linkUp()` does nothing.
+- Join the room with `extensions: SYNC_EXTENSIONS` (merged with any others). The app joins with
+  `WATCH_EXTENSIONS`, which adds the `watch` message.
+- If `peer-connected` and `link-restored` both fire for one restore, the second `linkUp()` does
+  nothing.
 
 ### Measured (simulation, `npm test`)
 
@@ -937,6 +953,228 @@ session.events.on('note', ...); session.events.on('view', ...);
   split rule, so a small clock error there is harmless.
 - If the viewer notices a loss later than the host and the link comes back just after 60 s, the viewer
   may never show "dropped out". This is harmless.
+
+## Watching together
+
+`src/watch/`: sync (above) wired to the two real players and the room. The host and the viewer each
+run one `SyncSession`. Play, pause and seeks from either person apply on both. Drift correction keeps
+the two players together, a player that runs short of data pauses both, and a dropped link pauses both
+until they go on from the same spot.
+
+### Modules
+
+| File | Role |
+| --- | --- |
+| `watch/mediaPort.ts` | `MediaPort`: the `PlayerPort` over a real `<video>` fed by MSE. |
+| `watch/together.ts` | `WatchTogether`: a `SyncSession` on the room. It decides when the sync link is up or down, sends the position messages, measures the gap and times seeks. Also `stateFromPort`. |
+| `watch/messages.ts` | The `watch` extension message (`pos`, `start`, `stop`), `parseWatchMessage` and `WATCH_EXTENSIONS` (sync plus watch, for `RoomOptions.extensions`). |
+| `watch/hook.ts` | `installSyncHook`: `window.popcornSync`, the stats hook. |
+| `views/SyncPanel.tsx` | The plain dev UI for both sides. |
+| `test/windowPlayer.ts` | Test only: `WindowPlayer`, a stand-in player in Node that can play only the windows it fetched from a `WindowProvider`. |
+
+### MediaPort
+
+`new MediaPort(video, { offsetSec, durationSec, seekTo }, { onPlayRefused })`:
+
+- `position()`: `video.currentTime` minus the MSE offset. It is read only when the session asks
+  (every 250 ms while playing, for drift; once a second for the position message), never polled.
+- `waiting`: `video.seeking || video.readyState < HAVE_FUTURE_DATA`. It is true synchronously inside
+  `seek()`, since setting `currentTime` turns `seeking` on at once. Changes are reported from the
+  element's own events (`seeking`, `seeked`, `waiting`, `canplay`, `playing`, `timeupdate`, ...).
+- `play()` and `pause()` go to the element. A refused `play()` (autoplay policy) is counted and
+  reported, and never thrown.
+- `setRate()` sets `playbackRate`.
+- `seek(sec)` goes through the player (`LocalPlayer.seekTo` or `ViewerSession.seekTo`), so the host's
+  seek becomes its own production and the viewer's becomes window requests through its prefetch.
+- At the end of the movie, a seek to the end is skipped when the element already stopped there. The
+  element ends a few frames short of the header's duration, and `MseSink` would clamp the seek 0.5 s
+  back.
+- `duration()` comes from the stream header. `moving` (playing, with data) and `rate` are for the
+  position message and the stats.
+
+### Wiring
+
+- **Host**: when the room is joined and the movie's player has its header, `StreamDevPanel` makes a
+  `MediaPort` and a host `WatchTogether`.
+  - The player stops starting by itself (`LocalPlayer.autoplay = false`). The session starts from
+    what the player is doing (`stateFromPort`): paused at 0 before the first Play, or playing on if
+    it already was.
+  - The host's playback is the time base: its shared clock is its own `performance.now()`.
+  - The movie view's own seek buttons go through sync, and the element's native controls are off.
+- **Viewer**: **Start watching** starts the `ViewerSession` with `autoplay: () => false`, then makes
+  a `MediaPort` and a viewer `WatchTogether`.
+  - Its session asks the host for the state at once, and repeats every 1.5 s until it gets an answer.
+    The host's state wins (the viewer is fresh), so the viewer joins at the host's spot: the host
+    holds there until the viewer has the window, then both start.
+  - **Stop watching** sends `stop` before the cache is purged.
+- **Sync link** (`WatchTogether`):
+  - The viewer brings it up when it starts watching while linked, and on every `peer-connected` and
+    `link-restored`.
+  - The host brings it up when the viewer's first sync message arrives. So a viewer that has not
+    started watching never holds the host up: there are no holds waiting for its status, and no pings.
+  - Each side sends `start` when it starts watching and on every (re)connect, and either side brings
+    the link up on the other's `start` or on a sync message while it is down. So a host whose sync
+    restarted (another file picked, after its `stop`) is found again by a viewer still watching.
+  - `link-lost` -> `linkDown()` (both hold, "Reconnecting"). `peer-left` with reason `bye`, or a
+    `stop` -> `peerLeft()` ("dropped out" at once, with the host's "Keep watching alone"). Other
+    `peer-left` reasons -> `linkDown()`.
+- **`watch` messages** (`{ v: 1, t: 'watch', ... }`):
+  - `k: 'pos'` once a second while the sync link is up: `at` (shared ms), `pos` (movie seconds),
+    `run` (moving), `rate`, `err` (the sender's clock error bound).
+  - `k: 'start'` ("I am watching") and `k: 'stop'` ("I stopped watching").
+- **The player side**:
+  - `ProviderPlayer` appends the init segments right after opening the MediaSource, so a seek before
+    the first window is an ordinary seek and the pump goes straight to the right window.
+  - Not autoplaying, it reports `paused` once its first window is in.
+  - A seek asked for before the sink can take it is kept (`media/deferredSeek.ts`) and applied once the
+    MediaSource is open with the init segments in. This covers sync seeking the host's player as soon
+    as the header is known, before its sink exists. `LocalPlayer` then also starts its pump at that
+    window, not at 0.
+  - After a seek, `MseSink` may nudge the playhead a little ahead, to where video and audio both start.
+    Any other seek that arrives while that nudge is in flight wins: `seekTo`, or a seek set on the
+    element directly. A nudge older than 2 s never holds a seek back, so playback cannot get stuck on
+    one (`media/mseSink.nudge.test.ts`).
+  - Leaving the room restores `LocalPlayer.autoplay`.
+  - `MseSink` takes `autoplay()` (default true; local-file mode without a room still starts by
+    itself).
+
+### Dev UI
+
+`SyncPanel` is on both pages, in **Streaming (dev panel)**: the host's under the join controls, and
+the viewer's under its video. It has:
+
+- **Shared controls**: **Play**, **Pause**, **−10 s**, **+10 s**, **Go to** a time and **Go**, and a
+  seek bar that seeks when it is let go, not on every step of a drag.
+- **Keys**:
+  - Space or K: play or pause. A key repeat does nothing, and the key never also clicks a focused
+    button.
+  - ← and →: 10 s back or ahead, on key-down and on each key repeat. The steps add up into one seek,
+    sent 400 ms after key-up. "going to 1:02:10" shows the target meanwhile.
+  - Keys typed into an input are left alone.
+- **The sync state**: Playing, Paused, Starting…, "Back in N" (the countdown), Seeking…, "Catching up
+  (waiting for …)", Reconnecting…, "… dropped out" with **Wait for …** and, on the host, **Keep
+  watching alone**, and Ended. "… is not watching yet" shows while the other side has no session.
+- **Notes**: plain text lines from `noteText`, including "just after" (for example "Sam pressed play,
+  just after you paused"). A note that is updated replaces its line.
+- **Numbers**:
+  - The gap to the other side: the last value and its sign (who is ahead), plus typical and max.
+  - The clock: offset and error bound on the viewer, "host (the reference)" on the host.
+  - Rate nudges, hard seeks, resyncs and mismatches.
+  - The last seeks, with their ready and playing times.
+
+### Stats hook (`window.popcornSync`)
+
+Both pages, while watching together. For scripts and T13's long runs:
+
+- `stats()` gives `WatchStats`:
+  - this side's `positionSec` at shared time `sharedNowMs`, and `expectedSec`;
+  - `moving`, `rate` and `phase`;
+  - `offsetMs`, `errorBoundMs` and `minRttMs`;
+  - `rateNudges`, `hardSeeks`, `driftSeeks`, `resyncs` and `mismatches`;
+  - `gap`: last, p50, p95 and max over the samples, measured from the other side's position messages
+    while both moved;
+  - `peer`: the other side's last position message;
+  - `seeks`: each seek of 1 s or more, timed from the command. The fields are `firstWindowMs` (the
+    viewer's first window arrived), `appendedMs`, `readyMs` and `playingMs`.
+- `positionAt(sharedMs)`: this player's position at a shared instant, extrapolated while it moves.
+  To measure the gap between two pages, read the host's `stats().sharedNowMs`, then call `positionAt`
+  with that value on both pages. `scripts/watch-check.mjs` does this.
+- `notes()` gives `{ atMs, id, text }` for every note shown, and `view()` the sync view.
+
+### Faster long seeks
+
+Phase 3's "long seeks resume in 5.2 to 5.7 s" matches how the seek steps of `e2e.mjs` time a seek:
+from the click until the viewer plays at least 3 movie seconds past the target. So about 3 s of each
+figure is playback. The rest (about 2.2 to 2.7 s) fits the "first window about 2 s" seen then. The
+new check times seek to playing directly, per part.
+
+Where the time goes now, per part:
+
+| Part | Measured | Notes |
+| --- | --- | --- |
+| Host production after a jump | 114 to 240 ms in Node with the real ffmpeg.wasm, for windows near 0:10, 0:20, 1:00 and 1:30 | Mostly the audio encode (101 to 229 ms). The read is 2 to 12 ms (8 to 12 MB, plus the previous window read again for the audio priming), the mux 2 to 3 ms, the wire encode 2 to 3 ms. |
+| Transfer of the window (8 to 12 MB) | About 0.55 to 0.8 s at the 120 Mbps ceiling. After a pause of over 5 s it was 1,275 ms for 10 MB, because of the gentle 8 Mbps restart; now 765 ms | This is the largest part. The ceiling stays: above about 256 Mbps Chrome's SCTP stack stalled. |
+| Sync: both ready, then the release | About 120 to 150 ms. In the Node test, a seek to both moving took 170 to 220 ms with tiny windows | The host releases once both report ready, after the lead (at least 120 ms). Seeks themselves apply at once (they hold both), with no lead. |
+| MSE append and the decoder starting | Browser only | Measured by `watch-check.mjs`: `appendedMs - firstWindowMs`, then `playingMs - readyMs`. |
+
+Changes:
+
+- An urgent window after up to 60 s of idle time resumes at half the bandwidth measured before,
+  instead of the 8 Mbps restart. This saves about 0.5 s on a 10 MB window. See
+  [Sending](#sending-queue-and-flow-control).
+- The target window is asked for urgently by both the player and the prefetch, and the next ones
+  follow at once (the prefetch keeps 8 in flight). The host produces the next window while the
+  current one is on the link (one production queue, ahead of the sender).
+- Under sync, the host's own player seeks to the same window. So the host produces it once, for both,
+  and the viewer's request joins that production.
+- Playback starts as soon as one window is in: Chrome plays at `HAVE_FUTURE_DATA`, and the release
+  waits only for that. There is no lead to build.
+- A viewer seek made before its first window (joining at the host's spot) no longer fetches window 0
+  first: the init segments go in at once.
+
+The expected seek-to-playing time on this PC is about 1.2 to 1.6 s (0.1 to 0.25 s production, 0.55 to
+0.8 s transfer, about 0.15 s sync, plus append and decoder start). The browser check reports the real
+numbers per part. The short rewind stays instant: it lands in data both players have, so both are
+ready at once and start after the release lead.
+
+### Tests
+
+- `watch/mediaPort.test.ts` runs MediaPort against a stand-in media element that follows the spec
+  (`seeking` on at once, events later). It checks:
+  - position minus the offset;
+  - waiting synchronously true inside `seek()`, and false once the spot can play;
+  - running dry, and `moving`;
+  - the rate;
+  - a refused `play()`;
+  - the duration;
+  - no seek back from the end;
+  - no reads of its own;
+  - `dispose()`.
+- `watch/together.test.ts` runs two rooms on the fake signaling hub, with a real `LocalProvider` and
+  `HostStreamer` on the host, and a real `RemoteProvider`, `ViewerCache`, `CachedSource` and
+  `Prefetcher` on the viewer. Each side plays a `WindowPlayer` under a `WatchTogether`, and the
+  viewer's clock has another origin. It checks:
+  - the viewer joins at the host's spot after the host watched alone;
+  - play, pause and seeks from either side apply on both, within 0.2 s while playing;
+  - a short rewind needs nothing from the host;
+  - when the viewer runs short of data, both pause ("catching up", with who is waiting) and resume
+    together;
+  - a link drop pauses both, and after the reconnect they go on from the host's spot;
+  - after "stop watching", the host is "dropped out" and can watch alone, and a new start joins again;
+  - a host whose sync restarted is found again by a viewer still watching.
+- `watch/messages.test.ts` checks the `watch` message validator and the extension map.
+- `net/scheduler.test.ts` checks the urgent resume after idle time, and that the gentle start comes
+  back after over 60 s of idle time.
+
+### Known limits
+
+- A hidden host tab (in the background and muted) runs its timers about once a second. A release or a
+  start can then come up to about 1 s late on the host, and drift correction closes the gap afterwards.
+  Chrome's intensive throttling (after 5 minutes hidden) would make this worse. The host should keep
+  its tab visible, or play sound.
+- A refused `play()` (no click on the page yet) leaves that player paused while the state says
+  playing. The panel says "click Play", and drift correction cannot fix it. Joining the room is a
+  click, so in practice this does not happen.
+- At **Start watching**, the viewer's player and prefetch start at 0 before the host's state arrives
+  (a few round trips). Those requests are cancelled at the seek to the host's spot, so at most about
+  1 MiB already on the link is wasted.
+- The clock error from a one-sided queue (Sync, known limits) applies while the host streams: tens of
+  ms of gap.
+- **A play or pause from outside sync is not noticed.** Examples are hardware media keys, Chrome's
+  global media controls and the OS media session.
+  - `PlayerPort` has no paused state, and the session remembers what it commanded.
+  - So one side stays stopped (or playing) while the shared state says otherwise.
+  - Drift correction cannot fix this: it nudges the rate and hard-seeks a paused element. A refused
+    `play()` behaves the same way.
+  - Fix later: have MediaPort report a `play` or `pause` it did not command, as a user action or by
+    asserting the commanded state again.
+- **The pacer's resume rate after idle time can be too high.** It is half of the 2 s windowed maximum
+  delivery rate.
+  - Batched acknowledgements from a throttled receiver can inflate that maximum, and it can outlive a
+    path change within one connection for up to 60 s.
+  - The cap bounds it (`maxRateBps`: at most 60 Mbps by default). Backoff brings it down within a few
+    ramp intervals. It is unbounded only with `maxRateBps: null`.
+  - Fix later: a smoothed or median delivery rate.
 
 ## Checks
 
@@ -982,6 +1220,27 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 
   ```sh
   MOVIE_PATH=/path/to/movie.mkv E2E_LONG=1 node scripts/e2e.mjs
+  ```
+- **Watching together** (`scripts/watch-check.mjs`, short, muted: Chrome starts with `--mute-audio`
+  and both videos are muted too). A host page and a viewer page on `?movie=/__movie`:
+  - the viewer starts watching and the host presses Play; they play together for about a minute;
+  - the viewer pauses and the host resumes;
+  - the host seeks to about 1:00:00 and the viewer to about 0:20:00;
+  - then a short rewind.
+
+  It reports the gap between the pages (p50, p95 and max per stretch, measured at one shared instant
+  through `window.popcornSync`), seek-to-playing times on both sides (the viewer's broken down into
+  first window, appended, ready and playing), the notes shown, the sync counters and any console
+  errors. Chrome runs with background-timer, renderer and occluded-window throttling off,
+  because the host page, the time base, sits behind the viewer's. Ctrl-C or a kill closes Chrome and
+  the server. It fails on a gap over 200 ms while playing together, a step that does not resume, or a
+  console error. Results go to `E2E_OUT` (`watch-summary.md`, `watch-report.json`). It needs the full
+  movie (the host seeks to 1:00:00).
+
+  ```sh
+  npm run build
+  npm install --no-save playwright-core@1.66.1
+  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs
   ```
 - **By hand** (the two-tab run in a browser you watch): `MOVIE_PATH=... npm run preview`, host tab on
   `http://localhost:4173/?movie=/__movie&tabs=0` (join as host, **Play test movie**), viewer tab on

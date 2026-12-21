@@ -12,6 +12,10 @@ export interface ViewerSessionOptions {
   remote?: RemoteProviderOptions;
   prefetch?: PrefetchOptions;
   ignoreHdr?: boolean;
+  /** Start playing by itself once the first window is in (default true; false under sync). */
+  autoplay?: () => boolean;
+  /** Window `index` is being appended ('start': it has arrived) or was appended ('end'). For seek timing. */
+  onAppend?: (index: number, phase: 'start' | 'end') => void;
   onState?: (s: PlayerStateInfo) => void;
   onStatus?: (text: string) => void;
   /** The cache fell back to memory. */
@@ -53,6 +57,7 @@ export class ViewerSession {
     if (opts.onDegraded) cache.events.on('degraded', (d) => opts.onDegraded!(d.reason));
     this.player = new ProviderPlayer(video, this.source, {
       ignoreHdr: opts.ignoreHdr,
+      autoplay: opts.autoplay,
       retryable: isRetryable,
       onState: (st) => {
         if (st.state === 'error') {
@@ -65,6 +70,7 @@ export class ViewerSession {
       onStatus: opts.onStatus,
       waitReason: (i) => this.waitReason(i),
       onAppend: (i, phase) => {
+        opts.onAppend?.(i, phase);
         const id = this.source.info?.streamId;
         if (!id) return;
         if (phase === 'start') cache.pin(id, i);

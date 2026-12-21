@@ -5,6 +5,7 @@ import { type SupportReport, checkSupport } from '../media/capabilities.ts';
 import { PlayerError } from '../media/errors.ts';
 import { MseSink, round } from '../media/mseSink.ts';
 import { type StreamHeader, windowIndexAtSec } from '../media/streamHeader.ts';
+import { DeferredSeek } from '../media/deferredSeek.ts';
 import { type WindowProvider, isAbort } from './provider.ts';
 
 export type PlaybackState = 'loading' | 'playing' | 'paused' | 'waiting' | 'seeking' | 'ended' | 'error';
@@ -40,6 +41,8 @@ export interface ProviderPlayerOptions {
    * apart, shown as waiting with the reason; a permanent error or the last failed retry ends playback.
    */
   retryable?: (error: unknown) => boolean;
+  /** Start playing by itself once the first window is in (default true; false under sync). */
+  autoplay?: () => boolean;
 }
 
 /** Waits before each new attempt at a window that failed (four retries, then playback ends). */
@@ -80,6 +83,8 @@ export class ProviderPlayer {
   private failures: Failures | null = null;
   private retryNote: string | null = null;
   private retryWake: (() => void) | null = null;
+  /** Seeks asked for before the sink can take them. */
+  private readonly deferred = new DeferredSeek();
 
   constructor(video: HTMLVideoElement, provider: WindowProvider, opts: ProviderPlayerOptions = {}) {
     this.video = video;
@@ -97,6 +102,15 @@ export class ProviderPlayer {
 
   get durationSec(): number {
     return this.header?.durationSec ?? 0;
+  }
+
+  /** MSE timeline = movie time + this (0 before the header). */
+  get offsetSec(): number {
+    return this.header?.offsetSec ?? 0;
+  }
+
+  get videoElement(): HTMLVideoElement {
+    return this.video;
   }
 
   /** Header, support check, MediaSource; then playback starts by itself once the first window is in. Throws PlayerError. */
@@ -136,10 +150,18 @@ export class ProviderPlayer {
         this.opts.onTime?.(this.movieTime, this.video.seeking);
         this.wake?.();
       },
+      autoplay: this.opts.autoplay,
     });
     this.watchVideo();
     await this.sink.open();
     this.checkAlive();
+    // The init segments first (they hold for every position): the element then has its metadata, so a
+    // seek made before the first window (sync placing the viewer at the host's spot) is an ordinary
+    // seek, and the pump goes straight to the right window.
+    await this.sink.appendInit();
+    this.checkAlive();
+    const sink = this.sink;
+    this.deferred.ready((sec) => sink.seekTo(sec));
     this.setState('loading', 'Fetching the first window…');
     void this.pump().catch((e) => this.fail(e));
   }
@@ -154,7 +176,7 @@ export class ProviderPlayer {
 
   seekTo(movieSec: number): void {
     this.opts.onTime?.(movieSec, true);
-    this.sink?.seekTo(movieSec);
+    this.deferred.request(movieSec);
   }
 
   dispose(): void {
@@ -321,6 +343,8 @@ export class ProviderPlayer {
       this.afterSeek = false;
       this.producedEnd = w.end;
       sink.windowAppended();
+      // Not starting by itself (sync starts it): ready and paused, no longer loading.
+      if (this.current.state === 'loading' && this.opts.autoplay?.() === false && this.video.paused) this.setState('paused');
     }
   }
 }

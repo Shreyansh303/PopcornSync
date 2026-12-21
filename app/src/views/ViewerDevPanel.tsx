@@ -3,8 +3,13 @@ import type { Room } from '../net/index.ts';
 import type { PlayerStateInfo } from '../stream/player.ts';
 import { ViewerSession, type ViewerStats } from '../viewer/session.ts';
 import { type StorageReport, listAppStorage } from '../viewer/storageCheck.ts';
+import { installSyncHook } from '../watch/hook.ts';
+import { MediaPort } from '../watch/mediaPort.ts';
+import { WatchTogether } from '../watch/together.ts';
+import { SyncPanel } from './SyncPanel.tsx';
 
-// Plain viewer dev UI (no design work): plays the host's movie through the room and the viewer cache.
+// Plain viewer dev UI (no design work): plays the host's movie through the room and the viewer cache,
+// in sync with the host (SyncPanel: the shared controls). Join the room with WATCH_EXTENSIONS.
 
 const MiB = 1024 * 1024;
 
@@ -13,38 +18,77 @@ const clock = (s: number) => {
   return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
-/** "1:00:00", "60:00" or "3600" to seconds. */
-const parseClock = (text: string) => text.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
+interface Watching {
+  session: ViewerSession;
+  together: WatchTogether;
+  port: MediaPort;
+  unhook: () => void;
+  stopped?: Promise<void>;
+}
+
+/** Ends watching (once): tells the host, stops sync, then stops the player and purges the cache. */
+function stopWatching(w: Watching): Promise<void> {
+  w.stopped ??= (async () => {
+    w.unhook();
+    w.together.dispose();
+    w.port.dispose();
+    await w.session.leave();
+  })();
+  return w.stopped;
+}
 
 export function ViewerDevPanel({ room, connected }: { room: Room; connected: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [session, setSession] = useState<ViewerSession | null>(null);
+  const [watching, setWatching] = useState<Watching | null>(null);
+  const session = watching?.session ?? null;
+  const togetherRef = useRef<WatchTogether | null>(null);
+  const [peerName, setPeerName] = useState(() => room.stats().peer?.name ?? 'the host');
   const [starting, setStarting] = useState(false);
   const [state, setState] = useState<PlayerStateInfo | null>(null);
   const [status, setStatus] = useState('');
   const [stats, setStats] = useState<ViewerStats | null>(null);
-  const [seekText, setSeekText] = useState('1:00:00');
   const [storage, setStorage] = useState<StorageReport | null>(null);
   const [degraded, setDegraded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!session) return;
-    (window as unknown as { popcornViewer?: ViewerSession }).popcornViewer = session;
-    const tick = setInterval(() => setStats(session.stats()), 500);
+    if (!watching) return;
+    (window as unknown as { popcornViewer?: ViewerSession }).popcornViewer = watching.session;
+    const tick = setInterval(() => {
+      setStats(watching.session.stats());
+      setPeerName(room.stats().peer?.name ?? 'the host');
+    }, 500);
     return () => {
       clearInterval(tick);
-      void session.leave();
+      void stopWatching(watching);
     };
-  }, [session]);
+  }, [watching, room]);
 
   const start = async () => {
-    if (!videoRef.current || session || starting) return;
+    const video = videoRef.current;
+    if (!video || session || starting) return;
     setStarting(true);
     setError(null);
     try {
       const ignoreHdr = new URLSearchParams(location.search).get('hdr') === 'ignore';
-      setSession(await ViewerSession.start(room, videoRef.current, { ignoreHdr, onState: setState, onStatus: setStatus, onDegraded: setDegraded }));
+      const s = await ViewerSession.start(room, video, {
+        ignoreHdr,
+        autoplay: () => false, // sync starts it, together with the host
+        onAppend: (i, phase) => togetherRef.current?.noteAppend(i, phase),
+        onState: setState,
+        onStatus: setStatus,
+        onDegraded: setDegraded,
+      });
+      const port = new MediaPort(
+        video,
+        { offsetSec: () => s.player.offsetSec, durationSec: () => s.player.durationSec || null, seekTo: (sec) => s.seekTo(sec) },
+        { onPlayRefused: () => setStatus('The browser blocked playback: click Play.') },
+      );
+      // Joins at the host's state: the session asks the host for it as soon as the link is up.
+      const together = new WatchTogether({ role: 'viewer', room, port });
+      togetherRef.current = together;
+      const unhook = installSyncHook(together, () => room.stats().peer?.name ?? 'the host');
+      setWatching({ session: s, together, port, unhook });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -53,9 +97,10 @@ export function ViewerDevPanel({ room, connected }: { room: Room; connected: boo
   };
 
   const leave = async () => {
-    const s = session;
-    setSession(null);
-    await s?.leave();
+    const w = watching;
+    setWatching(null);
+    togetherRef.current = null;
+    if (w) await stopWatching(w);
     setStats(null);
     setStorage(await listAppStorage());
   };
@@ -70,27 +115,14 @@ export function ViewerDevPanel({ room, connected }: { room: Room; connected: boo
           <button onClick={() => void start()} disabled={!connected || starting}>{starting ? 'Starting…' : 'Start watching'}</button>
         ) : (
           <>
-            <button onClick={() => session.play()}>Play</button>
-            <button onClick={() => session.pause()}>Pause</button>
-            <button onClick={() => session.seekTo(Math.max(0, (stats?.movieTimeSec ?? 0) - 5))}>Back 5 s</button>
-            <label>Go to <input value={seekText} onChange={(e) => setSeekText(e.target.value)} size={8} aria-label="Go to time" /></label>
-            <button onClick={() => session.seekTo(parseClock(seekText))}>Go</button>
+            {/* Through sync like every control: a short rewind for both. */}
+            <button onClick={() => watching?.together.session.seek(Math.max(0, watching.together.session.positionNow() - 5))}>Back 5 s</button>
             <button onClick={() => void leave()}>Stop watching (purges the cache)</button>
           </>
         )}
         <button onClick={() => void listAppStorage().then(setStorage)}>List storage</button>
       </div>
-      {stats && stats.durationSec > 0 && (
-        <input
-          type="range"
-          aria-label="Seek bar"
-          min={0}
-          max={Math.floor(stats.durationSec)}
-          value={Math.floor(stats.movieTimeSec)}
-          onChange={(e) => session?.seekTo(Number(e.target.value))}
-          style={{ width: '100%' }}
-        />
-      )}
+      {watching && <SyncPanel together={watching.together} peerName={peerName} durationSec={stats?.durationSec ?? 0} />}
       {error && <p className="error">{error}</p>}
       <table className="net-stats">
         <tbody>

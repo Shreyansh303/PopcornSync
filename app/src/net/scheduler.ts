@@ -36,7 +36,9 @@
 //     rate drops to drainGain x bandwidth until the queue is down to about drainTargetMs.
 //   - probe-rtt: see above; afterwards the rate it had before the probe, through the pacer.
 //   After idleResetMs with nothing to send, the next window starts gently again, and a stall (a queue
-//   while less than minRateBps was delivered) restarts from startRateBps.
+//   while less than minRateBps was delivered) restarts from startRateBps. An urgent window (a seek)
+//   after at most idleMemoryMs of idle time starts instead at urgentResumeShare of the bandwidth
+//   measured before (never below startRateBps), and ramps from there as usual.
 // - A progress total above what was sent (a peer counting bytes it should not) is taken as "everything
 //   sent arrived": the error is bounded and can never stop sending.
 // - Cancel removes queued frames at once. Up to maxBufferedBytes already handed to the channel can still
@@ -75,6 +77,10 @@ export interface SchedulerConfig {
   /** Time held at minInFlightBytes in probe-rtt. */
   probeRttMs: number;
   idleResetMs: number;
+  /** An urgent window after idle time up to this long starts from the bandwidth measured before it. */
+  idleMemoryMs: number;
+  /** ...at this share of that bandwidth. */
+  urgentResumeShare: number;
   /** Ceiling in bytes per second, or null for none (lower it, for example, to leave room for voice later). */
   maxRateBps: number | null;
   /** Unused send credit is capped at this much time at the current rate. */
@@ -100,6 +106,8 @@ export const DEFAULT_SCHEDULER: SchedulerConfig = {
   probeRttIntervalMs: 10_000,
   probeRttMs: 200,
   idleResetMs: 5000,
+  idleMemoryMs: 60_000,
+  urgentResumeShare: 0.5,
   // 120 Mbps: about 6x a 4K movie's average bitrate. Probing far above what is needed made Chrome's SCTP
   // stack stall for 0.5-3 s on a fast link (two tabs on one machine went quiet at ~256 Mbps); null removes it.
   maxRateBps: 15_000_000,
@@ -486,9 +494,9 @@ export class SendScheduler {
   }
 
   /** Gentle start: at the beginning, after idle time and after a stall. */
-  private restart(now: number): void {
+  private restart(now: number, resumeBps = 0): void {
     this.setMode('startup', now);
-    this.rate = this.cappedStart();
+    this.rate = resumeBps > 0 ? this.clampRate(Math.max(this.cappedStart(), resumeBps)) : this.cappedStart();
     this.credit = 1;
     this.creditAt = now;
     this.creditFrozen = false;
@@ -608,7 +616,11 @@ export class SendScheduler {
     if (ch.readyState !== 'open') return;
     const now = this.clock.now();
     let entry = this.next();
-    if (entry && now - this.lastWorkAt > this.cfg.idleResetMs) this.restart(now);
+    if (entry && now - this.lastWorkAt > this.cfg.idleResetMs) {
+      // A seek after a pause should not wait for the gentle start: resume near the rate the link had.
+      const recent = entry.urgent && now - this.lastWorkAt <= this.cfg.idleMemoryMs;
+      this.restart(now, recent ? this.lastBandwidth * this.cfg.urgentResumeShare : 0);
+    }
     this.adjust(now);
     this.refill(now);
     const cap = this.inFlightCap(now);

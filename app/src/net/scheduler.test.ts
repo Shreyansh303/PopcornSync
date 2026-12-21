@@ -151,6 +151,61 @@ describe('SendScheduler', () => {
     expect(sent).toBeLessThan(400_000);
   });
 
+  const urgentAfterIdle = async (config: Partial<SchedulerConfig>) => {
+    const t = setup(Infinity, 1, config);
+    t.s.request(1, 0, false);
+    t.s.supply(1, windowOf(32 * MiB));
+    await t.clock.until(() => t.done.length === 1, 20_000, 5);
+    await t.clock.run(6000, 100);
+    t.s.request(2, 1, true);
+    t.s.supply(2, windowOf(10 * 1e6));
+    const start = t.clock.now();
+    await t.clock.until(() => t.done.length === 2, 20_000, 5);
+    return t.clock.now() - start;
+  };
+
+  it('a 10 MB seek window after a pause: gentle start vs resuming at half the bandwidth', async () => {
+    const gentle = await urgentAfterIdle({ urgentResumeShare: 0 });
+    const resumed = await urgentAfterIdle({});
+    console.log(`[metrics] 10 MB urgent window after 6 s idle at the 120 Mbps ceiling: ${gentle} ms from the gentle start, ${resumed} ms resuming at half the bandwidth`);
+    expect(resumed).toBeLessThan(gentle - 300);
+  });
+
+  it('starts an urgent window after idle time at half the bandwidth measured before, not from the gentle start', async () => {
+    const t = setup(Infinity, 1);
+    t.s.request(1, 0, false);
+    t.s.supply(1, windowOf(32 * MiB));
+    await t.clock.until(() => t.done.length === 1, 20_000, 5);
+    await t.clock.run(6000, 100);
+    const before = t.frames.length;
+    t.s.request(2, 1, true);
+    t.s.supply(2, windowOf(8 * MiB));
+    const start = t.clock.now();
+    await t.clock.until(() => t.done.length === 2, 20_000, 5);
+    const sent = t.frames.slice(before).filter((f) => f.at <= start + 200).reduce((n, f) => n + f.size, 0);
+    // 200 ms at 60 Mbps is 1.5 MB (at the gentle 8 Mbps start it would be 0.2 MB).
+    expect(sent).toBeGreaterThan(1_200_000);
+    expect(sent).toBeLessThan(1_800_000);
+    const tookMs = t.clock.now() - start;
+    console.log(`[metrics] urgent 8 MiB window after 6 s idle on a 120 Mbps link: ${tookMs} ms`);
+    expect(tookMs).toBeLessThan(800);
+  });
+
+  it('starts gently after a long idle time even for an urgent window (the link may have changed)', async () => {
+    const t = setup(Infinity, 1);
+    t.s.request(1, 0, false);
+    t.s.supply(1, windowOf(32 * MiB));
+    await t.clock.until(() => t.done.length === 1, 20_000, 5);
+    await t.clock.run(61_000, 500);
+    const before = t.frames.length;
+    t.s.request(2, 1, true);
+    t.s.supply(2, windowOf(8 * MiB));
+    const start = t.clock.now();
+    await t.clock.run(200, 5);
+    const sent = t.frames.slice(before).filter((f) => f.at <= start + 200).reduce((n, f) => n + f.size, 0);
+    expect(sent).toBeLessThan(400_000);
+  });
+
   it('lets urgent requests jump the queue, even ahead of a half-sent window', async () => {
     const t = setup(4e6, 5);
     t.s.request(1, 10, false);

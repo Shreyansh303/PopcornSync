@@ -1,16 +1,31 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import type { LocalPlayer } from '../media/localPlayer.ts';
 import { joinRoom, type Role, type Room, type RoomPhase } from '../net/index.ts';
 import { HostStreamer, type StreamerStats } from '../stream/hostStreamer.ts';
 import type { LocalProvider } from '../stream/localProvider.ts';
+import { installSyncHook } from '../watch/hook.ts';
+import { MediaPort } from '../watch/mediaPort.ts';
+import { WATCH_EXTENSIONS } from '../watch/messages.ts';
+import { WatchTogether, stateFromPort } from '../watch/together.ts';
+import { SyncPanel } from './SyncPanel.tsx';
 import { ViewerDevPanel } from './ViewerDevPanel.tsx';
 
-// Plain dev panel for streaming (no design work). Host: join as host; the movie played below (file
-// or ?movie=/__movie) is served to the viewer from the same queue and cache. Viewer: join as viewer
-// and watch the host's movie (ViewerDevPanel).
+// Plain dev panel for streaming and watching together (no design work). Host: join as host; the movie
+// played below (file or ?movie=/__movie) is served to the viewer from the same queue and cache, and
+// the host's player follows sync (SyncPanel: the shared controls). Viewer: join as viewer and watch
+// the host's movie in sync (ViewerDevPanel).
 
 const MiB = 1024 * 1024;
 
-export function StreamDevPanel({ provider }: { provider: LocalProvider | null }) {
+interface StreamDevPanelProps {
+  provider: LocalProvider | null;
+  /** The host's player (with its stream header), driven by sync while in a room. */
+  player?: LocalPlayer | null;
+  /** Hands out where the movie view's own seeks should go (sync), or null. */
+  onSeekVia?: (fn: ((sec: number) => void) | null) => void;
+}
+
+export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDevPanelProps) {
   const [roomName, setRoomName] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [name, setName] = useState('');
@@ -18,6 +33,9 @@ export function StreamDevPanel({ provider }: { provider: LocalProvider | null })
   const [room, setRoom] = useState<Room | null>(null);
   const [phase, setPhase] = useState<RoomPhase | null>(null);
   const [stats, setStats] = useState<StreamerStats | null>(null);
+  const [together, setTogether] = useState<WatchTogether | null>(null);
+  const [peerName, setPeerName] = useState('the viewer');
+  const [syncNote, setSyncNote] = useState('');
 
   useEffect(() => {
     if (!room) return;
@@ -38,11 +56,38 @@ export function StreamDevPanel({ provider }: { provider: LocalProvider | null })
     };
   }, [room, role, provider]);
 
+  // Host: sync on the room drives the host's own player; its playback is the time base.
+  useEffect(() => {
+    if (!room || role !== 'host' || !player) return;
+    const video = player.videoElement;
+    player.autoplay = false; // sync decides when to play
+    const port = new MediaPort(
+      video,
+      { offsetSec: () => player.offsetSec, durationSec: () => player.durationSec, seekTo: (sec) => player.seekTo(sec) },
+      { onPlayRefused: () => setSyncNote('The browser blocked playback: click Play.') },
+    );
+    // Carry on with whatever the player is doing (it may already be playing alone).
+    const t = new WatchTogether({ role: 'host', room, port, initial: stateFromPort(port, !video.paused, performance.now()) });
+    const unhook = installSyncHook(t, () => room.stats().peer?.name ?? 'the viewer');
+    setTogether(t);
+    onSeekVia?.((sec) => t.session.seek(sec));
+    const tick = setInterval(() => setPeerName(room.stats().peer?.name ?? 'the viewer'), 1000);
+    return () => {
+      clearInterval(tick);
+      onSeekVia?.(null);
+      unhook();
+      t.dispose();
+      port.dispose();
+      player.autoplay = true; // without sync the player starts by itself again (if it has not started yet)
+      setTogether(null);
+    };
+  }, [room, role, player, onSeekVia]);
+
   const join = (e: FormEvent) => {
     e.preventDefault();
     // ?tabs=0 turns off the one-tab-per-room rule (host and viewer in two tabs of one browser).
     const tabs = new URLSearchParams(location.search).get('tabs') === '0' ? null : undefined;
-    setRoom(joinRoom(roomName, passphrase, name, { role, tabs }));
+    setRoom(joinRoom(roomName, passphrase, name, { role, tabs, extensions: WATCH_EXTENSIONS }));
   };
 
   const leave = () => {
@@ -73,6 +118,12 @@ export function StreamDevPanel({ provider }: { provider: LocalProvider | null })
       )}
       {room && role === 'viewer' && <ViewerDevPanel room={room} connected={phase === 'connected'} />}
       {room && role === 'host' && !provider && <p className="muted">Play a movie below (file or test movie): the viewer is served from it.</p>}
+      {together && (
+        <>
+          <SyncPanel together={together} peerName={peerName} durationSec={player?.durationSec ?? 0} />
+          {syncNote && <p className="muted">{syncNote}</p>}
+        </>
+      )}
       {stats && (
         <table className="net-stats">
           <tbody>

@@ -48,6 +48,11 @@ export interface MseSinkOptions {
   onSeekOutsideBuffer?: (movieSec: number) => void;
   /** The playhead moved (about 4 times a second): a good moment to re-check `needsData`. */
   onTick?: () => void;
+  /**
+   * Whether to start playback by itself once the first data is in (default true). False when something
+   * else decides when to play (sync: both sides start together).
+   */
+  autoplay?: () => boolean;
 }
 
 export interface SeekStat {
@@ -95,7 +100,11 @@ export class MseSink {
   private released = false;
   private gen = 0;
   private appended: AppendedWindow[] = [];
-  private nudging = false;
+  /**
+   * The small seek placePlayhead makes to the first playable time: its target and when it began. Any
+   * other seek while it is set wins (see onSeeking), so a nudge can never swallow a real seek.
+   */
+  private nudge: { target: number; at: number; done: () => void } | null = null;
   /** Set on open and after each seek that restarts production: place the playhead once data is in. */
   private positionCheck = true;
   private inits = false;
@@ -217,6 +226,7 @@ export class MseSink {
   /** Moves the playhead to a movie time in seconds (clamped to the movie). */
   seekTo(movieSec: number): void {
     const t = Math.min(Math.max(0, movieSec), this.h.durationSec - 0.5) + this.h.offsetSec;
+    this.endNudge(); // this seek replaces a nudge still in flight
     this.video.currentTime = t;
   }
 
@@ -292,11 +302,11 @@ export class MseSink {
     const v = this.video;
     this.on('seeking', () => this.onSeeking());
     this.on('seeked', () => {
-      if (!this.nudging) this.onSeeked();
+      if (!this.nudge) this.onSeeked();
     });
     this.on('playing', () => {
       if (this.startupMs === null) this.startupMs = round(performance.now() - this.t0, 0);
-      if (this.pendingSeek && !this.nudging) {
+      if (this.pendingSeek && !this.nudge) {
         this.pendingSeek.stat.playingMs = round(performance.now() - this.pendingSeek.t, 0);
         this.pendingSeek = null;
       }
@@ -345,7 +355,12 @@ export class MseSink {
     const t = this.video.currentTime;
     const both = intersectRanges(ranges(this.vsb), ranges(this.asb));
     const buffered = bufferedEndAt(both, t, 0.05) !== null;
-    if (this.nudging) return;
+    if (this.nudge) {
+      // The nudge's own seek: nothing to do. Anything else (a seek set directly on the element, while
+      // the nudge was in flight) is a real seek and wins; a nudge older than 2 s is over in any case.
+      if (Math.abs(t - this.nudge.target) < 1e-3 && performance.now() - this.nudge.at < 2000) return;
+      this.endNudge();
+    }
     const stat: SeekStat = { fromSec: round(this.lastTime), toSec: round(t - this.h.offsetSec), buffered };
     this.seeks.push(stat);
     if (this.seeks.length > 50) this.seeks.shift();
@@ -370,24 +385,35 @@ export class MseSink {
       const r = both.find((x) => x.start > t && x.start - t < 0.6);
       if (!r) return; // wait for more data
       this.positionCheck = false;
-      this.nudging = true;
-      v.addEventListener(
-        'seeked',
-        () => {
-          this.nudging = false;
-          this.onSeeked();
-        },
-        { once: true },
-      );
-      v.currentTime = r.start + 0.001;
+      const target = r.start + 0.001;
+      const done = () => {
+        if (this.nudge?.done !== done) return;
+        this.nudge = null;
+        this.onSeeked();
+      };
+      this.nudge = { target, at: performance.now(), done };
+      v.addEventListener('seeked', done, { once: true });
+      v.currentTime = target;
     }
     if (this.startupMs === null && v.paused) {
+      if (this.o.autoplay?.() === false) {
+        this.status('Ready.');
+        return;
+      }
       this.status('Starting playback…');
       v.requestVideoFrameCallback?.(() => {
         if (this.firstFrameMs === null) this.firstFrameMs = round(performance.now() - this.t0, 0);
       });
       v.play().catch(() => this.status('Press play (the browser blocked autoplay with sound).'));
     }
+  }
+
+  /** Drops a nudge that another seek replaced (its seeked listener goes too). */
+  private endNudge(): void {
+    const n = this.nudge;
+    if (!n) return;
+    this.nudge = null;
+    this.video.removeEventListener('seeked', n.done);
   }
 
   private idle(sb: SourceBuffer): Promise<void> {
