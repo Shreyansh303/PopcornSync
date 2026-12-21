@@ -130,6 +130,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 | `media/errors.ts` | `PlayerError` (kind, message, detail). |
 | `net/` | The net layer, below. |
 | `stream/` | Streaming, below: wire format, `WindowProvider`, `LocalProvider`, `HostStreamer`, `ProviderPlayer` (plays any `WindowProvider` into an `MseSink`), the viewer stub (used by the host tests). |
+| `sync/` | Sync, below: shared clock, shared playback state and arbitration, drift controller, `SyncSession` (the coordinator) and its `PlayerPort`. |
 | `viewer/` | The viewer, below: `RemoteProvider`, `ViewerCache`, `CachedSource`, `Prefetcher`, `ViewerSession`, the storage check. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
 | `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel` and `ViewerDevPanel`. |
@@ -668,6 +669,274 @@ Known issues (viewer):
   movie data.
 - The pagehide purge is best effort; when the browser stops the page before the delete finishes, the
   next app load's sweep removes the rest.
+
+## Sync
+
+`src/sync/`: what keeps the two players together. It is pure logic (no DOM, no MSE) and runs on an
+injected `Clock`. `SyncSession` sits between a player (`PlayerPort`) and the room's extension messages.
+It works out what the player should do and emits notes and a view for the UI.
+
+### Modules
+
+| File | Role |
+| --- | --- |
+| `clock.ts` | `SharedClock`: NTP-style offset to the host's clock; `sharedNow()`, `errorBound`, `ready`, round trips. |
+| `state.ts` | `PlaybackState`, `SyncAction`, `applyAction`, `foldActions` (the arbitration), `expectedPosition`, `stateDigest`. Pure. |
+| `messages.ts` | The `sync` extension messages, `parseSyncMessage` (validates, never throws) and `SYNC_EXTENSIONS` for `RoomOptions.extensions`. |
+| `drift.ts` | `DriftController`: rate nudges and hard seeks from (actual - expected) samples. Pure. |
+| `notes.ts` | Note data (`SyncNote`), `noteText` (the microcopy wording), `formatTime`. |
+| `session.ts` | `SyncSession`, the coordinator, and the `PlayerPort` interface. |
+| `sim.ts` | Test only (not exported): `SimPlayer`, `SimNet`, `SkewedClock`, `createPair`, seeded `rng`. |
+| `index.ts` | Public exports. |
+
+### Shared clock
+
+- The host's clock is the shared timeline. The host's `sharedNow()` is its own clock (always ready).
+  The viewer's is its own clock plus the estimated offset.
+- Both sides send a sync `ping` (t0) and get a `pong` back (t1, t2 stamped on the other side's clock).
+  The answer comes back at t3. From those, offset = ((t1 - t0) + (t2 - t3)) / 2 and
+  delay = (t3 - t0) - (t2 - t1). Whatever the asymmetry, the true offset is within delay / 2 of the
+  sample.
+- Estimate: the lowest-delay sample of the last 16 that is at most 30 s old (minimum-RTT filter).
+  Error bound: its delay / 2, plus 100 ppm of its age, plus 0.5 ms.
+- Ready: 4 samples since the last reset, and either a bound of at most 30 ms or 10 samples (a long
+  link never gets a small bound). Until then pings go every 100 ms, then every 1 s.
+- Clock jumps:
+  - A sample that disagrees with the estimate by more than both bounds allow is impossible unless a
+    clock jumped. One such sample makes the clock not ready at once, so drift correction stops. A
+    second that agrees with the first confirms the jump, and the estimate restarts from those two.
+  - Jumps smaller than the round trip show up instead as 5 samples in a row shifted the same way by more
+    than their extra delay can explain (plus 5 ms). These also restart the estimate.
+  - Samples with a negative delay, or answering an unknown or expired ping, are dropped.
+- Never back to 0: when the samples age out (a split over 30 s) or are reset, the last estimate is kept,
+  its bound keeps growing with its age, and the clock is not ready until fresh samples come.
+- On every `linkUp()` the clock wants one fresh sample that agrees before it is ready again (the other
+  clock may have jumped while apart: a laptop asleep).
+- A new page on the other side (a reload: a new actor id in its `ping`/`pong`) has a new clock origin.
+  The samples are reset, and a fresh estimate is ready after about 4 fast pings.
+- While the viewer's clock is not ready and it is linked, its presses wait (they run once it is ready).
+  Its `status` says it cannot play (`why: 'clock'`), so the host never starts a release the viewer
+  cannot time.
+- The host's clock is the reference, so T12 must give the session a monotonic clock:
+  `performance.now()`, as `realClock` does.
+
+### State, actions and the last-action-wins rule
+
+- State: `{ playing, pos, at, hold, cd, ver, ep }`. `pos` is the position in seconds at shared time
+  `at`. The rate is always 1.
+  - `playing` is what the people chose. A `hold` (`buffering`, `seek` or `link`, and who asked for
+    it) stops the movie for both without changing `playing`.
+  - `cd` marks a start that is a "Back in 2" countdown.
+  - The movie is running when `playing && !hold && now >= at`. It is then at
+    `pos + (now - at) / 1000`.
+- An action: `{ by, r, n, kind, press, eff, sys, to?, from?, pos?, why?, cd? }`.
+  - `by` is a random actor id per session (page), so counters never repeat after a reload.
+  - `r` is the role, `n` a per-actor counter from 1, and `press` the shared time it was pressed.
+  - `eff` is when it takes effect. For play, pause and seek: `max(press, now) + lead`, where
+    lead = recent max RTT / 2 + 80 ms, kept within 120 to 500 ms (250 ms before any RTT is known). So
+    both sides apply it at the same shared instant. A hold applies at once. A release applies after
+    the lead, or after 2 s with the countdown.
+  - Kinds: `play`, `pause`, `seek` (by people), `hold` and `release` (by the logic; `sys: true`;
+    the host's "keep watching alone" is a release by a person).
+- **Arbitration**: the state is the fold of a base snapshot and the log of actions, sorted by
+  `press`. The tie-break is `by` (string order), then `n`. Same base and same set of actions gives the
+  same state on both sides, bit for bit, whatever the arrival order. Actions are deduplicated by
+  `(by, n)`. So crossing, late and duplicate messages all converge. The last pressed action is the one
+  the movie ends up following, and earlier ones still shape the state where they come first.
+  - `play` from paused starts at `eff` from the paused spot. While playing, it only moves a start
+    that is still to come to earlier (Space during the countdown).
+  - `pause` stops where the movie is at `eff`.
+  - `seek` sets the position. While playing, it also holds both (`seek`) until both have the new spot.
+  - `hold` freezes at the holder's own player position (or where the state says, if it was not
+    running).
+  - `release` lifts the hold. The movie starts at `eff`.
+- An action pressed at or before the base's `since` is stale and ignored. Every tick, actions older
+  than 30 s fold into the base (`since` moves up).
+- An action from the other side pressed more than 3 s (plus the error bound) ahead of this side's
+  shared clock was stamped on a wrong clock. It is refused (counted as `future`), and the state check
+  heals the difference.
+- Adopting a resync snapshot replaces the whole log. Entries from before it may be on another page's
+  timeline (a reload), so none are kept. Anything pressed later arrives as a new action.
+- `ver` is the base version plus the number of actions folded on top. `ep` is the resync epoch.
+- **State check**: every host ping carries `{ ep, ver, h }` (FNV-1a of the state). If the viewer's
+  differs for at least 3 pings and 2.5 s, the viewer asks for a resync, and the host's state wins. This
+  covers a lost message: the actions are reliable on the real channel, so it does not happen in
+  practice.
+
+### Messages
+
+One extension type, `{ v: 1, t: 'sync', k, ... }`. Register `SYNC_EXTENSIONS` in
+`RoomOptions.extensions`, and pass each `message` event with `t === 'sync'` to `session.receive()`.
+That validates again and drops (and counts) anything malformed. It never throws.
+
+| `k` | Fields | Meaning |
+| --- | --- | --- |
+| `ping` | `by` (sender's actor id: a new one means a new page), `id`, `t0`, `ack` (`{ by, n }`: the highest action number seen from that actor, or null), `dig` (`{ ep, ver, h }`) | Clock sample request, every 1 s (100 ms while converging); acks; state check. |
+| `pong` | `by`, `id`, `t0`, `t1`, `t2`, `ack` | The answer, stamped on the answerer's own clock. |
+| `action` | `a` (the action above) | One action. |
+| `status` | `by`, `seq`, `waiting`, `why` (`seek`, `data`, `clock` or null), `ep`, `ver` | "I can (or cannot) play at the state of this version". Sent on change and every 2 s. Older `seq` ignored. |
+| `resync` | `snap` (`{ st, since }`), `changed`, `fresh`, `cause` (`link` or `mismatch`) | Viewer to host: on every (re)connect, and when the states disagree. Resent every 1.5 s until answered. |
+| `state` | `snap`, `cause`, `kept` (the viewer's own state was chosen) | Host to viewer: the state both carry on from (a new, higher epoch). An older or equal epoch is ignored. |
+
+Limits: times within ±1e15 ms, positions 0 to 1e6 s, counters safe integers, an action's
+`eff - press` from 0 to 10 s, actor ids of 4 to 32 characters in `[0-9a-z]`. An action that claims to
+come from this side's own role or actor id is dropped.
+
+### (Re)connect and the split rule
+
+On `linkUp()` the viewer sends `resync` with its state and two flags:
+
+- `changed`: it has a user action the host has not acknowledged.
+- `fresh`: it never had a state.
+
+The viewer queues its own user actions until the answer comes. The host decides, makes a new epoch
+from `since = now`, adopts it and sends `state`:
+
+- **The host's state wins**, except in two cases:
+  - Only the viewer changed something during the split (viewer `changed`, host not), and the viewer
+    was not "dropped out": the viewer's state wins.
+  - The host is fresh (it reloaded with no state) and the viewer is not: the viewer's state wins.
+- After "dropped out", the host always wins: someone who comes back joins at the host's spot.
+- When the chosen state is running (the host kept watching alone), the host holds it at its own
+  player's position, so the viewer can fetch the spot first. The hold is a `seek` hold, so play goes
+  straight on with no countdown (flow 3). A chosen state that is not running is re-anchored at the
+  host's `now`, since the viewer's `at` may be on an old timeline.
+- When the viewer had changes of its own (`changed`) and they were not kept, the viewer gets an
+  `undone` note: "You and Sam both changed something while disconnected, so Sam's choice was kept".
+  This wording is mine; it is not in microcopy.md.
+- On a reconnect (not the first connect), both sides note "back", with how far the person who was away
+  jumped.
+
+### Coordinator behaviour
+
+- **Buffering**: a player that waits while the movie runs holds both after 0.8 s (`buffering`, at
+  its own position, `who` = that side). Nothing shows before that. A side reports `waiting` in
+  `status`. Once both report ready for the current `ep`/`ver`, the host releases. The release has the
+  2 s countdown when the hold was not a seek and the people want to play.
+- **Seeks**: waiting caused by a seek the session made (a person's seek, a resync jump, the hold's
+  seek-back) is "seeking", never "catching up":
+  - A seek while playing holds both (`seek`) straight away.
+  - A play that starts while that side is still fetching holds at once (no 0.8 s, no card).
+  - Both start together after the lead, with no countdown.
+  - Hard seeks by the drift controller count as ordinary waits.
+  - A seek's refetch still waiting after 10 s becomes a `buffering` hold: "catching up", with the
+    reason and choices, and the countdown when it ends.
+- **Link loss** (`linkDown()`): each side holds (`link`) by itself while the people want to play.
+  - The hold is at the current spot, or at the moment last heard from the other side if that was over
+    3 s ago (a late notice).
+  - In the tests, with one side noticing 5 s late, the two paused 155 ms apart. The resync then puts
+    both on the host's frame.
+  - After 60 s (or at once on `peerLeft()`) the view is `dropped-out`. The host's choices are `wait`
+    and `alone`; the viewer's is `wait`.
+  - `wait` keeps listening, with no limit.
+  - `alone` (host only) releases at once and the host plays on. When the viewer comes back, it joins at
+    the host's position: hold, both ready, play (no countdown).
+- **End of the movie** (`PlayerPort.duration()`): when the movie reaches the end, the host stops both
+  there (a pause at the duration) and the view is `ended`. Within 0.25 s of the end, `waiting` is
+  ignored (a player has no data after the end) and drift is not corrected. Play at the end starts
+  again from 0.
+- **Space during the countdown** (`togglePlay()`) is a `play` action, which starts at once.
+- **←/→**: `nudge(±10)` on key-down and on each key repeat, and `nudgeEnd()` on key-up. The steps add
+  up, and one seek goes 400 ms after the key-up, so quick taps add up too. Without a key-up it goes
+  1.5 s after the last step, which is longer than any OS key-repeat delay (Windows: 500 ms).
+  `pendingSeekTarget` shows where it will go.
+- **Notes** (`note` events, as data). A note with the same `id` replaces the earlier one:
+  - Who did it: `{ kind, who: 'you' | 'them', at, from? }`.
+  - "Just after": the other person acted less than 1 s before. That person's action is in
+    `justAfter`, and each side words it from its own side. If the earlier action arrives late, it
+    updates the winner's note.
+  - Merging: the same person and the same kind within 1.5 s updates one note. For jumps it becomes
+    `merged` ("jumped back 20 s").
+  - Back: `{ jumped, missedSec }`. Undone: `{ type: 'undone' }` (viewer only, above).
+  - `noteText(note, peerName)` gives the microcopy strings. The viewer-side "You missed ..." wording
+    is not in microcopy.md yet.
+- **View** (`view` events): `phase` (`paused`, `playing`, `starting`, `countdown`, `seeking`,
+  `catching-up`, `reconnecting`, `dropped-out`, `ended`), `waiting` (who, for catching up), `heldSince`
+  (for "after 10 s"), `startsAt` (shared ms, for the countdown), `choices`, `waitingForPeer`, `solo`,
+  `linked`, `clockReady`.
+
+### Drift controller
+
+Every 250 ms while the movie runs, the clock is ready and the player is not waiting (and from 0.5 s
+after a start), the session takes a sample: actual - expected.
+
+- The drift used is the median of the last 5 samples. Each sample is first moved forward by the
+  correction the rate has applied since it was taken, so the median does not lag behind a correction
+  and overshoot.
+- Up to 40 ms: nothing.
+- From 40 to 250 ms: a rate change against the drift.
+  - Size: 0.25 × drift per second, between 1% and 5%, in 0.5% steps.
+  - The rate changes at most once a second.
+  - The correction ends as soon as the drift is under 12 ms or changes sign.
+- Over 250 ms (a stall left this side behind): a hard seek, then 750 ms before the next sample.
+  - The seek goes to the expected spot plus how long a seek leaves this player waiting. The session
+    learns this from its drift seeks (starting at 50 ms).
+  - A hard seek ends the episode, so the small correction after it does not count as a reversal.
+  - This catches up within about 1 s after a stall, instead of 3 to 17 s at 5%.
+
+The 40/12 ms hysteresis and the lag compensation keep it from hunting. Within 0.25 s of the end there
+is no correction.
+
+### What T12 implements and wires
+
+```ts
+interface PlayerPort {
+  position(): number;              // media seconds, read now
+  readonly waiting: boolean;       // cannot play here: no data yet, or a seek settling; must turn true
+                                   // synchronously inside seek() (like video.seeking) until it can play
+  play(): void; pause(): void; seek(sec: number): void; setRate(rate: number): void;
+  onWaitingChange(fn: (waiting: boolean) => void): () => void;
+  duration(): number | null;       // the movie's length in seconds (from the stream header), null if unknown
+}
+
+const session = new SyncSession({ role, clock: realClock, player, send: (m) => room.send(m) });
+room.events.on('message', (m) => m.t === 'sync' && session.receive(m));
+room.events.on('peer-connected', () => session.linkUp());   // also covers restored links
+room.events.on('link-lost', () => session.linkDown());
+room.events.on('peer-left', (e) => (e.reason === 'bye' ? session.peerLeft() : session.linkDown()));
+session.events.on('note', ...); session.events.on('view', ...);
+// keys: Space/K -> togglePlay(); ←/→ keydown and repeats -> nudge(∓10 / ±10), keyup -> nudgeEnd();
+// seek bar -> seek(sec); D14 -> chooseWait() / chooseAlone()
+```
+
+- The session is the only thing that commands the player. The UI calls the session, never the player
+  directly.
+- `waiting` should be `video.seeking || readyState < HAVE_FUTURE_DATA` (or the player's own
+  "waiting for a window" state).
+- Join the room with `extensions: SYNC_EXTENSIONS` (merged with any others).
+- Net needs no change. If `peer-connected` and `link-restored` both fire for one restore, the second
+  `linkUp()` does nothing.
+
+### Measured (simulation, `npm test`)
+
+| What | Result |
+| --- | --- |
+| Clock ready | 0.31 s (5 ms RTT), 0.36 s (50 ms RTT) |
+| Clock error, steady | max 1.0 ms (5 ms RTT) and 1.5 ms (50 ms RTT); 8.9 ms with 20 ms mean jitter; 1.7 ms with 30% one-way 75-225 ms spikes; 6.0 ms with a fixed 10 ms one-way asymmetry; under 5 ms over 30 min at ±80 ppm |
+| Clock jump | 5 s, -300 ms, or a host jump of 2 s: not ready for 1 to 1.25 s, then max 0.8 ms. A 40 ms jump: found by the run check, max 0.6 ms 8 s later |
+| Drift, two players, 3 h | Media clocks +90/-110 ppm, ±15 ms reading noise (2% outliers of 50 ms), 21 stalls of 50-180 ms. Gap p50 34 ms, p95 52 ms, max 191 ms (right after a 179 ms stall). No hard seeks; rate 0.99 to 1.045; 1 reversal, right after a stall |
+| Stall recovery (viewer) | Freeze of 0.3 s or 1 s: over 0.2 s apart for 0.85 s, back under 0.2 s 1.0 s after the stall began (one hard seek). 3 s freeze: 2.9 s (it seeks while frozen). Starve (no data) of 0.3 s: 0.85 s. Starve of 1 or 3 s: catching up for both (0.65 s over 0.2 s), then the countdown. Final gap 3 to 14 ms; no reversals |
+| Resume skew | both players start within 2.3 ms of each other (mean 1.1 ms over 8 resumes: start, buffering, seeks, link loss, rejoin) |
+
+### Known limits
+
+- Clock: a sustained asymmetry in the path (one direction always slower) biases the offset by half of
+  it. No NTP-style clock can see this.
+  - This is the normal case while streaming: host-to-viewer bulk traffic keeps about 100 to 150 ms of
+    queue (net README).
+  - Measured: 100 ms extra one way gives a 51 ms clock error and a 61 ms gap between the players
+    (p50); 150 ms gives 77 ms and 86 ms.
+  - Ways to fix it later: take clock samples while the bulk queue is idle, or give pings priority over
+    bulk data in net.
+- If both sides changed something during a split, the viewer's changes are dropped (the host wins),
+  and the viewer gets the `undone` note.
+- A lost action is corrected by the state check within about 3 s, also in the host's favour.
+- A host reload with no state is "fresh" and takes the viewer's state (held where it stopped), then
+  resumes after the countdown. T12 can seed `initial` instead.
+- A viewer press while not linked runs locally on the last clock estimate. It only matters through the
+  split rule, so a small clock error there is harmless.
+- If the viewer notices a loss later than the host and the link comes back just after 60 s, the viewer
+  may never show "dropped out". This is harmless.
 
 ## Checks
 
