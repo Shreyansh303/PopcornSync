@@ -4,6 +4,7 @@
 
 import type { ChannelLike } from './channel.ts';
 import type { StatsLike } from './candidates.ts';
+import type { MediaConnection } from './media.ts';
 
 export interface PeerChannels {
   control: ChannelLike;
@@ -15,6 +16,8 @@ export interface PeerChannels {
   onConnectionState(fn: (state: string) => void): () => void;
   /** The control channel's priority as the browser reports it, or null if it does not support priorities. */
   controlPriority: string | null;
+  /** The connection's media side (voice). Left out by fakes that have none. */
+  media?: MediaConnection;
 }
 
 export interface SignalingError {

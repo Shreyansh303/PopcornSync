@@ -37,8 +37,14 @@ function stopWatching(w: Watching): Promise<void> {
   return w.stopped;
 }
 
-export function ViewerDevPanel({ room, connected }: { room: Room; connected: boolean }) {
+export function ViewerDevPanel({ room, connected, onVideo, onSession }: { room: Room; connected: boolean; onVideo?: (video: HTMLVideoElement | null) => void; onSession?: (session: ViewerSession | null) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  // The movie's element, for voice's movie volume and output device.
+  useEffect(() => {
+    onVideo?.(videoRef.current);
+    return () => onVideo?.(null);
+  }, [onVideo]);
   const [watching, setWatching] = useState<Watching | null>(null);
   const session = watching?.session ?? null;
   const togetherRef = useRef<WatchTogether | null>(null);
@@ -51,15 +57,21 @@ export function ViewerDevPanel({ room, connected }: { room: Room; connected: boo
   const [degraded, setDegraded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Kept in a ref: a new callback must not restart watching.
+  const onSessionRef = useRef(onSession);
+  onSessionRef.current = onSession;
+
   useEffect(() => {
     if (!watching) return;
     (window as unknown as { popcornViewer?: ViewerSession }).popcornViewer = watching.session;
+    onSessionRef.current?.(watching.session);
     const tick = setInterval(() => {
       setStats(watching.session.stats());
       setPeerName(room.stats().peer?.name ?? 'the host');
     }, 500);
     return () => {
       clearInterval(tick);
+      onSessionRef.current?.(null);
       void stopWatching(watching);
     };
   }, [watching, room]);

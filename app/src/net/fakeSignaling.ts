@@ -16,6 +16,7 @@
 import { realClock, randomId, type Clock } from './channel.ts';
 import type { StatsLike } from './candidates.ts';
 import { FakeWire, type FakeChannel } from './fakeChannel.ts';
+import type { MediaConnection } from './media.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError, SignalingFactory } from './signaling.ts';
 
 export interface FakeHubOptions {
@@ -30,6 +31,12 @@ export interface FakeHubOptions {
    * wakeRelays() brings it back at once. Default 0.
    */
   relayBackoffMs?: number;
+  /**
+   * Makes the media side of each pairing's connection (voice tests pass voice/fakeMedia.ts's
+   * FakeMediaPair): `a` for the member that joined later, `b` for the other. close() runs when the
+   * pairing ends (cut, leave or vanish). Without it the channels have no media.
+   */
+  mediaPair?: () => { a: MediaConnection; b: MediaConnection; close(): void };
 }
 
 interface Pairing {
@@ -40,6 +47,7 @@ interface Pairing {
   /** Connection state as each side sees it. */
   states: Map<FakeSignaling, string>;
   listeners: Map<FakeSignaling, Set<(s: string) => void>>;
+  media?: { a: MediaConnection; b: MediaConnection; close(): void };
 }
 
 export class FakeSignalingHub {
@@ -128,7 +136,10 @@ export class FakeSignalingHub {
       p.ends.set(p.b, { control: cb, bulk: bb });
     }
     const mine = p.ends.get(m)!;
+    if (this.opts.mediaPair) p.media ??= this.opts.mediaPair();
+    const media = p.media ? (p.a === m ? p.media.a : p.media.b) : undefined;
     return {
+      ...(media ? { media } : {}),
       control: mine.control,
       bulk: mine.bulk,
       getStats: async () => fakeStats(),
@@ -162,6 +173,7 @@ export class FakeSignalingHub {
   private unpair(p: Pairing): void {
     const i = this.pairings.indexOf(p);
     if (i >= 0) this.pairings.splice(i, 1);
+    p.media?.close();
   }
 
   private dropPairing(p: Pairing): void {

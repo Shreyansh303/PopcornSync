@@ -56,3 +56,9 @@ button { font: inherit; padding: 4px 10px; cursor: pointer; }
 .net-test { font-weight: 600; }
 .net-notes { margin: 8px 0; padding-left: 18px; max-height: 160px; overflow: auto; font-size: 0.85rem; }
 .net-dev pre { max-height: 240px; overflow: auto; font-size: 0.75rem; }
+
+/* Voice (dev panel): the chip gets a ring while that person talks (design D11). */
+.voice-panel h3 { margin: 0.75rem 0 0.25rem; }
+.voice-chip { padding: 0.1rem 0.5rem; border: 2px solid transparent; border-radius: 1rem; }
+.voice-chip.talking { border-color: #2e9e5b; }
+.mic-help { border: 1px solid #c33; padding: 0.5rem; margin: 0.5rem 0; }

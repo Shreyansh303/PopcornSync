@@ -4,7 +4,8 @@ The real app: a website for watching a movie together. So far it has the media p
 from the player test (`spikes/player`), the net layer (rooms and a data link between two browsers, see
 [Net layer](#net-layer)), the host's side of streaming (see [Streaming](#streaming)) and a plain shell
 around them, the viewer's playback (see [Viewer](#viewer)), and sync (see [Sync](#sync)), wired to both
-players so the two watch together (see [Watching together](#watching-together)).
+players so the two watch together (see [Watching together](#watching-together)), and two-way voice
+beside the movie (see [Voice](#voice)).
 
 Vite + React + TypeScript (strict), plain CSS, no CDN: everything, including the ffmpeg.wasm core, is
 bundled into `dist/`.
@@ -110,7 +111,8 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 - The **Streaming (dev panel)** (plain, no design): a join form like the room panel's, with role host or
   viewer. The host serves the movie played below, and the viewer watches it. Both follow sync, with the
   shared controls, the sync state, the notes and the gap. See [Dev panel](#dev-panel) and
-  [Watching together](#watching-together).
+  [Watching together](#watching-together). Both sides also get voice from joining until leaving (the
+  browser asks for the microphone at Join; `?voice=0` leaves voice out). See [Voice](#voice).
 - On Safari (Mac, iPad including iPadOS's desktop-style user agent, iPhone) it first shows "PopcornSync
   works best in Chrome. Open this link in Chrome:" with the link, a Copy link button and a small
   Continue anyway link.
@@ -137,7 +139,8 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 | `sync/` | Sync, below: shared clock, shared playback state and arbitration, drift controller, `SyncSession` (the coordinator) and its `PlayerPort`. |
 | `viewer/` | The viewer, below: `RemoteProvider`, `ViewerCache`, `CachedSource`, `Prefetcher`, `ViewerSession`, the storage check. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
-| `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel` and `ViewerDevPanel`. |
+| `voice/` | Voice, below: the microphone, `VoiceSession` (the track on the peer connection, mute, volumes, output device, speaking, the stats), the voice-health monitor that lowers the movie's send ceiling, the `voice` message, the `window.popcornVoice` hook. |
+| `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel`, `ViewerDevPanel` and `VoicePanel`. |
 | `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder, `HeldSource` (reads that can be held or made to fail) and `memoryOpfs` (an in-memory OPFS that can run out of space or be cut mid-write). |
 
 `scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the same wasm
@@ -158,6 +161,7 @@ movie windows. What a window contains is up to the caller (bytes in, the same by
 | `reassembler.ts` | `Reassembler`: the receiver's side: frames in, checked whole windows out. |
 | `protocol.ts` | Message types and validation, frame encode/decode, limits, SHA-256. |
 | `signaling.ts` | The `Signaling` interface Room needs; `trysteroSignaling.ts` implements it with trystero's Nostr strategy. |
+| `media.ts` | `MediaConnection`: the media side of the peer connection (add a track, senders, receivers, remote tracks, getStats), for voice. `mediaOf(pc)` adapts a real RTCPeerConnection. |
 | `relays.ts`, `candidates.ts` | Nostr relay list with the `?relays=` override; the selected ICE candidate pair from `getStats()` (no addresses kept). Both from the connection test. |
 | `channel.ts` | `ChannelLike` (the slice of RTCDataChannel used), `Clock`, a small typed `Emitter`. |
 | `rate.ts`, `log.ts` | Sliding-window byte rate and min/max filters; bounded event log. |
@@ -261,7 +265,11 @@ movie windows. What a window contains is up to the caller (bytes in, the same by
   asked on a link that has ended): an answer never reaches another request. `send({ t, ... })` sends an
   extension message; false when not linked or when its JSON is over 16 KiB (the other side would drop
   it). `setMaxRate(bytesPerSec | null)`: positive and finite, or null; anything else throws a
-  `RangeError`; kept for later links. `stats()`: phase, peer, attempt, relays, connection kind, control
+  `RangeError`; kept for later links. `limitRate(name, bytesPerSec | null)`: a named extra ceiling (voice
+  uses `'voice'`); the link sends at most the lowest of the named ones and `setMaxRate`'s (or the
+  scheduler's default ceiling when `setMaxRate` was never called); null removes that name's; kept for
+  later links. `baseMaxRate()` and `effectiveMaxRate()` say what is in force. `media()`: the current
+  link's `MediaConnection`, or null. `stats()`: phase, peer, attempt, relays, connection kind, control
   priority, the link's number, and the link's RTT (last and max over 10 s), send/receive rate,
   bufferedAmount (and the highest seen), bytes in flight and their limit, flow-control mode, measured
   bandwidth, minimum RTT and queue estimate, pacing rate, queue length and bytes, outstanding requests,
@@ -421,8 +429,9 @@ For whole rooms, `FakeSignalingHub` stands in for trystero: `joinRoom(name, pass
 signaling: hub.factory, clock })`; `hub.failNextConnects = 1` makes the next pairing fail with
 `peer-connect-failed`, `hub.cutAll()` cuts every wire without anyone leaving signaling,
 `hub.cutOneSide(sig)` cuts only what `sig`'s side sees (the other side's link stays open and silent, and
-never hears `sig` leave), and `hub.vanish(sig)` takes a member away with no goodbye (a crash). See
-`src/net/*.test.ts`.
+never hears `sig` leave), and `hub.vanish(sig)` takes a member away with no goodbye (a crash). With
+`mediaPair` in the hub's options (voice's `fakeMediaFactory(clock).factory`) every pairing's channels
+also carry a fake media side. See `src/net/*.test.ts`.
 
 ## Streaming
 
@@ -1193,6 +1202,265 @@ ready at once and start after the release lead.
   - The cap bounds it (`maxRateBps`: at most 60 Mbps by default). Backoff brings it down within a few
     ramp intervals. It is unbounded only with `maxRateBps: null`.
   - Fix later: a smoothed or median delivery rate.
+
+## Voice
+
+`src/voice/`: the two people talk to each other through the movie. Voice runs from joining the room
+until leaving, independent of watching. Plain dev UI only (`views/VoicePanel.tsx`); the words come from
+`docs/design/microcopy.md`.
+
+### Modules
+
+| File | Role |
+| --- | --- |
+| `voice/mic.ts` | `Microphone`: getUserMedia with the processing below, the states, device choice (remembered), recovery after a loss or a block. |
+| `voice/session.ts` | `VoiceSession`: the track on the room's peer connection, mute, the other side's track to the output, volumes, output device, levels and speaking, the stats tick, the health monitor's inputs. |
+| `voice/health.ts` | `readAudioStats` and `intervalOf` (getStats -> loss, concealment, jitter, jitter buffer per interval; pure), `classify`, `VoiceHealthMonitor` (the movie's ceiling). |
+| `voice/speaking.ts` | `SpeakingDetector`: a level threshold with hysteresis and a hold. |
+| `voice/messages.ts` | The `voice` extension message, `parseVoiceMessage`, `VOICE_EXTENSIONS`. |
+| `voice/config.ts` | Every threshold and timing (`DEFAULT_VOICE_CONFIG`). |
+| `voice/browser.ts` | The browser side: `navigator.mediaDevices`, the permission watch, localStorage, `AudioElementOutput` (an `<audio>` element), `BrowserLevels`. |
+| `voice/hook.ts` | `installVoiceHook`: `window.popcornVoice`. |
+| `voice/fakeMedia.ts` | Test only: fake microphones and permission, `FakeMediaPair` (both ends of a connection's media side), fake output and levels. |
+| `voice/index.ts` | Exports, `withVoice(extensions)` and `startBrowserVoice({ room, movieNeedsBps })`. |
+| `net/media.ts` | `MediaConnection`, the slice of RTCPeerConnection voice uses; `room.media()` gives the current link's. |
+
+### Microphone
+
+- `getUserMedia({ audio: { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true,
+  channelCount: 1 } })`, plus `deviceId: { exact }` for a chosen device. The processing applies to the
+  microphone track only; the movie's sound is never processed. `'all'`: see [Echo](#echo). A browser
+  that only knows true/false reads the string as true.
+- States (`MicState`, sent to the other side): `idle`, `asking`, `on`, `blocked` (permission refused:
+  the steps from `mic.blockedTitle` / `mic.stepsWindowed` / `mic.steps` and **Try again**; it also
+  starts by itself when the permission turns to granted), `no-device` (`mic.none`; starts when one is
+  plugged in), `lost` (the track ended, unplugged: asked again at once, falling back to the default
+  microphone, then on every device change), `busy` (another app has it, or the hardware failed) and
+  `error`.
+- Switching device gets the new track first, then `replaceTrack` puts it on the connection (no
+  renegotiation), then the old track stops. A failed switch keeps the working microphone. The choice is
+  remembered (`popcornsync.voice.mic` in localStorage); a remembered device that is gone falls back to
+  the default one. The panel then says so (`micFallback` in the stats), and it switches back by
+  itself when the chosen device is plugged in again.
+
+### The audio link
+
+- trystero exposes the RTCPeerConnection; `PeerChannels.media` wraps it (`mediaOf`). The first time on a
+  connection, the track goes on with `addTrack` (no stream, so trystero's own media manager ignores
+  it). That fires `negotiationneeded`; trystero makes the offer and carries offer and answer over its
+  own data channel, applying only offers with media lines once its channel is open. The control and
+  bulk channels (pre-negotiated, ids 10 and 11) are not touched: the drop check and the unit tests show
+  no change to them.
+- The host adds its track when the link comes up, the viewer 700 ms later (`viewerAttachDelayMs`), so
+  the two offers do not cross. Each side's track is one renegotiation; after that, mute, device
+  switches and a lost microphone need none (`track.enabled`, `replaceTrack`).
+- **Mute** (button, or M when not typing in a field; a key repeat does nothing): `track.enabled =
+  false`, so silence is sent (about 1 kbit/s) and the track stays on. A `voice` state message tells
+  the other side ("{name} is muted"), and it never shows them talking while muted. Notes `note.muted`
+  and `note.unmuted`.
+- **Reconnect**: every `peer-connected` (a reconnect is a new connection) puts the track on the new
+  connection and plays the new remote track, with no action from anyone. Mute is kept and told again.
+- **Playback**: the other side's track plays through its own `<audio>` element, never through the
+  movie's `<video>`. Voice volume (`{name}’s voice`) is that element's volume; movie volume is the
+  video element's (↑ and ↓ change it by 10%). They never affect each other. Both are remembered
+  (`popcornsync.voice.volume`, `popcornsync.movie.volume`).
+- **Output device**: `setSinkId` on the voice element and on the movie's element, where the browser has
+  it (Chrome does), remembered (`popcornsync.voice.output`). The two always go to the same device.
+- **Opus**: Chrome's defaults, as measured (codec stats `sdpFmtpLine`): `minptime=10;useinbandfec=1`
+  (in-band FEC on), no `usedtx` (DTX off), the mono microphone at about 25-35 kbit/s. That is what
+  speech wants, so no SDP is changed (trystero makes the descriptions; munging them would mean
+  patching it).
+
+### Priority
+
+- The audio sender asks for `priority: 'high'` and `networkPriority: 'high'` on its encoding
+  (`RTCRtpSender.setParameters`). Chrome 159 accepts both (the log has `voice-priority`). `priority`
+  sets voice's share of the WebRTC bandwidth estimate, and `networkPriority` its DSCP marking (which
+  home routers may or may not honour).
+- The data channels: control already asks for `high`. Bulk has the default, which is `low`.
+- In Chrome, SCTP (the data channels) and RTP (voice) do not share a send queue. So what protects
+  voice from the movie is the movie's own flow control: its queue is kept to about 100-150 ms. On top
+  of that, the health monitor slows the movie down when voice still suffers.
+
+### Voice-health monitor
+
+Once a second each side reads `getStats()`:
+- incoming voice over the last interval (`inbound-rtp`): packets lost, samples concealed (not counting
+  silence), jitter, average jitter buffer delay, bit rate;
+- outgoing (`outbound-rtp`), the other side's RTCP reports (`remote-inbound-rtp`), the round trip
+  (`remote-inbound-rtp`, else the ICE pair), the codec, and the microphone's `media-source` (level, echo
+  return loss and enhancement when given).
+
+It sends its incoming numbers to the other side (`voice` health message). So the side sending the movie
+knows how its own voice arrives, which is the direction the movie competes with. The sample that counts
+is the worse of the two, field by field. Each side's `VoiceHealthMonitor` acts on its own room; only the
+host sends the movie, so only the host's ceiling matters.
+
+| Config (`DEFAULT_VOICE_CONFIG.health`) | Value | Meaning |
+| --- | --- | --- |
+| `poor` | loss 5%, concealed 5%, jitter 50 ms, RTT 600 ms | Any reached: poor. |
+| `fair` | loss 2%, concealed 2%, jitter 30 ms, RTT 350 ms | Any reached: fair. Never lowers; raises only after the longer wait (`fairRecoverFactor`). |
+| `poorSamplesToAct` | 2 | Poor seconds in a row before acting. |
+| `stepDownFactor`, `stepDownEveryMs` | 0.7, 3 s | Down to 70% of the movie's current send rate (of the ceiling, or the base, when the rate is unknown), never below the floor, at most once per 3 s. While the movie sends no more than the floor (topping up, paused) nothing is lowered: the movie is not the cause, and a lower ceiling would only slow the next refill after a seek. Logged once as `movie-idle`. |
+| `recoverAfterMs`, `stepUpFactor`, `stepUpEveryMs` | 15 s, 1.25, 5 s | Healthy for 15 s, then up 25% every 5 s; removed once at the base ceiling. |
+| `fairRecoverFactor` | 3 | Not poor (fair) for 3 x the recovery wait (45 s, longer after a relapse): the same steps up, so a link that stays fair gets the ceiling back. |
+| `relapseWindowMs`, `maxRecoverMul`, `calmAfterMs` | 30 s, 8, 120 s | Poor again within 30 s of a step up: the next recovery waits twice as long (up to 8 times), back to normal after 2 min with no step down. So it does not flap. |
+| `minCeilingBps`, `movieFloorFactor`, `leadTargetSec`, `leadRebuildSec` | 4 Mbit/s, 1.5, 60 s, 30 s | Floor: what the movie needs times the larger of 1.5 and 1 + (60 s - the viewer's lead) / 30 s, and never below 4 Mbit/s. What the movie needs is the larger of the file's average bit rate and the bit rate of the next minute of windows from the host's playhead (from the window sizes in the stream header), so a heavy stretch is covered. The lead (seconds of movie in the viewer's cache, in a row from its playhead) comes with the viewer's health message; a full lead gives 1.5 x, an empty one 3 x (the lead is rebuilt within 30 s). A ceiling below the floor (the lead fell, a heavy stretch began) is lifted to it at once (`movie-needs`). At the floor it logs `at-floor` once and holds. |
+
+No voice in either direction (no microphones) counts as healthy, so a limit lifts by itself. The
+ceiling goes through `room.limitRate('voice', bps)`, which leaves the other ceilings alone
+(`?maxmbps=`, the check scripts' throttle). Every change is logged to the room's log (`voice-ceiling`
+with the reason, the new value in Mbit/s and the sample) and listed in the panel and the stats hook.
+
+### Speaking
+
+`SpeakingDetector`: talking from level 0.02 (about -34 dB), stopped after 400 ms below 0.01 (about
+-40 dB). It runs ten times a second for each person:
+- this side: an `AnalyserNode` on the microphone (RMS);
+- the other side: the receiver's `getSynchronizationSources()` level (updated with every packet, and
+  only counted if under 1 s old).
+The other side never shows as talking while its state says muted. The panel shows `presence.talking`
+and `presence.muted`, and a ring on the chip of whoever is talking (D11).
+
+### Echo
+
+The question: does the movie's sound, played by the `<video>` element through speakers, reach the
+other person through this side's microphone?
+
+- Chrome's own echo canceller (AEC3) cancels what it has as a reference. Since about Chrome 111 on
+  Windows, macOS and Linux, "Chrome-wide echo cancellation" (a feature flag, on by default) takes that
+  reference from Chrome's audio output, not only from WebRTC's own playout. Web Audio output is
+  reported to be covered (a video-call SDK relies on it). Media elements play through the same audio
+  output, so the movie's sound should be covered too, but no document we found says so outright. This
+  is a Chromium default, not a guarantee: other Chromium browsers (Edge) may differ, and no API says
+  whether it is on. Audio from other tabs or other apps is not covered by it.
+- Chrome 159 (tested here) also offers the newer constraint values: the track's capabilities are
+  `[true, false, 'remote-only', 'all']`. `'all'` asks the canceller to remove everything the system
+  plays. We ask for `'all'` in getUserMedia, and the track's settings then say `'all'`. It has to be
+  asked for at getUserMedia: `applyConstraints` on a live track leaves the setting at `true`.
+- Routing the movie's sound through WebRTC playout (the old way to get it into the reference) was not
+  done. It would re-encode the movie's sound as Opus, add a jitter buffer's delay (lip sync), and
+  needs SDP changes for stereo. With the two points above it would add nothing.
+- It cannot be proven in code: the fake microphone has no acoustic path. With the fake device the
+  canceller reports echo return loss -30 dB and enhancement 0.2 dB (nothing to cancel). With a real
+  microphone and speakers, `media-source` `echoReturnLossEnhancement` in the stats hook shows how much
+  it removes. T17 adds a short guided check with speakers. Headphones still work best (the panel shows
+  `settings.outputHint`).
+
+### Messages
+
+`{ v: 1, t: 'voice', ... }`. Register `withVoice(otherExtensions)` in `RoomOptions.extensions`.
+
+| `k` | Fields | Meaning |
+| --- | --- | --- |
+| `state` | `muted`, `mic` (a `MicState`) | On every change, every link, and every 5 s. The latest counts. |
+| `health` | `loss`, `conceal` (percent), `jitter`, `jb` (ms), each a number or null; `lead` (s, optional) | Once a second: how this side receives the other side's voice (nulls when none arrives), and the viewer's lead while it watches. |
+
+### Dev UI
+
+`VoicePanel`, in **Streaming (dev panel)** on both pages, from Join to Leave:
+- the microphone's state, with the blocked steps, **Try again** and **Not now**;
+- **Mute your voice (M)** / **Unmute your voice (M)** (**Microphone blocked. Show how to fix it**
+  while blocked);
+- who is talking;
+- the level meter (`settings.micLevel`);
+- the microphone and output pickers;
+- the movie and voice volume sliders;
+- the readout: processing, sending/receiving, priority, codec, incoming voice, the other side's report,
+  round trip, echo numbers, health, and the movie's ceiling from voice (in effect and the floor), with
+  the last changes.
+
+### Stats hook (`window.popcornVoice`)
+
+- `stats()` gives `VoiceStats`:
+  - `mic`, `micError`, `micDevice`, `processing` (echo cancellation mode, noise suppression, auto
+    gain, the offered modes);
+  - `muted`, `peer` (`mic`, `muted`);
+  - `speaking` and `levels` for `self` and `peer`;
+  - `linked`, `sending`, `receiving`, `priority`;
+  - `inbound` (the last interval: `packets`, `lossPct`, `concealPct`, `jitterMs`, `jitterBufferMs`,
+    `bps`, plus `packetsReceived`), `outbound` (totals, `bps`, the RTCP report), `peerInbound` (the
+    other side's report and its age), `codec`, `source` (echo numbers), `rttMs`;
+  - `health` (`state`, `sample`, `ceilingBps`, `floorBps`, `effectiveBps`, `history` of changes);
+  - `volumes`, `output`, `attaches` (connections the track went on).
+- `setMuted(b)`; `setOutputMuted(b)` silences the other person's voice on this page (checks), leaving
+  the volume alone; `netLog()` is the room's log, `voice-*` entries included.
+
+### Tests
+
+- `voice/health.test.ts`: getStats parsing and intervals (loss, concealment without silence, jitter
+  buffer, bit rate; first reading, counter reset). The monitor:
+  - lowers the ceiling in steps while poor, holds while fair, raises it gently and removes it;
+  - respects the movie floor and the minimum;
+  - does not flap under 3 s of trouble every 20 s for 10 minutes;
+  - doubles the recovery wait on a relapse, and calms down;
+  - does not lower anything while the movie sends no more than the floor, and steps from the send rate,
+    not straight to the floor;
+  - gives the ceiling back while the link stays fair, more slowly, with a relapse still backing off;
+  - raises the floor for a short lead, and lifts a ceiling that fell under it;
+  - starts from the base ceiling when the send rate is not known.
+- `voice/movie.test.ts`: the next minute's bit rate from the window table, and the lead.
+- `voice/browser.test.ts`: refused autoplay leaves one click listener at most, none after dispose.
+- `voice/mic.test.ts`: the constraints; blocked, then granted; no device, then plugged in; busy and
+  Try again; device lost with a fallback, and with none (stays lost until a device comes); standing in
+  for the chosen device shows, and it switches back when that one returns; a switch that hands out the
+  new track before stopping the old, a failed switch, the remembered choice.
+- `voice/session.test.ts`: two whole rooms on the fake signaling hub with fake media:
+  - voice both ways with one renegotiation each, levels and speaking, stats, the codec, priority set;
+  - mute with no renegotiation and the other side told;
+  - a device switch by `replaceTrack`;
+  - a link drop: voice comes back on the new connection by itself, mute kept, exactly one attach, one
+    sender and one remote track per connection;
+  - a side with a blocked microphone still hears, and its voice joins once unblocked;
+  - voice loss on the movie's direction, while the movie streams, lowers the host's ceiling down to the
+    floor, and it comes back to the base once healthy;
+  - the viewer's lead reaches the host and raises its floor;
+  - dispose stops the microphone and the output and lifts the limit;
+  - volumes and output device.
+- `voice/speaking.test.ts`, `voice/messages.test.ts`; `net/rateLimit.test.ts` (named ceilings, kept
+  across links, the pacer stays under them).
+
+### Measured (two Chrome pages on this PC, fake microphone)
+
+Chrome 159, Windows 11. Fake microphone: a speech-like WAV (`--use-file-for-fake-audio-capture`).
+Output muted (`--mute-audio`, `popcornVoice.setOutputMuted(true)`). Host page on `?movie=/__movie`.
+- **Both ways**: voice flowed 0.6-0.9 s after the link (1.8-2.0 s after Join). About 50 packets/s
+  and 30 kbit/s each way. Received levels about 0.13-0.25. Speaking was seen in 15-18 of 20 samples on
+  each side (the test signal pauses 0.7 s every 2 s).
+  - Codec `audio/opus` `minptime=10;useinbandfec=1`.
+  - Priority `high` on both senders.
+  - Processing: echo cancellation `all`, noise suppression and auto gain on.
+- **Mute** (the M key on the host): the viewer saw `muted` at once. Its received level was 0 for all 10
+  samples, never "talking". Packets kept coming (50/s of silence, 1 kbit/s); no renegotiation. Unmute
+  brought it back.
+- **Link drop** (the host's peer connection closed): voice flowing both ways again 1.7 s later, on the
+  new connection, with no action.
+- **While the movie streams** (viewer watching, two far seeks; 40 samples):
+  - the host sent the movie at 59 Mbit/s median (64.8 max);
+  - voice towards the viewer: loss 0%, concealment 0%, jitter 2-10 ms, jitter buffer 135-250 ms;
+  - towards the host: loss 0%, concealment at most 1.5% in one second, jitter 1-7 ms, jitter buffer
+    27-100 ms;
+  - round trip 1-47 ms; health `good` throughout, so the ceiling was never lowered.
+  - In an earlier run of the same check, two single seconds showed 4-5% concealment (one counted as
+    poor). One poor second is not acted on.
+- The viewer's jitter buffer was larger than the host's even before the movie streamed (about 300-400
+  ms in the first seconds, against 20-30 ms). The host page sits behind the viewer's in that check.
+  See Known limits.
+
+### Known limits
+
+- The echo of the movie is cancelled by Chrome, not by the app (see [Echo](#echo)). It is expected on
+  Chrome for Windows and macOS, but it is not a guarantee. The guided check with speakers (T17)
+  confirms it per machine.
+- The viewer's incoming jitter buffer ran at 135-250 ms in the two-page check, the host's at 27-100
+  ms. It was the same before the movie streamed, so it is not the movie. The likely cause is the host
+  page sitting in the background of the same window. A check with the pages swapped, or on two
+  machines (T17), will tell.
+- `networkPriority` (DSCP) helps only where the network honours it; most home routers ignore it.
+- The microphone is asked for at Join. "Not now" only hides the steps. The lobby's own prompt
+  (`mic.ask` before the browser's) is phase 7.
+- Speaking thresholds are tuned for the test signal and normal speech with auto gain; a very quiet
+  microphone may need a lower `onLevel`.
 
 ## Checks
 

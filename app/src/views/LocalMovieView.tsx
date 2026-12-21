@@ -121,7 +121,6 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
     const onFs = () => setFullscreen(document.fullscreenElement === stageRef.current);
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (e.key === 'm' || e.key === 'M') showMessage();
       if (e.key === 'f' || e.key === 'F') toggleFullscreen();
     };
     document.addEventListener('fullscreenchange', onFs);

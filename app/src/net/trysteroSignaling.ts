@@ -2,12 +2,15 @@
 // and answers on the public relays are encrypted. ICE uses trystero's default public STUN servers
 // (Google, Cloudflare); no TURN. Once trystero reports a peer, the control and bulk channels are created
 // pre-negotiated (fixed ids, no extra signaling) on the RTCPeerConnection it exposes; trystero's own
-// channel is left alone. wakeRelays() uses trystero's relay connectivity switch (module-wide: every
+// channel is left alone. The connection's media side (voice) is exposed as `media`: adding a track
+// fires negotiationneeded, and trystero carries the new offer and answer over its own data channel
+// (offers with media lines only, so our channels are untouched). wakeRelays() uses trystero's relay connectivity switch (module-wide: every
 // relay socket of the page).
 
 import { getRelaySockets, joinRoom, setRelayConnectivity } from 'trystero';
 import type { RoomError } from 'trystero';
 import type { StatsLike } from './candidates.ts';
+import { mediaOf } from './media.ts';
 import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError } from './signaling.ts';
 
@@ -72,5 +75,6 @@ function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
       return () => pc.removeEventListener('connectionstatechange', h);
     },
     controlPriority: typeof reported === 'string' ? reported : null,
+    media: mediaOf(pc),
   };
 }

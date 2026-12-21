@@ -46,8 +46,9 @@ import { Link, type HelloDecision, type LinkEvents, type LinkStats, type PeerHel
 import { NetLog, type LogValue } from './log.ts';
 import { isIndex, type Extensions, type Role } from './protocol.ts';
 import type { ReassemblerLimits } from './reassembler.ts';
+import type { MediaConnection } from './media.ts';
 import { chooseRelays } from './relays.ts';
-import type { SchedulerConfig } from './scheduler.ts';
+import { DEFAULT_SCHEDULER, type SchedulerConfig } from './scheduler.ts';
 import type { PeerChannels, Signaling, SignalingError, SignalingFactory } from './signaling.ts';
 import { browserTabs, roomKey, type RoomHold, type TabSeat, type Tabs } from './tabs.ts';
 import { createTrysteroSignaling } from './trysteroSignaling.ts';
@@ -271,6 +272,8 @@ export class Room {
     return id;
   };
   private maxRate: { bps: number | null } | null = null;
+  /** Named extra ceilings (limitRate), bytes per second. */
+  private readonly rateLimits = new Map<string, number>();
   private readonly stopTick: () => void;
   private readonly onPageHide = () => this.main?.link.sendBye(true);
   private readonly tabs: Tabs | null;
@@ -376,7 +379,42 @@ export class Room {
       throw new RangeError('max rate must be a positive, finite number of bytes per second, or null');
     }
     this.maxRate = { bps: bytesPerSec };
-    this.link?.setMaxRate(bytesPerSec);
+    this.link?.setMaxRate(this.effectiveMaxRate());
+  }
+
+  /**
+   * A named extra ceiling on the send rate (bytes per second, positive and finite), or null to remove
+   * it. The link sends at most the lowest of these and setMaxRate's ceiling (or the scheduler's default
+   * when setMaxRate was never called). Kept for later links. Voice uses 'voice'.
+   */
+  limitRate(name: string, bytesPerSec: number | null): void {
+    if (bytesPerSec !== null && !(typeof bytesPerSec === 'number' && Number.isFinite(bytesPerSec) && bytesPerSec > 0)) {
+      throw new RangeError('rate limit must be a positive, finite number of bytes per second, or null');
+    }
+    if (bytesPerSec === null) {
+      if (!this.rateLimits.delete(name)) return;
+    } else this.rateLimits.set(name, bytesPerSec);
+    this.link?.setMaxRate(this.effectiveMaxRate());
+  }
+
+  /** The ceiling without the named limits: setMaxRate's, else the scheduler's default (null: none). */
+  baseMaxRate(): number | null {
+    if (this.maxRate) return this.maxRate.bps;
+    const cfg = this.opts.scheduler?.maxRateBps;
+    return cfg !== undefined ? cfg : DEFAULT_SCHEDULER.maxRateBps;
+  }
+
+  /** The ceiling the link uses: the lowest of the base and the named limits (null: none). */
+  effectiveMaxRate(): number | null {
+    let bps = this.baseMaxRate() ?? Infinity;
+    for (const v of this.rateLimits.values()) bps = Math.min(bps, v);
+    return bps === Infinity ? null : bps;
+  }
+
+  /** The current link's media side (voice), or null when not linked or the connection has none. */
+  media(): MediaConnection | null {
+    const m = this.main;
+    return m && m.link.linked ? (m.channels.media ?? null) : null;
   }
 
   stats(): RoomStats {
@@ -801,7 +839,7 @@ export class Room {
       this.recycleTimer = null;
     }
     for (const e of this.entries.values()) if (e !== entry) e.link.deactivate();
-    if (this.maxRate) entry.link.setMaxRate(this.maxRate.bps);
+    if (this.maxRate || this.rateLimits.size) entry.link.setMaxRate(this.effectiveMaxRate());
     const prev = this.lastPeer;
     const restored = prev !== null && prev.client === peer.client;
     if (prev && !restored) {

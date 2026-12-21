@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { LocalPlayer } from '../media/localPlayer.ts';
 import { joinRoom, type Role, type Room, type RoomPhase } from '../net/index.ts';
 import { HostStreamer, type StreamerStats } from '../stream/hostStreamer.ts';
@@ -7,13 +7,18 @@ import { installSyncHook } from '../watch/hook.ts';
 import { MediaPort } from '../watch/mediaPort.ts';
 import { WATCH_EXTENSIONS } from '../watch/messages.ts';
 import { WatchTogether, stateFromPort } from '../watch/together.ts';
+import type { StreamHeader } from '../media/streamHeader.ts';
+import type { ViewerSession } from '../viewer/session.ts';
+import { installVoiceHook, leadSec, startBrowserVoice, upcomingBps, withVoice, type VoiceSession } from '../voice/index.ts';
 import { SyncPanel } from './SyncPanel.tsx';
 import { ViewerDevPanel } from './ViewerDevPanel.tsx';
+import { VoicePanel } from './VoicePanel.tsx';
 
 // Plain dev panel for streaming and watching together (no design work). Host: join as host; the movie
 // played below (file or ?movie=/__movie) is served to the viewer from the same queue and cache, and
 // the host's player follows sync (SyncPanel: the shared controls). Viewer: join as viewer and watch
-// the host's movie in sync (ViewerDevPanel).
+// the host's movie in sync (ViewerDevPanel). Both: voice (VoicePanel), from joining until leaving;
+// ?voice=0 leaves it out.
 
 const MiB = 1024 * 1024;
 
@@ -36,12 +41,85 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
   const [together, setTogether] = useState<WatchTogether | null>(null);
   const [peerName, setPeerName] = useState('the viewer');
   const [syncNote, setSyncNote] = useState('');
+  const [voice, setVoice] = useState<VoiceSession | null>(null);
+  const [viewerVideo, setViewerVideo] = useState<HTMLVideoElement | null>(null);
+  const onViewerVideo = useCallback((v: HTMLVideoElement | null) => setViewerVideo(v), []);
+  /** Host: the movie's stream header and player, for what the movie needs (voice's floor on the movie's ceiling). */
+  const movieHeader = useRef<StreamHeader | null>(null);
+  const playerRef = useRef<LocalPlayer | null>(player);
+  playerRef.current = player;
+  /** Viewer: its session while watching, for its lead (sent to the host with voice's health report). */
+  const viewerSession = useRef<ViewerSession | null>(null);
+  const onViewerSession = useCallback((s: ViewerSession | null) => (viewerSession.current = s), []);
 
   useEffect(() => {
     if (!room) return;
     setPhase(room.phase);
     return room.events.on('status', setPhase);
   }, [room]);
+
+  // Voice, from joining (a click: the browser may ask for the microphone) until leaving.
+  useEffect(() => {
+    if (!room || new URLSearchParams(location.search).get('voice') === '0') return;
+    // Host: the larger of the file's average and the next minute's bit rate from where its player is.
+    const movieNeedsBps = () => {
+      const h = movieHeader.current;
+      if (!h) return null;
+      const p = playerRef.current;
+      const pos = p ? Math.max(0, p.videoElement.currentTime - p.offsetSec) : 0;
+      const need = Math.max(h.bitrate > 0 ? h.bitrate / 8 : 0, upcomingBps(h.windows, pos) ?? 0);
+      return need > 0 ? need : null;
+    };
+    // Viewer: seconds of movie in its cache, in a row from its playhead.
+    const viewerLead = () => {
+      const s = viewerSession.current;
+      const info = s?.source.info;
+      if (!s || !info) return null;
+      return leadSec(info.header.windows, s.stats().movieTimeSec, (i) => s.source.cached(i));
+    };
+    const v = startBrowserVoice({ room, movieNeedsBps, leadSec: viewerLead });
+    if (!v) return;
+    const unhook = installVoiceHook(v);
+    void v.start();
+    setVoice(v);
+    return () => {
+      unhook();
+      v.dispose();
+      setVoice(null);
+    };
+  }, [room]);
+
+  // The other person's name (voice's labels), on both sides.
+  useEffect(() => {
+    if (!room) return;
+    const tick = setInterval(() => {
+      const n = room.stats().peer?.name;
+      if (n) setPeerName(n);
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [room]);
+
+  // Voice: the movie's element gets the movie volume and the output device.
+  const movieVideo = role === 'host' ? (player?.videoElement ?? null) : viewerVideo;
+  useEffect(() => {
+    voice?.setMovieElement(movieVideo);
+  }, [voice, movieVideo]);
+
+  // Host: the movie's stream header (its bit rate and window sizes: what the movie needs).
+  useEffect(() => {
+    movieHeader.current = null;
+    if (!provider) return;
+    let live = true;
+    void provider.header().then(
+      (info) => {
+        if (live) movieHeader.current = info.header;
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [provider]);
 
   // Host: serve from the player's provider while both exist.
   useEffect(() => {
@@ -87,7 +165,7 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
     e.preventDefault();
     // ?tabs=0 turns off the one-tab-per-room rule (host and viewer in two tabs of one browser).
     const tabs = new URLSearchParams(location.search).get('tabs') === '0' ? null : undefined;
-    setRoom(joinRoom(roomName, passphrase, name, { role, tabs, extensions: WATCH_EXTENSIONS }));
+    setRoom(joinRoom(roomName, passphrase, name, { role, tabs, extensions: withVoice(WATCH_EXTENSIONS) }));
   };
 
   const leave = () => {
@@ -116,7 +194,8 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
           <span>Status: {phase ?? '…'} · {role}</span>
         </div>
       )}
-      {room && role === 'viewer' && <ViewerDevPanel room={room} connected={phase === 'connected'} />}
+      {voice && <VoicePanel session={voice} peerName={peerName} />}
+      {room && role === 'viewer' && <ViewerDevPanel room={room} connected={phase === 'connected'} onVideo={onViewerVideo} onSession={onViewerSession} />}
       {room && role === 'host' && !provider && <p className="muted">Play a movie below (file or test movie): the viewer is served from it.</p>}
       {together && (
         <>
