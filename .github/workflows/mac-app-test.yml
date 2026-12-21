@@ -122,6 +122,27 @@ jobs:
         timeout-minutes: 9
         run: MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=420000 node scripts/e2e.mjs
 
+      # Watching together on the 60 s clip (two muted pages in one Chrome): the normal scenario, then
+      # near-simultaneous actions. Seek targets are scaled to the clip. Each step writes watch-*-summary.md
+      # and watch-*-report.json into the same folder as the first check, so the artifact below has them.
+      - name: Watching together, normal scenario (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=210000 \
+            WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40 WATCH_VIEWER_SEEK_SEC=20 \
+            node scripts/watch-check.mjs normal
+          cat "$RUNNER_TEMP/e2e/watch-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Watching together, near-simultaneous actions (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=210000 \
+            WATCH_PLAY_SEC=10 WATCH_SPAN_SEC=40 \
+            node scripts/watch-check.mjs simultaneous
+          cat "$RUNNER_TEMP/e2e/watch-simultaneous-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

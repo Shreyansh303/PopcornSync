@@ -1,0 +1,383 @@
+// Shared harness of the watch checks (scripts/watch-check.mjs): the preview server, one Chrome (muted) with
+// a host page and a viewer page in one room, the sampling of the gap between the two pages, a timeline
+// monitor in each page, error collection, the report files and the cleanup (also on SIGINT/SIGTERM and on
+// the overall timeout). Pure number helpers are in watch-stats.mjs (unit tested).
+//
+// Environment: MOVIE_PATH, E2E_URL, E2E_PORT (default 4199), E2E_OUT (default <temp>/popcornsync-watch),
+// E2E_HEADLESS=1, E2E_CHANNEL (chrome), E2E_RELAYS, E2E_TIMEOUT_MS. Chrome always starts with --mute-audio and
+// every video is muted as well.
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { absStats, createAssertions } from './watch-stats.mjs';
+
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const env = process.env;
+export const config = {
+  OUT: path.resolve(env.E2E_OUT || path.join(os.tmpdir(), 'popcornsync-watch')),
+  PORT: Number(env.E2E_PORT || 4199),
+  HEADLESS: env.E2E_HEADLESS === '1',
+  CHANNEL: env.E2E_CHANNEL || 'chrome',
+  TIMEOUT_MS: Number(env.E2E_TIMEOUT_MS || 600_000),
+};
+config.BASE_URL = env.E2E_URL || `http://localhost:${config.PORT}/`;
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const r0 = (n) => (typeof n === 'number' ? Math.round(n) : n);
+export const r1 = (n) => (typeof n === 'number' ? Math.round(n * 10) / 10 : n);
+export const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
+export const die = (msg) => {
+  console.error(`watch-check: ${msg}`);
+  process.exit(2);
+};
+
+export const result = { scenario: 'normal', verdict: 'FAIL', reasons: [], notes: [], steps: {}, gap: {}, seeks: {}, shownNotes: {}, counters: {}, consoleErrors: [], assertions: [] };
+export const asserts = createAssertions();
+result.assertions = asserts.items;
+
+let server = null;
+let browser = null;
+let context = null;
+let errorWindows = [];
+const rawErrors = [];
+export const getBrowserParts = () => ({ browser, context });
+
+/** Console errors matching `re` raised between now and `ms` from now (plus graceThreshold) are expected (a deliberate link cut). */
+export function allowErrors(re, fromWall, toWall) {
+  errorWindows.push({ re, fromWall, toWall });
+}
+
+export async function cleanup() {
+  if (browser) {
+    const b = browser;
+    browser = null;
+    await Promise.race([b.close().catch(() => undefined), sleep(10_000)]);
+  }
+  if (server) {
+    server.kill();
+    server = null;
+  }
+}
+
+let watchdog = null;
+/** Registers SIGINT/SIGTERM cleanup and the overall timeout (which reports what it has and leaves with 1). */
+export function guard() {
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, async () => {
+      console.error(`watch-check: ${sig}, cleaning up`);
+      await cleanup();
+      process.exit(130);
+    });
+  }
+  watchdog = setTimeout(async () => {
+    result.reasons.push(`the whole run timed out after ${config.TIMEOUT_MS / 1000} s`);
+    finish();
+    await cleanup();
+    process.exit(1);
+  }, config.TIMEOUT_MS);
+}
+
+async function startServer() {
+  const { BASE_URL, PORT, OUT } = config;
+  if (await fetch(BASE_URL).then(() => true, () => false)) throw new Error(`${BASE_URL} is already in use; stop that server or pick another E2E_PORT`);
+  const log = fs.createWriteStream(path.join(OUT, 'preview.log'));
+  const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
+  server = spawn(process.execPath, [vite, 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, env: { ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.pipe(log);
+  server.stderr.pipe(log);
+  let exited = null;
+  server.on('exit', (code) => (exited = code));
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (exited !== null) throw new Error(`vite preview exited with code ${exited}`);
+    try {
+      const res = await fetch(new URL('__movie', BASE_URL), { headers: { Range: 'bytes=0-3' } });
+      if (res.status === 206) return;
+    } catch {
+      // not up yet
+    }
+    await sleep(300);
+  }
+  throw new Error('vite preview did not come up within 30 s');
+}
+
+function watchPage(page, label) {
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const at = m.location()?.url ? ` (${new URL(m.location().url).pathname})` : '';
+    if (at === ' (/favicon.ico)') return;
+    rawErrors.push({ wall: Date.now(), text: `${label} console: ${m.text()}${at}` });
+  });
+  page.on('pageerror', (e) => rawErrors.push({ wall: Date.now(), text: `${label} pageerror: ${e.message}` }));
+}
+
+async function joinRoomPanel(page, room, pass, name, role) {
+  const panel = page.locator('section.stream-dev');
+  await panel.getByLabel('Room').fill(room);
+  await panel.getByLabel('Passphrase').fill(pass);
+  await panel.getByLabel('Name').fill(name);
+  await panel.getByLabel('Role').selectOption(role);
+  await panel.getByRole('button', { name: 'Join', exact: true }).click();
+}
+
+export const muteAll = (page) => page.evaluate(() => document.querySelectorAll('video').forEach((v) => (v.muted = true)));
+export const syncPanel = (page) => page.locator('section.stream-dev .sync-panel');
+export const press = (page, name) => syncPanel(page).getByRole('button', { name, exact: true }).click();
+export const stats = (page) => page.evaluate(() => window.popcornSync?.stats() ?? null);
+
+// A fault layer for the "link drop" scenario, injected into both pages before the app starts. It is part
+// of the check, not of the app: it records every RTCPeerConnection and WebSocket the page makes, and
+// window.__fault.cut(true) closes them all and turns every new WebSocket into one to a dead local address
+// (so signaling cannot bring the link back), until window.__fault.cut(false).
+const FAULT_SCRIPT = () => {
+  const pcs = new Set();
+  const sockets = new Set();
+  const fault = (window.__fault = { cut: false, cuts: 0, cutAt: null, restoredAt: null });
+  const RPC = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends RPC {
+    constructor(...a) {
+      super(...a);
+      pcs.add(this);
+      if (fault.cut) queueMicrotask(() => this.close());
+    }
+  };
+  const WS = window.WebSocket;
+  window.WebSocket = class extends WS {
+    constructor(url, protocols) {
+      super(fault.cut ? 'ws://127.0.0.1:9/' : url, protocols);
+      sockets.add(this);
+    }
+  };
+  fault.setCut = (on) => {
+    fault.cut = on;
+    if (on) {
+      fault.cuts++;
+      fault.cutAt = Date.now();
+      for (const pc of pcs) pc.close();
+      for (const s of sockets) s.close();
+    } else fault.restoredAt = Date.now();
+    return fault.cuts;
+  };
+};
+
+/** The timeline monitor: records each change of phase, moving flag and the panel's state text with Date.now(). */
+const MONITOR_SCRIPT = () => {
+  if (window.__mon) return;
+  const m = (window.__mon = { events: [], last: '' });
+  setInterval(() => {
+    const s = window.popcornSync?.stats();
+    if (!s) return;
+    const text = document.querySelector('.sync-panel .sync-state strong')?.textContent ?? '';
+    const choices = window.popcornSync.view().choices.join('+');
+    const key = `${s.phase}|${s.moving}|${text}|${choices}|${s.linked}`;
+    if (key === m.last) return;
+    m.last = key;
+    m.events.push({ t: Date.now(), phase: s.phase, moving: s.moving, text, choices, linked: s.linked });
+    if (m.events.length > 4000) m.events.shift();
+  }, 20);
+};
+export const installMonitor = (page) => page.evaluate(MONITOR_SCRIPT);
+export const readMonitor = (page) => page.evaluate(() => window.__mon?.events ?? []);
+
+/** Both pages' positions at one shared instant (the host's clock). */
+export async function sample(host, viewer) {
+  const h = await host.evaluate(() => {
+    const s = window.popcornSync.stats();
+    return { t: s.sharedNowMs, pos: window.popcornSync.positionAt(s.sharedNowMs), moving: s.moving, phase: s.phase };
+  });
+  const v = await viewer.evaluate((t) => {
+    const s = window.popcornSync.stats();
+    return { pos: window.popcornSync.positionAt(t), moving: s.moving, phase: s.phase, err: s.errorBoundMs };
+  }, h.t);
+  return { host: h, viewer: v, gapMs: (v.pos - h.pos) * 1000, both: h.moving && v.moving };
+}
+
+/** Samples every second for sec seconds (skipping the first skipSec); returns the gap numbers while both were moving. */
+export async function playStretch(host, viewer, sec, label, skipSec = 0) {
+  const gaps = [];
+  for (let i = 0; i < sec; i++) {
+    await sleep(1000);
+    const s = await sample(host, viewer);
+    if (s.both && i >= skipSec) gaps.push(s.gapMs);
+  }
+  const g = absStats(gaps);
+  result.gap[label] = g;
+  return g;
+}
+
+/** Waits until both pages move with positions for which near(pos) holds; returns the wall ms, or null. */
+export async function untilBothMoving(host, viewer, near, maxMs = 60_000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxMs) {
+    const s = await sample(host, viewer);
+    if (s.both && near(s.host.pos) && near(s.viewer.pos)) return Date.now() - t0;
+    await sleep(100);
+  }
+  return null;
+}
+export const around = (sec, slack = 20) => (pos) => pos >= sec - 1 && pos <= sec + slack;
+
+export const lastSeek = async (page) => {
+  const s = await stats(page);
+  return s?.seeks?.length ? s.seeks[s.seeks.length - 1] : null;
+};
+
+/**
+ * Opens the app: preview server, Chrome (muted), host page playing the test movie, viewer page watching.
+ * opts.faults: inject the link-cut layer into both pages. Returns { host, viewer, context }.
+ */
+export async function setup(opts = {}) {
+  const { chromium } = await import('playwright-core').catch(() => die('playwright-core is not installed. Run: npm install --no-save playwright-core@1.66.1'));
+  if (!env.E2E_URL) {
+    if (!env.MOVIE_PATH || !fs.existsSync(env.MOVIE_PATH)) die('set MOVIE_PATH to an existing MKV (HEVC + E-AC-3 or AC-3).');
+    if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) die('no build found; run npm run build first.');
+  }
+  fs.mkdirSync(config.OUT, { recursive: true });
+  if (!env.E2E_URL) await startServer();
+  browser = await chromium.launch({
+    channel: config.CHANNEL,
+    headless: config.HEADLESS,
+    // --mute-audio is in Playwright's default arguments (kept: no ignoreDefaultArgs here).
+    // The host page sits behind the viewer's: without these, Chrome runs its timers about once a second
+    // (hidden or occluded), and the host is the time base.
+    args: [
+      '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required',
+      '--disable-features=WebRtcHideLocalIpsWithMdns',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+    ],
+  });
+  result.environment = { chrome: browser.version(), os: `${os.platform()} ${os.release()}` };
+  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  if (opts.faults) await context.addInitScript(FAULT_SCRIPT);
+  const relays = env.E2E_RELAYS ? `&relays=${encodeURIComponent(env.E2E_RELAYS)}` : '';
+  const room = `watch-${crypto.randomBytes(6).toString('hex')}`;
+  const pass = crypto.randomBytes(12).toString('hex');
+  const { BASE_URL } = config;
+
+  // host: join, play the test movie (sync attaches: the host's player waits for Play)
+  const host = await context.newPage();
+  watchPage(host, 'host');
+  await host.goto(new URL(`?movie=/__movie&tabs=0${relays}`, BASE_URL).href);
+  await joinRoomPanel(host, room, pass, 'Host', 'host');
+  await host.getByRole('button', { name: /Play test movie/ }).click();
+  for (const t = Date.now(); ; ) {
+    const alert = host.locator('.error[role="alert"]');
+    if (await alert.count()) {
+      const tryAnyway = host.getByRole('button', { name: 'Try anyway' });
+      if (await tryAnyway.count()) {
+        result.notes.push('The host page refused HDR10; clicked "Try anyway".');
+        await tryAnyway.click();
+        await sleep(500);
+        continue;
+      }
+      throw new Error(`the host page stopped with: ${(await alert.first().innerText()).replace(/\s+/g, ' ').trim()}`);
+    }
+    if (await host.evaluate(() => Boolean(window.popcornSync && window.popcornStreamer))) break;
+    if (Date.now() - t > 150_000) throw new Error('the host page did not start within 150 s');
+    await sleep(500);
+  }
+  await muteAll(host);
+
+  // viewer: join, start watching (joins at the host's state)
+  const viewer = await context.newPage();
+  watchPage(viewer, 'viewer');
+  await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
+  await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');
+  await viewer.locator('section.stream-dev').getByText(/Status: connected/).waitFor({ timeout: 90_000 });
+  await viewer.getByRole('button', { name: 'Start watching' }).click();
+  for (const t = Date.now(); ; ) {
+    const s = await stats(viewer);
+    if (s?.linked && s.clockReady && s.phase === 'paused') break;
+    if (Date.now() - t > 120_000) throw new Error(`the viewer did not join the host's state within 120 s (${JSON.stringify(s?.phase)})`);
+    await sleep(300);
+  }
+  await muteAll(viewer);
+  await installMonitor(host);
+  await installMonitor(viewer);
+  return { host, viewer, context };
+}
+
+/** The host presses Play; waits until both move. Returns the wall ms. */
+export async function startPlaying(host, viewer) {
+  await press(host, 'Play');
+  const ms = await untilBothMoving(host, viewer, () => true);
+  result.steps.start = { bothMovingWallMs: ms };
+  if (ms === null) throw new Error('the two did not start playing within 60 s');
+  return ms;
+}
+
+export async function collectNotesAndCounters(host, viewer) {
+  for (const [label, page] of [['host', host], ['viewer', viewer]]) {
+    result.shownNotes[label] = await page.evaluate(() => window.popcornSync.notes().map((n) => n.text));
+    const s = await stats(page);
+    result.counters[label] = { rateNudges: s.rateNudges, hardSeeks: s.hardSeeks, driftSeeks: s.driftSeeks, resyncs: s.resyncs, mismatches: s.mismatches, clockErrorBoundMs: r1(s.errorBoundMs), offsetMs: r1(s.offsetMs), ownGap: s.gap };
+  }
+}
+
+export function judge() {
+  result.consoleErrors = rawErrors
+    .filter((e) => !errorWindows.some((w) => e.wall >= w.fromWall && e.wall <= w.toWall && w.re.test(e.text)))
+    .map((e) => e.text);
+  for (const a of asserts.failed()) result.reasons.push(`${a.name}${a.detail ? ` (${a.detail})` : ''}`);
+  if (result.consoleErrors.length) result.reasons.push(`console errors: ${result.consoleErrors.slice(0, 5).join(' | ').slice(0, 600)}`);
+  result.reasons = [...new Set(result.reasons)];
+  result.verdict = result.reasons.length ? 'FAIL' : 'PASS';
+}
+
+let finished = false;
+let extraSummary = () => [];
+/** A scenario's own report lines (array of markdown lines), added to the summary. */
+export const setExtraSummary = (fn) => {
+  extraSummary = fn;
+};
+
+export function summary() {
+  const lines = [`## Watching together in Chrome, scenario "${result.scenario}": ${result.verdict}`, ''];
+  if (result.reasons.length) lines.push(...result.reasons.map((x) => `- ${x}`), '');
+  lines.push(`Chrome ${result.environment?.chrome ?? '?'} on ${result.environment?.os ?? '?'}`, '');
+  if (Object.keys(result.gap).length) {
+    lines.push('| Stretch | Gap p50 | p95 | max | samples |', '| --- | --- | --- | --- | --- |');
+    for (const [k, g] of Object.entries(result.gap)) lines.push(`| ${k} | ${g.p50Ms} ms | ${g.p95Ms} ms | ${g.maxMs} ms | ${g.samples} |`);
+    lines.push('');
+  }
+  lines.push(...extraSummary());
+  if (result.assertions.length) lines.push('', 'Assertions:', ...result.assertions.map((a) => `- ${a.ok ? 'ok' : 'FAILED'}: ${a.name}${a.detail ? ` (${a.detail})` : ''}`));
+  lines.push('', `Notes shown: host ${JSON.stringify(result.shownNotes.host ?? [])}; viewer ${JSON.stringify(result.shownNotes.viewer ?? [])}`);
+  lines.push('', `Counters: ${JSON.stringify(result.counters)}`);
+  lines.push('', `Console errors: ${result.consoleErrors.length ? result.consoleErrors.join(' | ') : 'none'}`);
+  return lines.join('\n');
+}
+
+export function finish() {
+  if (finished) return;
+  finished = true;
+  judge();
+  const md = summary();
+  const prefix = result.scenario === 'normal' ? 'watch' : `watch-${result.scenario}`;
+  fs.mkdirSync(config.OUT, { recursive: true });
+  fs.writeFileSync(path.join(config.OUT, `${prefix}-report.json`), JSON.stringify(result, null, 2));
+  fs.writeFileSync(path.join(config.OUT, `${prefix}-summary.md`), md);
+  console.log(md);
+  console.log(`${result.verdict}. Outputs in ${config.OUT}`);
+}
+
+/** Runs one scenario function with the guard, reports, cleans up and exits with 0, 1 (FAIL). */
+export async function runScenario(name, fn) {
+  result.scenario = name;
+  guard();
+  try {
+    await fn();
+  } catch (e) {
+    result.reasons.push(`run error: ${e?.message ?? e}`);
+  }
+  clearTimeout(watchdog);
+  finish();
+  await cleanup();
+  process.exit(result.verdict === 'PASS' ? 0 : 1);
+}

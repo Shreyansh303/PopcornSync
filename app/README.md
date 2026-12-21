@@ -1221,27 +1221,36 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   ```sh
   MOVIE_PATH=/path/to/movie.mkv E2E_LONG=1 node scripts/e2e.mjs
   ```
-- **Watching together** (`scripts/watch-check.mjs`, short, muted: Chrome starts with `--mute-audio`
-  and both videos are muted too). A host page and a viewer page on `?movie=/__movie`:
-  - the viewer starts watching and the host presses Play; they play together for about a minute;
-  - the viewer pauses and the host resumes;
-  - the host seeks to about 1:00:00 and the viewer to about 0:20:00;
-  - then a short rewind.
-
-  It reports the gap between the pages (p50, p95 and max per stretch, measured at one shared instant
-  through `window.popcornSync`), seek-to-playing times on both sides (the viewer's broken down into
-  first window, appended, ready and playing), the notes shown, the sync counters and any console
-  errors. Chrome runs with background-timer, renderer and occluded-window throttling off,
-  because the host page, the time base, sits behind the viewer's. Ctrl-C or a kill closes Chrome and
-  the server. It fails on a gap over 200 ms while playing together, a step that does not resume, or a
-  console error. Results go to `E2E_OUT` (`watch-summary.md`, `watch-report.json`). It needs the full
-  movie (the host seeks to 1:00:00).
+- **Watching together** (`scripts/watch-check.mjs`, muted: Chrome starts with `--mute-audio` and both videos
+  are muted too). A host page and a viewer page in one Chrome on `?movie=/__movie`, one scenario per run,
+  chosen by the first argument (or `WATCH_SCENARIO`). The gap between the pages is measured at one shared
+  instant through `window.popcornSync`; a timeline monitor in each page records every phase, "moving" and
+  panel-text change with wall-clock time, so the scripts can check "Catching up", "Back in N", "dropped out"
+  and when each page resumed. Chrome runs with background-timer, renderer and occluded-window throttling off,
+  because the host page, the time base, sits behind the viewer's. Ctrl-C, a kill or the overall timeout
+  (`E2E_TIMEOUT_MS`; 15 min, and 4 h or the planned minutes + 15 for `movie`) closes Chrome and the server,
+  and reports what it has. Results go to `E2E_OUT` (`watch-<scenario>-summary.md` and `-report.json`; the
+  normal scenario's are `watch-summary.md` and `watch-report.json`). Exit code 0 pass, 1 fail, 2 could not start.
+  Shared code: `scripts/watch-lib.mjs` (harness), `scripts/watch-stats.mjs` (pure helpers, unit tested in
+  `src/watch/checkStats.test.ts`). No app code was added for these checks: the link cut is injected into the
+  pages by the script, and the throttle uses `window.popcornStreamer`, so the production build has no test hooks.
 
   ```sh
   npm run build
   npm install --no-save playwright-core@1.66.1
-  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs
+  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [normal|simultaneous|catchup|drop|movie]
   ```
+
+  | Scenario | Command | Takes | Asserts |
+  | --- | --- | --- | --- |
+  | normal | `node scripts/watch-check.mjs normal` | about 3 min | The viewer pauses and the host resumes (neither moves while paused, both resume); host seek to 1:00:00 and viewer seek to 0:20:00 and a rewind all resume on both; gap while playing together at most 200 ms. Reports gap p50/p95/max per stretch, seek-to-playing times (viewer: first window, appended, ready, playing), notes, counters. Needs the full movie (`WATCH_PLAY_SEC`, `WATCH_HOST_SEEK_SEC`, `WATCH_VIEWER_SEEK_SEC` lower the targets for a short clip). |
+  | simultaneous | `node scripts/watch-check.mjs simultaneous` | about 3 min | 10 rounds (`WATCH_ROUNDS`) in which both pages press within 0-150 ms of each other (button clicks timed in the pages on one wall clock; the real gap is reported): play/pause on both, both seek to different spots, host pause against viewer −10 s, host toggle against viewer seek. After each round both pages are in the same phase, both moving or both still, positions within 300 ms (150 ms when still), within 30 s; no mismatches on either page; at least one "just after" note shown. |
+  | catchup | `node scripts/watch-check.mjs catchup` | about 3 min | After a far viewer seek (to 0:30:00, `WATCH_CATCHUP_SEEK_SEC`), the host's send rate is cut to 100 kB/s (`WATCH_THROTTLE_BPS`, through `popcornStreamer.room.setMaxRate`; Chrome's network emulation does not reach WebRTC). Both pages must show "Catching up" and not move; after the rate is restored both show "Back in N", resume within 0.2 s of each other, and the gap over the next 9 s (after 3 s of settling) has p95 under 50 ms. |
+  | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
+  | movie | `node scripts/watch-check.mjs movie` | the movie's length, about 2 h 40 min for the test movie (needs the machine for that long) | Plays the whole movie, the viewer pausing for 20 s every 20 min (`WATCH_PAUSE_EVERY_MIN`) and one viewer seek 2 minutes ahead at half way. Every 5 s (`WATCH_SAMPLE_SEC`) one CSV row (`watch-movie.csv`, written as it goes): gap, positions, phases, JS heap of both pages (CDP `Runtime.getHeapUsage`, and `performance.memory`), cache bytes, windows and evictions, dropped frames, rate nudges, hard seeks, the host's planned worker recycles (read from the page when its diagnostics show it). Asserts: gap p95 under 50 ms (samples 8 s after a pause or seek on); heap of both pages grew less than 200 MB (`WATCH_HEAP_GROWTH_MB`; last third against first third, only for runs of 10 minutes or more); the cache never above its cap; the pauses and the seek resume; "Ended" on both. `WATCH_DURATION_MIN=45` plays 45 minutes, then jumps to 45 s before the end and waits for "Ended" (a 3 minute smoke run: `WATCH_DURATION_MIN=3`). |
+
+  The Mac job runs the normal and the simultaneous scenarios on the generated 60 s clip, with the targets
+  scaled down (see below).
 - **By hand** (the two-tab run in a browser you watch): `MOVIE_PATH=... npm run preview`, host tab on
   `http://localhost:4173/?movie=/__movie&tabs=0` (join as host, **Play test movie**), viewer tab on
   `http://localhost:4173/?tabs=0` (join as viewer, **Start watching**), same room and passphrase. The
@@ -1249,4 +1258,6 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   has the numbers. Mute the host tab first.
 - **Mac**: `.github/workflows/mac-app-test.yml` (manual run, or a push touching `app/`) generates a 60 s
   4K HDR10 HEVC + E-AC-3 clip with ffmpeg on `macos-15` (arm64), builds the app and runs `scripts/e2e.mjs`
-  in the runner's headed Chrome. The spike's job (`mac-player-test.yml`) is separate and unchanged.
+  in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
+  WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes); their summaries and reports are in the same
+  `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.

@@ -1,356 +1,499 @@
-// Short browser check of watching together, in real Google Chrome, muted: a host page and a viewer page
-// (two pages of one browser, one room over the real signaling relays and a local WebRTC link) on the
-// MOVIE_PATH test hook (?movie=/__movie). Steps, in order:
-//   1. both join; the host plays the test movie; the viewer starts watching; the host presses Play;
-//   2. they play together for about a minute (WATCH_PLAY_SEC, default 60);
-//   3. the viewer pauses, then the host resumes;
-//   4. the host seeks to about 1:00:00 (WATCH_HOST_SEEK_SEC, default 3600);
-//   5. the viewer seeks to about 0:20:00 (WATCH_VIEWER_SEEK_SEC, default 1200);
-//   6. a short rewind (the viewer's −10 s).
-// Reported: the gap between the two pages (typical and max, measured at one shared instant through
-// window.popcornSync), seek-to-playing times on both sides (with the viewer's first-window and append
-// times), the notes each page showed, the sync counters and any console or page errors. Everything is
-// closed afterwards (browser, preview server).
+// Browser checks of watching together, in real Google Chrome, muted: a host page and a viewer page (two pages
+// of one browser, one room over the real signaling relays and a local WebRTC link) on the MOVIE_PATH test
+// hook (?movie=/__movie). One scenario per run, chosen by the first argument or WATCH_SCENARIO:
+//
+//   normal        (default, ~3 min) play together, the viewer pauses and the host resumes, the host seeks
+//                 to about 1:00:00, the viewer to about 0:20:00, a short rewind. Gap numbers, seek times.
+//   simultaneous  (~3 min) 10 rounds of both pages acting within 0-150 ms of each other (play/pause, seeks,
+//                 and crossing pause vs seek); both must end in the same state, no mismatches, and a
+//                 "just after" note must show.
+//   catchup       (~3 min) the host's send rate is cut so the viewer's data runs dry: both must pause with
+//                 "Catching up", show "Back in N" and resume within 0.2 s of each other, then stay under
+//                 50 ms apart.
+//   drop          (~6 min) the link is cut for about 10 s and then about 70 s (both pages' peer connections
+//                 and signaling sockets are closed by an injected script; see watch-lib.mjs): reconnecting on
+//                 both, "dropped out" after 60 s with its choices, then both continue from the same spot after
+//                 the countdown; no console errors other than the deliberate socket failures.
+//   movie         (the whole movie, ~2 h 40 min; WATCH_DURATION_MIN=N plays only N minutes and then jumps to
+//                 the end) plays with a pause every 20 minutes and one seek, samples gap, heap, cache,
+//                 dropped frames and nudges into watch-movie.csv, and checks the gap, the bounds and "Ended".
 //
 //   npm run build
 //   npm install --no-save playwright-core@1.66.1
-//   MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs
+//   MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [scenario]
 //
-// Needs a movie longer than the host's seek target (use the full file). Environment, as in e2e.mjs:
-// MOVIE_PATH, E2E_URL, E2E_PORT (default 4199), E2E_OUT (default <temp>/popcornsync-watch),
-// E2E_HEADLESS=1, E2E_CHANNEL (chrome), E2E_RELAYS; plus WATCH_PLAY_SEC, WATCH_HOST_SEEK_SEC,
-// WATCH_VIEWER_SEEK_SEC. Chrome always starts with --mute-audio and both videos are muted as well.
+// Needs a movie longer than the targets (use the full file) unless the WATCH_* seconds are lowered (the Mac
+// job runs a 60 s clip with WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40 WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40).
+// Environment: see watch-lib.mjs; plus
+//   normal: WATCH_PLAY_SEC (60), WATCH_HOST_SEEK_SEC (3600), WATCH_VIEWER_SEEK_SEC (1200)
+//   simultaneous: WATCH_ROUNDS (10), WATCH_SPAN_SEC (600: the seeks go to 10-40% of it), WATCH_PLAY_SEC
+//   catchup: WATCH_CATCHUP_SEEK_SEC (1800), WATCH_THROTTLE_BPS (100000 bytes/s), WATCH_CATCHUP_WAIT_SEC (150)
+//   drop: WATCH_PLAY_SEC, WATCH_SHORT_CUT_SEC (10), WATCH_LONG_CUT_SEC (70)
+//   movie: WATCH_DURATION_MIN (whole movie), WATCH_SAMPLE_SEC (5), WATCH_PAUSE_EVERY_MIN (20),
+//          WATCH_HEAP_GROWTH_MB (200)
 //
-// Exit code 0 = PASS, 1 = FAIL, 2 = could not start.
-import { spawn } from 'node:child_process';
-import crypto from 'node:crypto';
+// Exit code 0 = PASS, 1 = FAIL, 2 = could not start. Ctrl-C or a kill closes Chrome and the server.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  allowErrors, around, asserts, clock, collectNotesAndCounters, config, lastSeek, playStretch, press, r0, r1, readMonitor, result,
+  runScenario, sample, setExtraSummary, setup, sleep, startPlaying, stats, syncPanel, untilBothMoving,
+} from './watch-lib.mjs';
+import { absStats, distinct, firstAfter, growth, spread, toCsv } from './watch-stats.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
-const OUT = path.resolve(env.E2E_OUT || path.join(os.tmpdir(), 'popcornsync-watch'));
-const PORT = Number(env.E2E_PORT || 4199);
-const BASE_URL = env.E2E_URL || `http://localhost:${PORT}/`;
-const HEADLESS = env.E2E_HEADLESS === '1';
-const CHANNEL = env.E2E_CHANNEL || 'chrome';
-const PLAY_SEC = Number(env.WATCH_PLAY_SEC || 60);
-const HOST_SEEK_SEC = Number(env.WATCH_HOST_SEEK_SEC || 3600);
-const VIEWER_SEEK_SEC = Number(env.WATCH_VIEWER_SEEK_SEC || 1200);
-const AFTER_SEEK_PLAY_SEC = 10;
-const TIMEOUT_MS = Number(env.E2E_TIMEOUT_MS || 600_000);
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const r0 = (n) => (typeof n === 'number' ? Math.round(n) : n);
-const r1 = (n) => (typeof n === 'number' ? Math.round(n * 10) / 10 : n);
-const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
-const die = (msg) => {
-  console.error(`watch-check: ${msg}`);
+const num = (name, dflt) => (env[name] !== undefined && env[name] !== '' ? Number(env[name]) : dflt);
+const SCENARIOS = ['normal', 'simultaneous', 'catchup', 'drop', 'movie'];
+const scenario = process.argv[2] || env.WATCH_SCENARIO || 'normal';
+if (!SCENARIOS.includes(scenario)) {
+  console.error(`watch-check: unknown scenario "${scenario}"; one of ${SCENARIOS.join(', ')}`);
   process.exit(2);
-};
-
-let chromium;
-try {
-  ({ chromium } = await import('playwright-core'));
-} catch {
-  die('playwright-core is not installed. Run: npm install --no-save playwright-core@1.66.1');
 }
-if (!env.E2E_URL) {
-  if (!env.MOVIE_PATH || !fs.existsSync(env.MOVIE_PATH)) die('set MOVIE_PATH to an existing MKV (HEVC + E-AC-3 or AC-3).');
-  if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) die('no build found; run npm run build first.');
-}
-fs.mkdirSync(OUT, { recursive: true });
+const PLAY_SEC = num('WATCH_PLAY_SEC', 60);
 
-let server = null;
-let browser = null;
-const result = { verdict: 'FAIL', reasons: [], notes: [], steps: {}, gap: {}, seeks: {}, shownNotes: {}, counters: {}, consoleErrors: [] };
+// ---- shared steps ---------------------------------------------------------------------------------
 
-async function cleanup() {
-  if (browser) {
-    const b = browser;
-    browser = null;
-    await Promise.race([b.close().catch(() => undefined), sleep(10_000)]);
-  }
-  if (server) {
-    server.kill();
-    server = null;
-  }
-}
-
-// Ctrl-C or a kill: close Chrome and stop the preview server before leaving.
-for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, async () => {
-    console.error(`watch-check: ${sig}, cleaning up`);
-    await cleanup();
-    process.exit(130);
-  });
-}
-
-const watchdog = setTimeout(async () => {
-  result.reasons.push(`the whole run timed out after ${TIMEOUT_MS / 1000} s`);
-  finish();
-  await cleanup();
-  process.exit(1);
-}, TIMEOUT_MS);
-
-async function startServer() {
-  if (await fetch(BASE_URL).then(() => true, () => false)) throw new Error(`${BASE_URL} is already in use; stop that server or pick another E2E_PORT`);
-  const log = fs.createWriteStream(path.join(OUT, 'preview.log'));
-  const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
-  server = spawn(process.execPath, [vite, 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, env: { ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  server.stdout.pipe(log);
-  server.stderr.pipe(log);
-  let exited = null;
-  server.on('exit', (code) => (exited = code));
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (exited !== null) throw new Error(`vite preview exited with code ${exited}`);
-    try {
-      const res = await fetch(new URL('__movie', BASE_URL), { headers: { Range: 'bytes=0-3' } });
-      if (res.status === 206) return;
-    } catch {
-      // not up yet
-    }
-    await sleep(300);
-  }
-  throw new Error('vite preview did not come up within 30 s');
-}
-
-function watchPage(page, label) {
-  page.on('console', (m) => {
-    if (m.type() !== 'error') return;
-    const at = m.location()?.url ? ` (${new URL(m.location().url).pathname})` : '';
-    if (at === ' (/favicon.ico)') return;
-    result.consoleErrors.push(`${label} console: ${m.text()}${at}`);
-  });
-  page.on('pageerror', (e) => result.consoleErrors.push(`${label} pageerror: ${e.message}`));
-}
-
-async function joinRoomPanel(page, room, pass, name, role) {
-  const panel = page.locator('section.stream-dev');
-  await panel.getByLabel('Room').fill(room);
-  await panel.getByLabel('Passphrase').fill(pass);
-  await panel.getByLabel('Name').fill(name);
-  await panel.getByLabel('Role').selectOption(role);
-  await panel.getByRole('button', { name: 'Join', exact: true }).click();
-}
-
-const muteAll = (page) => page.evaluate(() => document.querySelectorAll('video').forEach((v) => (v.muted = true)));
-const syncPanel = (page) => page.locator('section.stream-dev .sync-panel');
-const press = (page, name) => syncPanel(page).getByRole('button', { name, exact: true }).click();
-const stats = (page) => page.evaluate(() => window.popcornSync?.stats() ?? null);
-
-/** Both pages' positions at one shared instant (the host's clock). */
-async function sample(host, viewer) {
-  const h = await host.evaluate(() => {
-    const s = window.popcornSync.stats();
-    return { t: s.sharedNowMs, pos: window.popcornSync.positionAt(s.sharedNowMs), moving: s.moving, phase: s.phase };
-  });
-  const v = await viewer.evaluate((t) => {
-    const s = window.popcornSync.stats();
-    return { pos: window.popcornSync.positionAt(t), moving: s.moving, phase: s.phase, err: s.errorBoundMs };
-  }, h.t);
-  return { host: h, viewer: v, gapMs: (v.pos - h.pos) * 1000, both: h.moving && v.moving };
-}
-
-/** Samples every second for sec seconds; returns the gap numbers while both were moving. */
-async function playStretch(host, viewer, sec, label) {
-  const gaps = [];
-  for (let i = 0; i < sec; i++) {
-    await sleep(1000);
-    const s = await sample(host, viewer);
-    if (s.both) gaps.push(s.gapMs);
-  }
-  const abs = gaps.map(Math.abs).sort((a, b) => a - b);
-  const g = { samples: abs.length, p50Ms: abs.length ? r1(abs[Math.floor(abs.length / 2)]) : null, p95Ms: abs.length ? r1(abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.95))]) : null, maxMs: abs.length ? r1(abs[abs.length - 1]) : null };
-  result.gap[label] = g;
-  return g;
-}
-
-/** Waits until both pages move with positions for which near(pos) holds; returns the wall ms, or null. */
-async function untilBothMoving(host, viewer, near, maxMs = 60_000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < maxMs) {
-    const s = await sample(host, viewer);
-    if (s.both && near(s.host.pos) && near(s.viewer.pos)) return Date.now() - t0;
-    await sleep(100);
-  }
-  return null;
-}
-const around = (sec, slack = 20) => (pos) => pos >= sec - 1 && pos <= sec + slack;
-
-const lastSeek = async (page) => {
-  const s = await stats(page);
-  return s?.seeks?.length ? s.seeks[s.seeks.length - 1] : null;
-};
-
-async function seekStep(label, who, other, whoName, toSec, host, viewer) {
+async function seekStep(label, who, whoName, toSec, host, viewer, afterSec = 10) {
   const panel = syncPanel(who);
   await panel.getByLabel('Go to time').fill(clock(toSec));
-  const t0 = Date.now();
   await panel.getByRole('button', { name: 'Go', exact: true }).click();
   const wallMs = await untilBothMoving(host, viewer, around(toSec));
   await sleep(500);
   result.seeks[label] = { by: whoName, toSec, bothMovingWallMs: wallMs, host: await lastSeek(host), viewer: await lastSeek(viewer) };
   if (wallMs === null) result.reasons.push(`${label}: the two did not play again within 60 s`);
-  else await playStretch(host, viewer, AFTER_SEEK_PLAY_SEC, `after ${label}`);
-  return t0;
+  else await playStretch(host, viewer, afterSec, `after ${label}`);
 }
 
-async function run() {
-  if (!env.E2E_URL) await startServer();
-  browser = await chromium.launch({
-    channel: CHANNEL,
-    headless: HEADLESS,
-    // --mute-audio is in Playwright's default arguments (kept: no ignoreDefaultArgs here).
-    // The host page sits behind the viewer's: without these, Chrome runs its timers about once a second
-    // (hidden or occluded), and the host is the time base.
-    args: [
-      '--mute-audio',
-      '--autoplay-policy=no-user-gesture-required',
-      '--disable-features=WebRtcHideLocalIpsWithMdns',
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-    ],
-  });
-  result.environment = { chrome: browser.version(), os: `${os.platform()} ${os.release()}` };
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const relays = env.E2E_RELAYS ? `&relays=${encodeURIComponent(env.E2E_RELAYS)}` : '';
-  const room = `watch-${crypto.randomBytes(6).toString('hex')}`;
-  const pass = crypto.randomBytes(12).toString('hex');
+const seekTable = () => {
+  if (!Object.keys(result.seeks).length) return [];
+  const lines = ['| Seek | Both moving (wall) | Host ready / playing | Viewer first window / appended / ready / playing |', '| --- | --- | --- | --- |'];
+  const t = (s) => (s ? `${r0(s.readyMs)} / ${r0(s.playingMs)} ms` : 'n/a');
+  const tv = (s) => (s ? `${r0(s.firstWindowMs)} / ${r0(s.appendedMs)} / ${r0(s.readyMs)} / ${r0(s.playingMs)} ms` : 'n/a');
+  for (const [k, s] of Object.entries(result.seeks)) lines.push(`| ${k} (${s.by}, to ${clock(s.toSec)}) | ${s.bothMovingWallMs} ms | ${t(s.host)} | ${tv(s.viewer)} |`);
+  return [...lines, ''];
+};
 
-  // 1. host: join, play the test movie (sync attaches: the host's player waits for Play)
-  const host = await context.newPage();
-  watchPage(host, 'host');
-  await host.goto(new URL(`?movie=/__movie&tabs=0${relays}`, BASE_URL).href);
-  await joinRoomPanel(host, room, pass, 'Host', 'host');
-  await host.getByRole('button', { name: /Play test movie/ }).click();
-  for (const t = Date.now(); ; ) {
-    const alert = host.locator('.error[role="alert"]');
-    if (await alert.count()) {
-      const tryAnyway = host.getByRole('button', { name: 'Try anyway' });
-      if (await tryAnyway.count()) {
-        result.notes.push('The host page refused HDR10; clicked "Try anyway".');
-        await tryAnyway.click();
-        await sleep(500);
-        continue;
-      }
-      throw new Error(`the host page stopped with: ${(await alert.first().innerText()).replace(/\s+/g, ' ').trim()}`);
-    }
-    if (await host.evaluate(() => Boolean(window.popcornSync && window.popcornStreamer))) break;
-    if (Date.now() - t > 150_000) throw new Error('the host page did not start within 150 s');
-    await sleep(500);
-  }
-  await muteAll(host);
+/** Both monitors' events since wall ms `since`. */
+async function timelines(host, viewer, since = 0) {
+  const [h, v] = await Promise.all([readMonitor(host), readMonitor(viewer)]);
+  return { host: h.filter((e) => e.t >= since), viewer: v.filter((e) => e.t >= since) };
+}
 
-  // viewer: join, start watching (joins at the host's state)
-  const viewer = await context.newPage();
-  watchPage(viewer, 'viewer');
-  await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
-  await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');
-  await viewer.locator('section.stream-dev').getByText(/Status: connected/).waitFor({ timeout: 90_000 });
-  await viewer.getByRole('button', { name: 'Start watching' }).click();
-  for (const t = Date.now(); ; ) {
-    const s = await stats(viewer);
-    if (s?.linked && s.clockReady && s.phase === 'paused') break;
-    if (Date.now() - t > 120_000) throw new Error(`the viewer did not join the host's state within 120 s (${JSON.stringify(s?.phase)})`);
-    await sleep(300);
-  }
-  await muteAll(viewer);
-
-  // 2. the host presses Play; both play for about a minute
+/** Waits (polling the monitors) until pred(events) holds for both pages; returns the wall ms waited, or null. */
+async function waitBoth(host, viewer, since, pred, maxMs) {
   const t0 = Date.now();
-  await press(host, 'Play');
-  const startMs = await untilBothMoving(host, viewer, () => true);
-  result.steps.start = { bothMovingWallMs: startMs };
-  if (startMs === null) throw new Error('the two did not start playing within 60 s');
+  while (Date.now() - t0 < maxMs) {
+    const tl = await timelines(host, viewer, since);
+    if (pred(tl.host) && pred(tl.viewer)) return Date.now() - t0;
+    await sleep(200);
+  }
+  return null;
+}
+
+const countdownTexts = (ev) => distinct(ev.filter((e) => /^Back in \d/.test(e.text)), 'text');
+
+// ---- normal ---------------------------------------------------------------------------------------
+
+async function normal() {
+  const HOST_SEEK_SEC = num('WATCH_HOST_SEEK_SEC', 3600);
+  const VIEWER_SEEK_SEC = num('WATCH_VIEWER_SEEK_SEC', 1200);
+  const { host, viewer } = await setup();
+  const t0 = Date.now();
+  await startPlaying(host, viewer);
   await playStretch(host, viewer, PLAY_SEC, 'play together');
   result.steps.play = { wallSec: r1((Date.now() - t0) / 1000) };
 
-  // 3. the viewer pauses, then the host resumes
+  // the viewer pauses, then the host resumes
   await press(viewer, 'Pause');
   await sleep(3000);
   const paused = await sample(host, viewer);
   result.steps.pause = { hostPhase: paused.host.phase, viewerPhase: paused.viewer.phase, positionsApartMs: r1(Math.abs(paused.gapMs)), anyMoving: paused.host.moving || paused.viewer.moving };
-  if (paused.host.moving || paused.viewer.moving) result.reasons.push('after the viewer paused, a page was still playing');
+  asserts.check('after the viewer paused, neither page was still playing', !(paused.host.moving || paused.viewer.moving));
   const resumeAt = paused.host.pos;
   await press(host, 'Play');
   const resumeMs = await untilBothMoving(host, viewer, around(resumeAt));
   result.steps.resume = { bothMovingWallMs: resumeMs };
-  if (resumeMs === null) result.reasons.push('after the host pressed Play, the two did not resume');
+  asserts.check('after the host pressed Play, the two resumed', resumeMs !== null);
   await playStretch(host, viewer, 5, 'after resume');
 
-  // 4. the host seeks to about 1:00:00; 5. the viewer seeks to about 0:20:00
-  await seekStep('host seek', host, viewer, 'host', HOST_SEEK_SEC, host, viewer);
-  await seekStep('viewer seek', viewer, host, 'viewer', VIEWER_SEEK_SEC, host, viewer);
+  await seekStep('host seek', host, 'host', HOST_SEEK_SEC, host, viewer);
+  await seekStep('viewer seek', viewer, 'viewer', VIEWER_SEEK_SEC, host, viewer);
 
-  // 6. a short rewind (−10 s on the viewer)
+  // a short rewind (-10 s on the viewer)
   const before = await sample(host, viewer);
   await press(viewer, '−10 s');
   const rwMs = await untilBothMoving(host, viewer, around(before.host.pos - 10, 5));
   await sleep(300);
   const after = await sample(host, viewer);
-  result.seeks['short rewind'] = { by: 'viewer', fromSec: r1(before.host.pos), toSec: r1(after.host.pos), bothMovingWallMs: rwMs, host: await lastSeek(host), viewer: await lastSeek(viewer) };
+  result.seeks['short rewind'] = { by: 'viewer', toSec: after.host.pos, fromSec: r1(before.host.pos), bothMovingWallMs: rwMs, host: await lastSeek(host), viewer: await lastSeek(viewer) };
   await playStretch(host, viewer, 5, 'after rewind');
+  await collectNotesAndCounters(host, viewer);
 
-  for (const [label, page] of [['host', host], ['viewer', viewer]]) {
-    result.shownNotes[label] = await page.evaluate(() => window.popcornSync.notes().map((n) => n.text));
-    const s = await stats(page);
-    result.counters[label] = { rateNudges: s.rateNudges, hardSeeks: s.hardSeeks, driftSeeks: s.driftSeeks, resyncs: s.resyncs, mismatches: s.mismatches, clockErrorBoundMs: r1(s.errorBoundMs), offsetMs: r1(s.offsetMs), ownGap: s.gap };
-  }
-  const viewerReport = await viewer.evaluate(() => window.popcornViewer?.stats());
-  result.viewerWaits = viewerReport?.waits ?? [];
-}
-
-function judge() {
   const g = result.gap['play together'];
-  if (g && g.maxMs !== null && g.maxMs > 200) result.reasons.push(`the gap reached ${g.maxMs} ms while playing together (limit 200)`);
-  for (const [label, s] of Object.entries(result.seeks)) {
-    if (s.bothMovingWallMs === null) result.reasons.push(`${label}: did not resume`);
+  asserts.check('gap while playing together under 200 ms', g.maxMs === null || g.maxMs <= 200, `max ${g.maxMs} ms`);
+  for (const [label, s] of Object.entries(result.seeks)) asserts.check(`${label} resumed`, s.bothMovingWallMs !== null);
+  setExtraSummary(() => [
+    ...seekTable(),
+    `Start: both moving ${result.steps.start?.bothMovingWallMs} ms after Play. Pause: ${JSON.stringify(result.steps.pause)}. Resume: ${result.steps.resume?.bothMovingWallMs} ms.`,
+  ]);
+}
+
+// ---- simultaneous ---------------------------------------------------------------------------------
+
+/** Clicks the named sync-panel button in `page` when Date.now() reaches atWall; returns the wall time of the click. */
+const clickAt = (page, label, atWall) =>
+  page.evaluate(
+    async ({ label, atWall }) => {
+      const btn = [...document.querySelectorAll('section.stream-dev .sync-panel button')].find((b) => b.textContent.trim() === label);
+      if (!btn) return { err: `no button ${label}` };
+      while (Date.now() < atWall - 15) await new Promise((r) => setTimeout(r, 2));
+      while (Date.now() < atWall) {
+        // spin the last few ms
+      }
+      const t = Date.now();
+      btn.click();
+      return { t };
+    },
+    { label, atWall },
+  );
+
+async function simultaneous() {
+  const ROUNDS = num('WATCH_ROUNDS', 10);
+  const SPAN = num('WATCH_SPAN_SEC', 600);
+  const { host, viewer } = await setup();
+  await startPlaying(host, viewer);
+  await playStretch(host, viewer, Math.min(PLAY_SEC, 20), 'play together');
+  const rounds = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  for (let i = 0; i < ROUNDS; i++) {
+    const kind = ['toggle', 'toggle', 'seek', 'cross', 'cross-seek'][i % 5];
+    const cur = await sample(host, viewer);
+    const toggle = cur.host.moving || cur.viewer.moving ? 'Pause' : 'Play';
+    const skewMs = Math.round(rnd(0, 150));
+    const hostFirst = Math.random() < 0.5;
+    let hostLabel = toggle;
+    let viewerLabel = toggle;
+    if (kind === 'seek' || kind === 'cross-seek') {
+      const a = Math.round(SPAN * rnd(0.1, 0.4));
+      const b = a + Math.round(rnd(5, 15));
+      await syncPanel(viewer).getByLabel('Go to time').fill(clock(b));
+      viewerLabel = 'Go';
+      if (kind === 'seek') {
+        await syncPanel(host).getByLabel('Go to time').fill(clock(a));
+        hostLabel = 'Go';
+      }
+    } else if (kind === 'cross') {
+      viewerLabel = '−10 s';
+    }
+    const base = Date.now() + 400;
+    const [rh, rv] = await Promise.all([
+      clickAt(host, hostLabel, base + (hostFirst ? 0 : skewMs)),
+      clickAt(viewer, viewerLabel, base + (hostFirst ? skewMs : 0)),
+    ]);
+    const actualSkew = rh.t && rv.t ? Math.abs(rh.t - rv.t) : null;
+
+    // settle: both on the same phase, both moving or both still, and close together
+    await sleep(1500);
+    const t0 = Date.now();
+    let agreed = null;
+    while (Date.now() - t0 < 30_000) {
+      const s = await sample(host, viewer);
+      const stable = (p) => p === 'playing' || p === 'paused' || p === 'ended';
+      if (stable(s.host.phase) && s.host.phase === s.viewer.phase && s.host.moving === s.viewer.moving && Math.abs(s.gapMs) < (s.both ? 300 : 150)) {
+        agreed = s;
+        break;
+      }
+      await sleep(250);
+    }
+    const row = { round: i + 1, kind, hostLabel, viewerLabel, skewMs: actualSkew, settledMs: agreed ? Date.now() - t0 + 1500 : null, phase: agreed?.host.phase ?? null, gapMs: agreed ? r1(agreed.gapMs) : null };
+    rounds.push(row);
+    asserts.check(`round ${i + 1} (${kind}, ${hostLabel} / ${viewerLabel}, ${actualSkew} ms apart): both ended in the same state`, agreed !== null, agreed ? `${row.phase}, gap ${row.gapMs} ms` : 'no agreement within 30 s');
+    if (rh.err || rv.err) asserts.check(`round ${i + 1}: buttons found`, false, rh.err ?? rv.err);
+    await sleep(500);
   }
-  if (result.consoleErrors.length) result.reasons.push(`console errors: ${result.consoleErrors.slice(0, 5).join(' | ').slice(0, 600)}`);
-  result.reasons = [...new Set(result.reasons)];
-  result.verdict = result.reasons.length ? 'FAIL' : 'PASS';
+  result.steps.rounds = rounds;
+
+  await collectNotesAndCounters(host, viewer);
+  for (const label of ['host', 'viewer']) asserts.check(`${label}: no mismatches`, result.counters[label].mismatches === 0, `${result.counters[label].mismatches}`);
+  const justAfter = [...result.shownNotes.host, ...result.shownNotes.viewer].filter((t) => /just after/.test(t));
+  result.steps.justAfterNotes = justAfter;
+  asserts.check('a "just after" note showed', justAfter.length >= 1, `${justAfter.length} shown`);
+  const skews = rounds.map((r) => r.skewMs).filter((x) => x !== null);
+  asserts.check('the actions really were within 150 ms (+20)', skews.length === rounds.length && skews.every((s) => s <= 170), `max ${Math.max(0, ...skews)} ms`);
+  setExtraSummary(() => [
+    '| Round | Kind | Host / viewer pressed | Apart | Agreed after | State | Gap |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    ...rounds.map((r) => `| ${r.round} | ${r.kind} | ${r.hostLabel} / ${r.viewerLabel} | ${r.skewMs} ms | ${r.settledMs} ms | ${r.phase} | ${r.gapMs} ms |`),
+    '',
+    `"Just after" notes: ${justAfter.length}`,
+  ]);
 }
 
-function summary() {
-  const lines = [`## Watching together in Chrome: ${result.verdict}`, ''];
-  if (result.reasons.length) lines.push(...result.reasons.map((x) => `- ${x}`), '');
-  lines.push(`Chrome ${result.environment?.chrome ?? '?'} on ${result.environment?.os ?? '?'}`, '');
-  lines.push('| Stretch | Gap p50 | p95 | max | samples |', '| --- | --- | --- | --- | --- |');
-  for (const [k, g] of Object.entries(result.gap)) lines.push(`| ${k} | ${g.p50Ms} ms | ${g.p95Ms} ms | ${g.maxMs} ms | ${g.samples} |`);
-  lines.push('', '| Seek | Both moving (wall) | Host ready / playing | Viewer first window / appended / ready / playing |', '| --- | --- | --- | --- |');
-  const t = (s) => (s ? `${r0(s.readyMs)} / ${r0(s.playingMs)} ms` : 'n/a');
-  const tv = (s) => (s ? `${r0(s.firstWindowMs)} / ${r0(s.appendedMs)} / ${r0(s.readyMs)} / ${r0(s.playingMs)} ms` : 'n/a');
-  for (const [k, s] of Object.entries(result.seeks)) lines.push(`| ${k} (${s.by}, to ${clock(s.toSec)}) | ${s.bothMovingWallMs} ms | ${t(s.host)} | ${tv(s.viewer)} |`);
-  lines.push('', `Start: both moving ${result.steps.start?.bothMovingWallMs} ms after Play. Pause: ${JSON.stringify(result.steps.pause)}. Resume: ${result.steps.resume?.bothMovingWallMs} ms.`);
-  lines.push('', `Notes shown: host ${JSON.stringify(result.shownNotes.host ?? [])}; viewer ${JSON.stringify(result.shownNotes.viewer ?? [])}`);
-  lines.push('', `Counters: ${JSON.stringify(result.counters)}`);
-  lines.push('', `Console errors: ${result.consoleErrors.length ? result.consoleErrors.join(' | ') : 'none'}`);
-  return lines.join('\n');
+// ---- catchup --------------------------------------------------------------------------------------
+
+async function catchup() {
+  const SEEK = num('WATCH_CATCHUP_SEEK_SEC', 1800);
+  const THROTTLE = num('WATCH_THROTTLE_BPS', 100_000);
+  const WAIT = num('WATCH_CATCHUP_WAIT_SEC', 150) * 1000;
+  const { host, viewer } = await setup();
+  await startPlaying(host, viewer);
+  await playStretch(host, viewer, Math.min(PLAY_SEC, 10), 'play together');
+  // a far seek lands on data the viewer does not have; cut the host's rate as soon as both play there
+  await seekStep('viewer seek', viewer, 'viewer', SEEK, host, viewer, 1);
+  await host.evaluate((bps) => window.popcornStreamer.room.setMaxRate(bps), THROTTLE);
+  const throttledAt = Date.now();
+  result.steps.throttle = { bytesPerSec: THROTTLE };
+
+  const isCatching = (ev) => ev.some((e) => e.phase === 'catching-up' && /Catching up/.test(e.text));
+  const dryMs = await waitBoth(host, viewer, throttledAt, isCatching, WAIT);
+  result.steps.dry = { catchingUpAfterMs: dryMs };
+  asserts.check('both paused with "Catching up"', dryMs !== null, dryMs === null ? `not within ${WAIT / 1000} s` : `after ${dryMs} ms`);
+  const during = await sample(host, viewer);
+  asserts.check('while catching up neither page moved', dryMs === null || !(during.host.moving || during.viewer.moving));
+  await sleep(3000);
+
+  await host.evaluate(() => window.popcornStreamer.room.setMaxRate(15_000_000));
+  const releasedAt = Date.now();
+  const resumeMs = await waitBoth(host, viewer, releasedAt, (ev) => ev.some((e) => e.moving), 150_000);
+  asserts.check('both resumed after the data came back', resumeMs !== null);
+  await sleep(1500);
+  const tl = await timelines(host, viewer, releasedAt);
+  const cd = { host: countdownTexts(tl.host), viewer: countdownTexts(tl.viewer) };
+  result.steps.countdown = cd;
+  asserts.check('both showed the "Back in" countdown', cd.host.length > 0 && cd.viewer.length > 0, `host ${JSON.stringify(cd.host)}, viewer ${JSON.stringify(cd.viewer)}`);
+  const resumes = ['host', 'viewer'].map((k) => firstAfter(tl[k], releasedAt, (e) => e.moving));
+  const resumeSpread = spread(resumes);
+  result.steps.resume = { hostAt: resumes[0], viewerAt: resumes[1], spreadMs: resumeSpread };
+  asserts.check('both resumed within 0.2 s of each other', resumeSpread !== null && resumeSpread <= 200, `${resumeSpread} ms`);
+
+  const g = await playStretch(host, viewer, 12, 'after catching up', 3);
+  asserts.check('the gap afterwards is under 50 ms (p95)', g.p95Ms !== null && g.p95Ms < 50, `p95 ${g.p95Ms} ms, max ${g.maxMs} ms`);
+  await collectNotesAndCounters(host, viewer);
+  setExtraSummary(() => [
+    ...seekTable(),
+    `Throttle ${THROTTLE} bytes/s from the host. Both "Catching up" after ${dryMs} ms. Countdown texts: host ${JSON.stringify(cd.host)}, viewer ${JSON.stringify(cd.viewer)}.`,
+    `Resume: ${resumeMs} ms after the release; the two started ${resumeSpread} ms apart.`,
+  ]);
 }
 
-let finished = false;
-function finish() {
-  if (finished) return;
-  finished = true;
-  judge();
-  const md = summary();
-  fs.writeFileSync(path.join(OUT, 'watch-report.json'), JSON.stringify(result, null, 2));
-  fs.writeFileSync(path.join(OUT, 'watch-summary.md'), md);
-  console.log(md);
-  console.log(`${result.verdict}. Outputs in ${OUT}`);
+// ---- drop -----------------------------------------------------------------------------------------
+
+const setCut = (pages, on) => Promise.all(pages.map((p) => p.evaluate((x) => window.__fault.setCut(x), on)));
+
+async function drop() {
+  const SHORT = num('WATCH_SHORT_CUT_SEC', 10) * 1000;
+  const LONG = num('WATCH_LONG_CUT_SEC', 70) * 1000;
+  const { host, viewer } = await setup({ faults: true });
+  await startPlaying(host, viewer);
+  await playStretch(host, viewer, Math.min(PLAY_SEC, 15), 'play together');
+  const pages = [host, viewer];
+  const socketErrors = /WebSocket|ERR_(CONNECTION|INTERNET|NAME)/i;
+  const reconnecting = (ev) => ev.some((e) => e.phase === 'reconnecting');
+  const dropped = (ev) => ev.some((e) => e.phase === 'dropped-out');
+
+  /** Cuts the link and holds it for holdMs (and until `untilBoth` holds on both pages, up to 40 s longer). */
+  async function cutFor(holdMs, untilBoth) {
+    const before = await sample(host, viewer);
+    const cutAt = Date.now();
+    await setCut(pages, true);
+    const reached = await waitBoth(host, viewer, cutAt, untilBoth, holdMs + 40_000);
+    const remaining = cutAt + holdMs - Date.now();
+    if (remaining > 0) await sleep(remaining);
+    return { before, cutAt, reached, tl: await timelines(host, viewer, cutAt) };
+  }
+  async function restore(cutAt) {
+    const at = Date.now();
+    await setCut(pages, false);
+    allowErrors(socketErrors, cutAt - 500, at + 60_000);
+    return at;
+  }
+  async function afterRestore(label, restoredAt, before) {
+    const ms = await waitBoth(host, viewer, restoredAt, (ev) => ev.some((e) => e.moving && e.phase === 'playing'), 150_000);
+    asserts.check(`${label}: both playing again after the link came back`, ms !== null, ms === null ? 'not within 150 s' : `${ms} ms`);
+    await sleep(1500);
+    const tl = await timelines(host, viewer, restoredAt);
+    const cd = { host: countdownTexts(tl.host), viewer: countdownTexts(tl.viewer) };
+    asserts.check(`${label}: both showed the countdown`, cd.host.length > 0 && cd.viewer.length > 0, `host ${JSON.stringify(cd.host)}, viewer ${JSON.stringify(cd.viewer)}`);
+    const s = await sample(host, viewer);
+    asserts.check(`${label}: both on the same spot (within 0.5 s)`, s.both && Math.abs(s.gapMs) < 500, `gap ${r1(s.gapMs)} ms`);
+    asserts.check(`${label}: the movie did not jump back`, s.host.pos >= before.host.pos - 1 && s.viewer.pos >= before.host.pos - 1, `was ${r1(before.host.pos)} s, host ${r1(s.host.pos)} s, viewer ${r1(s.viewer.pos)} s`);
+    await playStretch(host, viewer, 8, `after ${label}`, 3);
+    return { restoredMs: ms, countdown: cd };
+  }
+
+  // 1. a short cut
+  const a = await cutFor(SHORT, reconnecting);
+  asserts.check('short cut: reconnecting on both', reconnecting(a.tl.host) && reconnecting(a.tl.viewer), `noticed after ${a.reached} ms`);
+  asserts.check('short cut: not "dropped out" yet', !dropped(a.tl.host) && !dropped(a.tl.viewer));
+  const restoredA = await restore(a.cutAt);
+  result.steps.shortCut = { heldMs: restoredA - a.cutAt, ...(await afterRestore('short cut', restoredA, a.before)) };
+
+  // 2. a long cut: "dropped out" once the seat is given up (60 s)
+  await sleep(3000);
+  const b = await cutFor(LONG, dropped);
+  const droppedAt = ['host', 'viewer'].map((k) => {
+    const t = firstAfter(b.tl[k], b.cutAt, (e) => e.phase === 'dropped-out');
+    return t === null ? null : t - b.cutAt;
+  });
+  asserts.check('long cut: reconnecting on both first', reconnecting(b.tl.host) && reconnecting(b.tl.viewer));
+  asserts.check('long cut: "dropped out" on both, after about 60 s', droppedAt.every((x) => x !== null && x >= 50_000 && x <= 90_000), `host ${droppedAt[0]} ms, viewer ${droppedAt[1]} ms after the cut`);
+  const choices = { host: b.tl.host.filter((e) => e.phase === 'dropped-out').map((e) => e.choices), viewer: b.tl.viewer.filter((e) => e.phase === 'dropped-out').map((e) => e.choices) };
+  asserts.check('long cut: both offered choices', choices.host.some((c) => c) && choices.viewer.some((c) => c), JSON.stringify(choices));
+  const droppedText = { host: b.tl.host.find((e) => e.phase === 'dropped-out')?.text, viewer: b.tl.viewer.find((e) => e.phase === 'dropped-out')?.text };
+  asserts.check('long cut: the text says dropped out', /dropped out/.test(droppedText.host ?? '') && /dropped out/.test(droppedText.viewer ?? ''), JSON.stringify(droppedText));
+  // choose to wait, as a person would, then bring the link back
+  for (const page of pages) {
+    const wait = syncPanel(page).getByRole('button', { name: /^Wait for/ });
+    if (await wait.count()) await wait.click();
+  }
+  const restoredB = await restore(b.cutAt);
+  result.steps.longCut = { heldMs: restoredB - b.cutAt, droppedAfterMs: droppedAt, choices, ...(await afterRestore('long cut', restoredB, b.before)) };
+
+  // no stuck states at the end
+  const fin = await Promise.all(pages.map((p) => stats(p)));
+  asserts.check('no stuck state: both linked and playing', fin.every((s) => s.linked && s.moving && s.phase === 'playing'), JSON.stringify(fin.map((s) => [s.phase, s.linked])));
+  await collectNotesAndCounters(host, viewer);
+  setExtraSummary(() => [
+    `Short cut held ${result.steps.shortCut.heldMs} ms; both playing again ${result.steps.shortCut.restoredMs} ms after the restore; countdown ${JSON.stringify(result.steps.shortCut.countdown)}.`,
+    `Long cut held ${result.steps.longCut.heldMs} ms; "dropped out" after ${JSON.stringify(droppedAt)} ms (host, viewer); choices ${JSON.stringify(choices)}; both playing again ${result.steps.longCut.restoredMs} ms after the restore; countdown ${JSON.stringify(result.steps.longCut.countdown)}.`,
+  ]);
 }
 
-try {
-  await run();
-} catch (e) {
-  result.reasons.push(`run error: ${e?.message ?? e}`);
+// ---- movie ----------------------------------------------------------------------------------------
+
+const CSV_COLUMNS = ['wallSec', 'hostPos', 'viewerPos', 'gapMs', 'bothMoving', 'hostPhase', 'viewerPhase', 'hostHeapMB', 'viewerHeapMB', 'hostPerfHeapMB', 'viewerPerfHeapMB', 'cacheMB', 'cacheWindows', 'cacheEvictions', 'hostDropped', 'hostFrames', 'viewerDropped', 'viewerFrames', 'hostNudges', 'viewerNudges', 'hostHardSeeks', 'viewerHardSeeks', 'workerRecycles'];
+
+async function movie() {
+  const MIN = env.WATCH_DURATION_MIN ? Number(env.WATCH_DURATION_MIN) : null;
+  const SAMPLE_SEC = num('WATCH_SAMPLE_SEC', 5);
+  const PAUSE_EVERY_MIN = num('WATCH_PAUSE_EVERY_MIN', MIN ? Math.min(20, Math.max(1, MIN / 3)) : 20);
+  const HEAP_MB = num('WATCH_HEAP_GROWTH_MB', 200);
+  const { host, viewer, context } = await setup();
+  const cdp = { host: await context.newCDPSession(host), viewer: await context.newCDPSession(viewer) };
+  const csvPath = path.join(config.OUT, 'watch-movie.csv');
+  fs.writeFileSync(csvPath, toCsv(CSV_COLUMNS, []));
+
+  const duration = await viewer.evaluate(() => window.popcornViewer?.stats().durationSec ?? 0);
+  if (!(duration > 120)) throw new Error(`the movie's duration is unknown or too short (${duration})`);
+  const playSec = MIN ? MIN * 60 : duration;
+  result.steps.plan = { durationSec: r0(duration), playSec: r0(playSec), pauseEveryMin: PAUSE_EVERY_MIN, partial: Boolean(MIN) };
+  await startPlaying(host, viewer);
+  const wall0 = Date.now();
+  const rows = [];
+  const gaps = [];
+  let lastDisturb = Date.now();
+  let nextPause = wall0 + PAUSE_EVERY_MIN * 60_000;
+  let seekDone = false;
+  let ended = false;
+
+  const heapMB = async (key) => {
+    const h = await cdp[key].send('Runtime.getHeapUsage').catch(() => null);
+    return h ? h.usedSize / 1048576 : null;
+  };
+  const perPage = (page) =>
+    page.evaluate(() => {
+      const q = document.querySelector('video')?.getVideoPlaybackQuality?.();
+      const recycles = Number(/(\d+) planned recycles/.exec(document.body.innerText)?.[1] ?? Number.NaN);
+      return { perf: performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null, dropped: q?.droppedVideoFrames ?? null, frames: q?.totalVideoFrames ?? null, recycles, cache: window.popcornViewer?.stats?.().cache ?? null };
+    });
+  const sampleRow = async () => {
+    const s = await sample(host, viewer);
+    const [hp, vp, hs, vs] = await Promise.all([perPage(host), perPage(viewer), stats(host), stats(viewer)]);
+    const row = {
+      wallSec: r1((Date.now() - wall0) / 1000), hostPos: r1(s.host.pos), viewerPos: r1(s.viewer.pos), gapMs: s.both ? r1(s.gapMs) : null, bothMoving: s.both ? 1 : 0,
+      hostPhase: s.host.phase, viewerPhase: s.viewer.phase, hostHeapMB: r1(await heapMB('host')), viewerHeapMB: r1(await heapMB('viewer')),
+      hostPerfHeapMB: r1(hp.perf), viewerPerfHeapMB: r1(vp.perf), cacheMB: vp.cache ? r1(vp.cache.bytes / 1048576) : null, cacheWindows: vp.cache?.windows ?? null, cacheEvictions: vp.cache?.evictions ?? null,
+      hostDropped: hp.dropped, hostFrames: hp.frames, viewerDropped: vp.dropped, viewerFrames: vp.frames, hostNudges: hs.rateNudges, viewerNudges: vs.rateNudges,
+      hostHardSeeks: hs.hardSeeks, viewerHardSeeks: vs.hardSeeks, workerRecycles: Number.isFinite(hp.recycles) ? hp.recycles : null,
+    };
+    rows.push({ ...row, capMB: vp.cache ? vp.cache.capBytes / 1048576 : null });
+    fs.appendFileSync(csvPath, toCsv(CSV_COLUMNS, [row]).split('\n').slice(1).join('\n'));
+    // gap samples count only while both play steadily, 8 s after the last pause or seek
+    if (s.both && Date.now() - lastDisturb > 8000) gaps.push(s.gapMs);
+    return s;
+  };
+
+  while (Date.now() - wall0 < playSec * 1000 + 600_000) {
+    await sleep(SAMPLE_SEC * 1000);
+    const s = await sampleRow();
+    if (s.host.phase === 'ended' && s.viewer.phase === 'ended') {
+      ended = true;
+      break;
+    }
+    const elapsed = (Date.now() - wall0) / 1000;
+    if (MIN && elapsed >= playSec) break;
+    if (Date.now() >= nextPause && s.both) {
+      nextPause = Date.now() + PAUSE_EVERY_MIN * 60_000;
+      lastDisturb = Date.now();
+      await press(viewer, 'Pause');
+      await sleep(20_000);
+      const p = await sample(host, viewer);
+      asserts.check(`pause at ${r0(elapsed / 60)} min: neither page moved`, !(p.host.moving || p.viewer.moving));
+      await press(host, 'Play');
+      const ms = await untilBothMoving(host, viewer, () => true);
+      asserts.check(`resume after the pause at ${r0(elapsed / 60)} min`, ms !== null);
+      lastDisturb = Date.now();
+    }
+    if (!seekDone && elapsed > playSec * 0.5 && s.both) {
+      seekDone = true;
+      lastDisturb = Date.now();
+      const to = Math.max(0, Math.min(duration - 120, s.viewer.pos + 120));
+      await syncPanel(viewer).getByLabel('Go to time').fill(clock(to));
+      await syncPanel(viewer).getByRole('button', { name: 'Go', exact: true }).click();
+      const ms = await untilBothMoving(host, viewer, around(to));
+      result.seeks['one seek'] = { by: 'viewer', toSec: to, bothMovingWallMs: ms, host: await lastSeek(host), viewer: await lastSeek(viewer) };
+      asserts.check('the seek resumed on both', ms !== null);
+      lastDisturb = Date.now();
+    }
+  }
+
+  if (!ended) {
+    // a partial run: jump to 45 s before the end and let it play out
+    await syncPanel(host).getByLabel('Go to time').fill(clock(Math.max(0, duration - 45)));
+    await syncPanel(host).getByRole('button', { name: 'Go', exact: true }).click();
+    lastDisturb = Date.now();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 240_000) {
+      await sleep(2000);
+      const s = await sampleRow();
+      if (s.host.phase === 'ended' && s.viewer.phase === 'ended') {
+        ended = true;
+        break;
+      }
+    }
+  }
+  const finalStates = await Promise.all([host, viewer].map((p) => p.evaluate(() => ({ phase: window.popcornSync.stats().phase, text: document.querySelector('.sync-panel .sync-state strong')?.textContent }))));
+  asserts.check('"Ended" shows on both', finalStates.every((f) => f.phase === 'ended' && /Ended/.test(f.text ?? '')), JSON.stringify(finalStates));
+
+  const g = absStats(gaps);
+  result.gap.movie = g;
+  asserts.check('gap p95 under 50 ms', g.p95Ms !== null && g.p95Ms < 50, `p95 ${g.p95Ms} ms, max ${g.maxMs} ms over ${g.samples} samples`);
+  const col = (k) => rows.map((r) => r[k]).filter((x) => x !== null && x !== undefined);
+  const growthLimited = rows.length >= 120; // 10 min at 5 s: shorter runs are mostly start-up filling
+  const gr = { hostHeap: growth(col('hostHeapMB')), viewerHeap: growth(col('viewerHeapMB')), cache: growth(col('cacheMB')) };
+  result.steps.growthMB = gr;
+  if (growthLimited) {
+    asserts.check(`host heap grew by under ${HEAP_MB} MB`, gr.hostHeap === null || gr.hostHeap < HEAP_MB, `${r1(gr.hostHeap)} MB`);
+    asserts.check(`viewer heap grew by under ${HEAP_MB} MB`, gr.viewerHeap === null || gr.viewerHeap < HEAP_MB, `${r1(gr.viewerHeap)} MB`);
+  }
+  const cap = rows.find((r) => r.capMB)?.capMB ?? null;
+  const cacheMax = Math.max(0, ...col('cacheMB'));
+  asserts.check('the cache stayed within its cap', cap === null || cacheMax <= cap, `max ${r1(cacheMax)} MB of ${cap} MB`);
+  const last = rows[rows.length - 1];
+  result.steps.final = { samples: rows.length, droppedFrames: { host: last?.hostDropped ?? null, viewer: last?.viewerDropped ?? null }, maxHeapMB: { host: r1(Math.max(0, ...col('hostHeapMB'))), viewer: r1(Math.max(0, ...col('viewerHeapMB'))) }, maxCacheMB: r1(cacheMax), recycles: col('workerRecycles').at(-1) ?? null };
+  await collectNotesAndCounters(host, viewer);
+  setExtraSummary(() => [
+    `Plan: ${JSON.stringify(result.steps.plan)}. ${rows.length} samples every ${SAMPLE_SEC} s in watch-movie.csv.`,
+    `Heap growth (last third minus first third): ${JSON.stringify({ hostMB: r1(gr.hostHeap), viewerMB: r1(gr.viewerHeap), cacheMB: r1(gr.cache) })}${growthLimited ? '' : ' (run too short to assert)'}.`,
+    `Final: ${JSON.stringify(result.steps.final)}.`,
+    ...seekTable(),
+  ]);
 }
-clearTimeout(watchdog);
-finish();
-await cleanup();
-process.exit(result.verdict === 'PASS' ? 0 : 1);
+
+// ---- main -----------------------------------------------------------------------------------------
+
+if (!env.E2E_TIMEOUT_MS) {
+  config.TIMEOUT_MS = scenario === 'movie' ? (env.WATCH_DURATION_MIN ? Number(env.WATCH_DURATION_MIN) + 15 : 4 * 60) * 60_000 : 15 * 60_000;
+}
+await runScenario(scenario, { normal, simultaneous, catchup, drop, movie }[scenario]);
