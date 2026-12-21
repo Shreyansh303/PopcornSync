@@ -222,7 +222,22 @@ movie windows. What a window contains is up to the caller (bytes in, the same by
   requests of the old link fail with reason `link-lost` (partial windows are dropped), and everything the
   other side had asked of this side is void (`cancelled` with `all: true` and that link's number). When
   the same person is back the room emits `link-restored` (and `peer-connected` with `restored: true`):
-  ask again for what is still needed. If only the other side noticed the drop and comes back while the
+  ask again for what is still needed.
+  A drop that takes the network with it also takes the relay connections, and trystero's own retry of a
+  relay socket doubles on every failure (3.3 s, 6.7 s, 13 s ... up to a minute): after a 10 s outage the
+  relays came back 1 to 18 s after the network did. So from the drop until linked again (up to 10 min)
+  the room looks at the relays every 250 ms, and while all are down it wakes them every 1 s (every 5 s
+  after the first minute; `Signaling.wakeRelays`, trystero's `setRelayConnectivity`; not while the
+  browser says it is offline, as trystero waits for `online` then). Once they are back, the attempt
+  carries on. The first handshake after the network returns can still hang until trystero gives up on
+  it 23 s later. The drop check shows the host's first connection stuck at "connecting" until a fresh
+  attempt links within a second; most likely it answered an offer from before the drop, sent again by a
+  relay because trystero subscribes from 60 s back. So if the room is not linked 2 s after the relays
+  came back it rejoins signaling, at most three times, every 4 s; the viewer starts 1.5 s later than the
+  host, so the two never rejoin together (each would cut the other's handshake). The side whose
+  handshake hangs is the one that answers, which depends on trystero's random peer ids, so either may
+  be the one whose rejoin helps. The log shows `relays` (open/total, on change), `relay-wake` and `relays-back`. A
+  relay that is down while the link is fine is left alone. If only the other side noticed the drop and comes back while the
   old link still looks alive here, this side also gets `link-lost` (reason `replaced by a newer link`)
   before `link-restored`. After 60 s without them, `peer-left` (reason `lost`). The `bye` sent by
   `leave()` means `peer-left` (reason `bye`) at once and frees the seat. The `bye` a page sends on
@@ -1080,6 +1095,9 @@ Both pages, while watching together. For scripts and T13's long runs:
   To measure the gap between two pages, read the host's `stats().sharedNowMs`, then call `positionAt`
   with that value on both pages. `scripts/watch-check.mjs` does this.
 - `notes()` gives `{ atMs, id, text }` for every note shown, and `view()` the sync view.
+- `state()`: the shared playback state, with `digest` (`ep|ver|hash`): the same on both pages once they
+  agree.
+- `netLog()`: the room's connection log (attempts, retries, relays, links), when the page passed its room.
 
 ### Faster long seeks
 
@@ -1244,9 +1262,9 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   | Scenario | Command | Takes | Asserts |
   | --- | --- | --- | --- |
   | normal | `node scripts/watch-check.mjs normal` | about 3 min | The viewer pauses and the host resumes (neither moves while paused, both resume); host seek to 1:00:00 and viewer seek to 0:20:00 and a rewind all resume on both; gap while playing together at most 200 ms. Reports gap p50/p95/max per stretch, seek-to-playing times (viewer: first window, appended, ready, playing), notes, counters. Needs the full movie (`WATCH_PLAY_SEC`, `WATCH_HOST_SEEK_SEC`, `WATCH_VIEWER_SEEK_SEC` lower the targets for a short clip). |
-  | simultaneous | `node scripts/watch-check.mjs simultaneous` | about 3 min | 10 rounds (`WATCH_ROUNDS`) in which both pages press within 0-150 ms of each other (button clicks timed in the pages on one wall clock; the real gap is reported): play/pause on both, both seek to different spots, host pause against viewer −10 s, host toggle against viewer seek. After each round both pages are in the same phase, both moving or both still, positions within 300 ms (150 ms when still), within 30 s; no mismatches on either page; at least one "just after" note shown. |
+  | simultaneous | `node scripts/watch-check.mjs simultaneous` | about 3 min | 10 rounds (`WATCH_ROUNDS`) in which both pages press within 0-150 ms of each other (button clicks timed in the pages on one wall clock; the real gap is reported): play/pause on both, both seek to different spots, host pause against viewer −10 s, host toggle against viewer seek. Both pages must hold one shared state (the same digest, the same phase) within 1.5 s of the second press (`WATCH_MERGE_MS`), and play/pause rounds must also have settled by then. After each round both pages are in the same phase, both moving or both still, positions within 300 ms (150 ms when still), within 30 s (timed from the second press; a seek waits for its data); no mismatches on either page; at least one "just after" note shown. Each round's timeline (phase, moving, clock, digest per page) and seek timings are in the report. |
   | catchup | `node scripts/watch-check.mjs catchup` | about 3 min | After a far viewer seek (to 0:30:00, `WATCH_CATCHUP_SEEK_SEC`), the host's send rate is cut to 100 kB/s (`WATCH_THROTTLE_BPS`, through `popcornStreamer.room.setMaxRate`; Chrome's network emulation does not reach WebRTC). Both pages must show "Catching up" and not move; after the rate is restored both show "Back in N", resume within 0.2 s of each other, and the gap over the next 9 s (after 3 s of settling) has p95 under 50 ms. |
-  | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
+  | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. `WATCH_SHORT_CUTS=N` repeats the short cut, `WATCH_DROP_LONG=0` skips the long one; each restore's way back (sync timeline and the rooms' connection logs) is in the report. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
   | movie | `node scripts/watch-check.mjs movie` | the movie's length, about 2 h 40 min for the test movie (needs the machine for that long) | Plays the whole movie, the viewer pausing for 20 s every 20 min (`WATCH_PAUSE_EVERY_MIN`) and one viewer seek 2 minutes ahead at half way. Every 5 s (`WATCH_SAMPLE_SEC`) one CSV row (`watch-movie.csv`, written as it goes): gap, positions, phases, JS heap of both pages (CDP `Runtime.getHeapUsage`, and `performance.memory`), cache bytes, windows and evictions, dropped frames, rate nudges, hard seeks, the host's planned worker recycles (read from the page when its diagnostics show it). Asserts: gap p95 under 50 ms (samples 8 s after a pause or seek on); heap of both pages grew less than 200 MB (`WATCH_HEAP_GROWTH_MB`; last third against first third, only for runs of 10 minutes or more); the cache never above its cap; the pauses and the seek resume; "Ended" on both. `WATCH_DURATION_MIN=45` plays 45 minutes, then jumps to 45 s before the end and waits for "Ended" (a 3 minute smoke run: `WATCH_DURATION_MIN=3`). |
 
   The Mac job runs the normal and the simultaneous scenarios on the generated 60 s clip, with the targets

@@ -31,6 +31,11 @@ export interface Signaling {
   openChannels(peerId: string): PeerChannels | null;
   /** Signaling relays connected / total. */
   relayStatus(): { open: number; total: number };
+  /**
+   * Try every relay connection that is down again now, instead of after its own retry delay (which
+   * grows to a minute while the network is gone). Optional.
+   */
+  wakeRelays?(): void;
   leave(): Promise<void>;
 }
 

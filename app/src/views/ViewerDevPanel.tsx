@@ -87,7 +87,7 @@ export function ViewerDevPanel({ room, connected }: { room: Room; connected: boo
       // Joins at the host's state: the session asks the host for it as soon as the link is up.
       const together = new WatchTogether({ role: 'viewer', room, port });
       togetherRef.current = together;
-      const unhook = installSyncHook(together, () => room.stats().peer?.name ?? 'the host');
+      const unhook = installSyncHook(together, () => room.stats().peer?.name ?? 'the host', room);
       setWatching({ session: s, together, port, unhook });
     } catch (e) {
       setError((e as Error).message);

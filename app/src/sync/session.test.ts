@@ -75,6 +75,54 @@ describe('sync session', () => {
     p.dispose();
   });
 
+  it('near-simultaneous presses (0-150 ms apart): one shared state on both within 1.5 s every round, and play/pause settled too (T14)', () => {
+    // As the browser check's rounds: both press play/pause, both jump, or one pauses while the other
+    // jumps, over a jittery link with stalls (a busy page), clocks apart and real seek times.
+    for (const seed of [1, 2, 3]) {
+      const p = playing({
+        net: { latencyMs: 3, jitterMs: 8, spikeProb: 0.05, spikeMs: 300, seed },
+        viewerPlayer: { seekMs: (f, t) => (Math.abs(t - f) < 20 ? 300 : 2500), seed: 22 },
+        hostPlayer: { seekMs: () => 900, seed: 11 },
+      });
+      const r = rng(seed * 7);
+      for (let i = 0; i < 20; i++) {
+        const kind = ['toggle', 'toggle', 'seek', 'cross', 'cross-seek'][i % 5];
+        const wasPlaying = p.host.session.state.playing;
+        const a = Math.round(600 * (0.1 + r() * 0.3));
+        const hostAct = () => (kind === 'seek' ? p.host.session.seek(a) : wasPlaying ? p.host.session.pause() : p.host.session.play());
+        const viewerAct = () => {
+          if (kind === 'seek' || kind === 'cross-seek') p.viewer.session.seek(a + 5 + Math.round(r() * 10));
+          else if (kind === 'cross') p.viewer.session.seek(p.viewer.session.positionNow() - 10);
+          else if (wasPlaying) p.viewer.session.pause();
+          else p.viewer.session.play();
+        };
+        const hostFirst = r() < 0.5;
+        (hostFirst ? hostAct : viewerAct)();
+        p.run(Math.round(r() * 150));
+        (hostFirst ? viewerAct : hostAct)();
+        const t0 = p.fake.now();
+        let merged: number | null = null;
+        let settled: number | null = null;
+        while (p.fake.now() - t0 < 30_000 && settled === null) {
+          p.run(10);
+          const same = sameState(p) && p.host.session.view.phase === p.viewer.session.view.phase;
+          if (same && merged === null) merged = p.fake.now() - t0;
+          const hm = p.host.player.playing && !p.host.player.waiting;
+          const vm = p.viewer.player.playing && !p.viewer.player.waiting;
+          const still = ['playing', 'paused'].includes(p.host.session.view.phase);
+          if (same && still && hm === vm && p.gap() < (hm ? 0.3 : 0.15)) settled = p.fake.now() - t0;
+        }
+        expect(merged, `seed ${seed} round ${i + 1} (${kind}): merged`).not.toBeNull();
+        expect(merged!, `seed ${seed} round ${i + 1} (${kind}): merged`).toBeLessThanOrEqual(1500);
+        expect(settled, `seed ${seed} round ${i + 1} (${kind}): settled`).not.toBeNull();
+        if (kind === 'toggle') expect(settled!, `seed ${seed} round ${i + 1}: play/pause settled`).toBeLessThanOrEqual(1500);
+        p.run(500);
+      }
+      expect(p.host.session.counters.mismatches + p.viewer.session.counters.mismatches).toBe(0);
+      p.dispose();
+    }
+  });
+
   it('late, reordered and duplicated actions end in the same state on both sides', () => {
     const p = createPair({ net: { latencyMs: 30, jitterMs: 120, ordered: false, dup: 0.3, seed: 9 } });
     p.connect();

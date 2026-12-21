@@ -5,8 +5,9 @@
 //   normal        (default, ~3 min) play together, the viewer pauses and the host resumes, the host seeks
 //                 to about 1:00:00, the viewer to about 0:20:00, a short rewind. Gap numbers, seek times.
 //   simultaneous  (~3 min) 10 rounds of both pages acting within 0-150 ms of each other (play/pause, seeks,
-//                 and crossing pause vs seek); both must end in the same state, no mismatches, and a
-//                 "just after" note must show.
+//                 and crossing pause vs seek); both must hold one shared state within 1.5 s of the second
+//                 press (play/pause rounds settled too), both must end in the same state, no mismatches,
+//                 and a "just after" note must show.
 //   catchup       (~3 min) the host's send rate is cut so the viewer's data runs dry: both must pause with
 //                 "Catching up", show "Back in N" and resume within 0.2 s of each other, then stay under
 //                 50 ms apart.
@@ -26,9 +27,10 @@
 // job runs a 60 s clip with WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40 WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40).
 // Environment: see watch-lib.mjs; plus
 //   normal: WATCH_PLAY_SEC (60), WATCH_HOST_SEEK_SEC (3600), WATCH_VIEWER_SEEK_SEC (1200)
-//   simultaneous: WATCH_ROUNDS (10), WATCH_SPAN_SEC (600: the seeks go to 10-40% of it), WATCH_PLAY_SEC
+//   simultaneous: WATCH_ROUNDS (10), WATCH_MERGE_MS (1500), WATCH_SPAN_SEC (600: the seeks go to 10-40% of it), WATCH_PLAY_SEC
 //   catchup: WATCH_CATCHUP_SEEK_SEC (1800), WATCH_THROTTLE_BPS (100000 bytes/s), WATCH_CATCHUP_WAIT_SEC (150)
-//   drop: WATCH_PLAY_SEC, WATCH_SHORT_CUT_SEC (10), WATCH_LONG_CUT_SEC (70)
+//   drop: WATCH_PLAY_SEC, WATCH_SHORT_CUT_SEC (10), WATCH_LONG_CUT_SEC (70), WATCH_SHORT_CUTS (1: how many short
+//         cuts in a row), WATCH_DROP_LONG (1; 0 skips the long cut)
 //   movie: WATCH_DURATION_MIN (whole movie), WATCH_SAMPLE_SEC (5), WATCH_PAUSE_EVERY_MIN (20),
 //          WATCH_HEAP_GROWTH_MB (200)
 //
@@ -36,7 +38,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  allowErrors, around, asserts, clock, collectNotesAndCounters, config, lastSeek, playStretch, press, r0, r1, readMonitor, result,
+  allowErrors, around, asserts, clock, collectNotesAndCounters, config, lastSeek, playStretch, press, r0, r1, readMonitor, readNetLog, result,
   runScenario, sample, setExtraSummary, setup, sleep, startPlaying, stats, syncPanel, untilBothMoving,
 } from './watch-lib.mjs';
 import { absStats, distinct, firstAfter, growth, spread, toCsv } from './watch-stats.mjs';
@@ -91,6 +93,32 @@ async function waitBoth(host, viewer, since, pred, maxMs) {
 }
 
 const countdownTexts = (ev) => distinct(ev.filter((e) => /^Back in \d/.test(e.text)), 'text');
+
+/** A monitor timeline as short strings, times relative to wall ms t0: "+812 seeking still clock" ("moving", "clock" when ready). */
+const compact = (ev, t0, until = Infinity) =>
+  ev.filter((e) => e.t <= until).map((e) => `${e.t - t0 >= 0 ? '+' : ''}${e.t - t0} ${e.phase}${e.moving ? ' moving' : ''}${e.linked ? '' : ' unlinked'}${e.clockReady === false ? ' no-clock' : ''}${e.digest ? ` [${e.digest}]` : ''}`);
+
+/**
+ * The first moment from wall ms `from` (the second press) at which the two pages held one shared state
+ * (the same digest, so both actions are in it) and showed the same phase: wall ms, or null by `until`.
+ * Later changes (a seek's hold released once the data is there) reach both a round trip apart and are
+ * not counted.
+ */
+function agreedAt(hostEv, viewerEv, from, until) {
+  const merged = [...hostEv.map((e) => ({ ...e, side: 'host' })), ...viewerEv.map((e) => ({ ...e, side: 'viewer' }))].sort((a, b) => a.t - b.t);
+  const cur = { host: null, viewer: null };
+  for (const e of merged) {
+    if (e.t > until) break;
+    cur[e.side] = e;
+    if (e.t < from) continue;
+    if (cur.host && cur.viewer && cur.host.digest && cur.host.digest === cur.viewer.digest && cur.host.phase === cur.viewer.phase) return e.t;
+  }
+  return null;
+}
+
+/** The seeks a page timed since wall ms `since` (the stats hook's records, with wall times). */
+const seeksSince = (page, since) =>
+  page.evaluate((since) => (window.popcornSync?.stats().seeks ?? []).map((x) => ({ ...x, wall: Math.round(performance.timeOrigin + x.at) })).filter((x) => x.wall >= since - 50), since);
 
 // ---- normal ---------------------------------------------------------------------------------------
 
@@ -159,6 +187,7 @@ const clickAt = (page, label, atWall) =>
 
 async function simultaneous() {
   const ROUNDS = num('WATCH_ROUNDS', 10);
+  const MERGE_MS = num('WATCH_MERGE_MS', 1500);
   const SPAN = num('WATCH_SPAN_SEC', 600);
   const { host, viewer } = await setup();
   await startPlaying(host, viewer);
@@ -193,22 +222,37 @@ async function simultaneous() {
     ]);
     const actualSkew = rh.t && rv.t ? Math.abs(rh.t - rv.t) : null;
 
-    // settle: both on the same phase, both moving or both still, and close together
-    await sleep(1500);
-    const t0 = Date.now();
+    // settle: one shared state (the same digest: both presses are in it), the same phase, both moving or
+    // both still, and close together. Looked at from the second press on, every 100 ms.
+    const first = Math.min(rh.t ?? base, rv.t ?? base);
+    const last = Math.max(rh.t ?? base, rv.t ?? base);
+    const digests = () => Promise.all([host, viewer].map((p) => p.evaluate(() => window.popcornSync.state().digest)));
     let agreed = null;
-    while (Date.now() - t0 < 30_000) {
+    while (Date.now() - last < 30_000) {
       const s = await sample(host, viewer);
+      const [dh, dv] = await digests();
       const stable = (p) => p === 'playing' || p === 'paused' || p === 'ended';
-      if (stable(s.host.phase) && s.host.phase === s.viewer.phase && s.host.moving === s.viewer.moving && Math.abs(s.gapMs) < (s.both ? 300 : 150)) {
+      if (dh === dv && stable(s.host.phase) && s.host.phase === s.viewer.phase && s.host.moving === s.viewer.moving && Math.abs(s.gapMs) < (s.both ? 300 : 150)) {
         agreed = s;
         break;
       }
-      await sleep(250);
+      await sleep(100);
     }
-    const row = { round: i + 1, kind, hostLabel, viewerLabel, skewMs: actualSkew, settledMs: agreed ? Date.now() - t0 + 1500 : null, phase: agreed?.host.phase ?? null, gapMs: agreed ? r1(agreed.gapMs) : null };
+    const settledAt = Date.now();
+    const row = { round: i + 1, kind, hostLabel, viewerLabel, skewMs: actualSkew, settledMs: agreed ? settledAt - last : null, phase: agreed?.host.phase ?? null, gapMs: agreed ? r1(agreed.gapMs) : null };
+    // What each page went through from the first click to the agreement (for slow rounds).
+    const tl = await timelines(host, viewer, 0);
+    // One shared state on both (the merge), from the second click: the design's 1.5 s.
+    const one = agreedAt(tl.host, tl.viewer, last, settledAt);
+    row.oneStateMs = one === null ? null : one - last;
+    row.first = hostFirst ? 'host' : 'viewer';
+    row.timeline = { host: compact(tl.host.filter((e) => e.t >= first - 50), first, settledAt), viewer: compact(tl.viewer.filter((e) => e.t >= first - 50), first, settledAt) };
+    row.seeks = { host: await seeksSince(host, first), viewer: await seeksSince(viewer, first) };
     rounds.push(row);
     asserts.check(`round ${i + 1} (${kind}, ${hostLabel} / ${viewerLabel}, ${actualSkew} ms apart): both ended in the same state`, agreed !== null, agreed ? `${row.phase}, gap ${row.gapMs} ms` : 'no agreement within 30 s');
+    asserts.check(`round ${i + 1}: one shared state on both within ${MERGE_MS} ms of the second press`, row.oneStateMs !== null && row.oneStateMs <= MERGE_MS, `${row.oneStateMs} ms`);
+    // Play and pause need no new data: settled within the same 1.5 s. A seek also waits for its data.
+    if (kind === 'toggle') asserts.check(`round ${i + 1}: play/pause settled within ${MERGE_MS} ms`, row.settledMs !== null && row.settledMs <= MERGE_MS, `${row.settledMs} ms`);
     if (rh.err || rv.err) asserts.check(`round ${i + 1}: buttons found`, false, rh.err ?? rv.err);
     await sleep(500);
   }
@@ -222,9 +266,11 @@ async function simultaneous() {
   const skews = rounds.map((r) => r.skewMs).filter((x) => x !== null);
   asserts.check('the actions really were within 150 ms (+20)', skews.length === rounds.length && skews.every((s) => s <= 170), `max ${Math.max(0, ...skews)} ms`);
   setExtraSummary(() => [
-    '| Round | Kind | Host / viewer pressed | Apart | Agreed after | State | Gap |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
-    ...rounds.map((r) => `| ${r.round} | ${r.kind} | ${r.hostLabel} / ${r.viewerLabel} | ${r.skewMs} ms | ${r.settledMs} ms | ${r.phase} | ${r.gapMs} ms |`),
+    '| Round | Kind | Host / viewer pressed | Apart | One state after | Settled after | State | Gap |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...rounds.map((r) => `| ${r.round} | ${r.kind} | ${r.hostLabel} / ${r.viewerLabel} | ${r.skewMs} ms | ${r.oneStateMs} ms | ${r.settledMs} ms | ${r.phase} | ${r.gapMs} ms |`),
+    '',
+    '"One state": both pages hold the same shared state and show the same phase (the merge). "Settled": that, and both playing or both paused, together (a seek also waits for its data). Both from the second press.',
     '',
     `"Just after" notes: ${justAfter.length}`,
   ]);
@@ -284,6 +330,8 @@ const setCut = (pages, on) => Promise.all(pages.map((p) => p.evaluate((x) => win
 async function drop() {
   const SHORT = num('WATCH_SHORT_CUT_SEC', 10) * 1000;
   const LONG = num('WATCH_LONG_CUT_SEC', 70) * 1000;
+  const SHORT_CUTS = num('WATCH_SHORT_CUTS', 1);
+  const WITH_LONG = num('WATCH_DROP_LONG', 1) !== 0;
   const { host, viewer } = await setup({ faults: true });
   await startPlaying(host, viewer);
   await playStretch(host, viewer, Math.min(PLAY_SEC, 15), 'play together');
@@ -319,15 +367,42 @@ async function drop() {
     asserts.check(`${label}: both on the same spot (within 0.5 s)`, s.both && Math.abs(s.gapMs) < 500, `gap ${r1(s.gapMs)} ms`);
     asserts.check(`${label}: the movie did not jump back`, s.host.pos >= before.host.pos - 1 && s.viewer.pos >= before.host.pos - 1, `was ${r1(before.host.pos)} s, host ${r1(s.host.pos)} s, viewer ${r1(s.viewer.pos)} s`);
     await playStretch(host, viewer, 8, `after ${label}`, 3);
-    return { restoredMs: ms, countdown: cd };
+    // How the way back went, relative to the restore: the sync timeline and the room's connection log.
+    const keep = /^(status|relays|attempt|retrying|relay-wake|peer-arrived|peer-connected|link-lost|signaling-error|connection-state)$/;
+    const net = { host: await readNetLog(host, restoredAt - 15_000), viewer: await readNetLog(viewer, restoredAt - 15_000) };
+    const way = {
+      host: compact(tl.host, restoredAt),
+      viewer: compact(tl.viewer, restoredAt),
+      hostNet: net.host.filter((e) => keep.test(e.type)).map((e) => `${e.t - restoredAt} ${e.type} ${e.data ? JSON.stringify(e.data) : ''}`.trim()),
+      viewerNet: net.viewer.filter((e) => keep.test(e.type)).map((e) => `${e.t - restoredAt} ${e.type} ${e.data ? JSON.stringify(e.data) : ''}`.trim()),
+      linkedAfterMs: { host: firstAfter(tl.host, restoredAt, (e) => e.linked), viewer: firstAfter(tl.viewer, restoredAt, (e) => e.linked) },
+    };
+    // Peer connections made and their states (the fault layer's record), from 15 s before the restore.
+    for (const [k, page] of [['hostPcs', host], ['viewerPcs', viewer]]) {
+      way[k] = await page.evaluate((from) => (window.__fault?.log ?? []).filter((e) => e.t >= from), restoredAt - 15_000).then((xs) => xs.map((e) => `${e.t - restoredAt} ${e.ev} #${e.id}${e.state ? ` ${e.state}` : ''}${e.cut ? ' (made during the cut)' : ''}`));
+    }
+    for (const k of ['host', 'viewer']) if (way.linkedAfterMs[k] !== null) way.linkedAfterMs[k] -= restoredAt;
+    return { restoredMs: ms, countdown: cd, way };
   }
 
-  // 1. a short cut
-  const a = await cutFor(SHORT, reconnecting);
-  asserts.check('short cut: reconnecting on both', reconnecting(a.tl.host) && reconnecting(a.tl.viewer), `noticed after ${a.reached} ms`);
-  asserts.check('short cut: not "dropped out" yet', !dropped(a.tl.host) && !dropped(a.tl.viewer));
-  const restoredA = await restore(a.cutAt);
-  result.steps.shortCut = { heldMs: restoredA - a.cutAt, ...(await afterRestore('short cut', restoredA, a.before)) };
+  // 1. a short cut (WATCH_SHORT_CUTS times)
+  result.steps.shortCuts = [];
+  for (let n = 1; n <= SHORT_CUTS; n++) {
+    const label = SHORT_CUTS > 1 ? `short cut ${n}` : 'short cut';
+    if (n > 1) await sleep(3000);
+    const a = await cutFor(SHORT, reconnecting);
+    asserts.check(`${label}: reconnecting on both`, reconnecting(a.tl.host) && reconnecting(a.tl.viewer), `noticed after ${a.reached} ms`);
+    asserts.check(`${label}: not "dropped out" yet`, !dropped(a.tl.host) && !dropped(a.tl.viewer));
+    const restoredA = await restore(a.cutAt);
+    result.steps.shortCuts.push({ heldMs: restoredA - a.cutAt, ...(await afterRestore(label, restoredA, a.before)) });
+  }
+  result.steps.shortCut = result.steps.shortCuts[0];
+
+  if (!WITH_LONG) {
+    await collectNotesAndCounters(host, viewer);
+    setExtraSummary(() => result.steps.shortCuts.map((c, i) => `Short cut ${i + 1} held ${c.heldMs} ms; both playing again ${c.restoredMs} ms after the restore (linked again: host ${c.way.linkedAfterMs.host} ms, viewer ${c.way.linkedAfterMs.viewer} ms); countdown ${JSON.stringify(c.countdown)}.`));
+    return;
+  }
 
   // 2. a long cut: "dropped out" once the seat is given up (60 s)
   await sleep(3000);
@@ -355,8 +430,8 @@ async function drop() {
   asserts.check('no stuck state: both linked and playing', fin.every((s) => s.linked && s.moving && s.phase === 'playing'), JSON.stringify(fin.map((s) => [s.phase, s.linked])));
   await collectNotesAndCounters(host, viewer);
   setExtraSummary(() => [
-    `Short cut held ${result.steps.shortCut.heldMs} ms; both playing again ${result.steps.shortCut.restoredMs} ms after the restore; countdown ${JSON.stringify(result.steps.shortCut.countdown)}.`,
-    `Long cut held ${result.steps.longCut.heldMs} ms; "dropped out" after ${JSON.stringify(droppedAt)} ms (host, viewer); choices ${JSON.stringify(choices)}; both playing again ${result.steps.longCut.restoredMs} ms after the restore; countdown ${JSON.stringify(result.steps.longCut.countdown)}.`,
+    ...result.steps.shortCuts.map((c, i) => `Short cut ${i + 1} held ${c.heldMs} ms; both playing again ${c.restoredMs} ms after the restore (linked again: host ${c.way.linkedAfterMs.host} ms, viewer ${c.way.linkedAfterMs.viewer} ms); countdown ${JSON.stringify(c.countdown)}.`),
+    `Long cut held ${result.steps.longCut.heldMs} ms; "dropped out" after ${JSON.stringify(droppedAt)} ms (host, viewer); choices ${JSON.stringify(choices)}; both playing again ${result.steps.longCut.restoredMs} ms after the restore (linked again: host ${result.steps.longCut.way.linkedAfterMs.host} ms, viewer ${result.steps.longCut.way.linkedAfterMs.viewer} ms); countdown ${JSON.stringify(result.steps.longCut.countdown)}.`,
   ]);
 }
 

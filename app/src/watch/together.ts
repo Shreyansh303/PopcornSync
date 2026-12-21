@@ -138,8 +138,9 @@ export class WatchTogether {
       play: () => port.play(),
       pause: () => port.pause(),
       seek: (sec) => {
-        this.beginSeek(sec);
+        const from = port.position();
         port.seek(sec);
+        this.beginSeek(from, sec);
       },
       setRate: (r) => port.setRate(r),
       onWaitingChange: (fn) => port.onWaitingChange(fn),
@@ -318,8 +319,8 @@ export class WatchTogether {
     }, this.posIntervalMs);
   }
 
-  private beginSeek(to: number): void {
-    const from = this.port.position();
+  /** After the port was told to seek (so `waiting` already says whether it has the new spot). */
+  private beginSeek(from: number, to: number): void {
     if (Math.abs(to - from) < TIMED_SEEK_SEC) return;
     this.open = { fromSec: Math.round(from * 10) / 10, toSec: Math.round(to * 10) / 10, at: this.clock.now(), firstWindowMs: null, appendedMs: null, readyMs: null, playingMs: null };
     this.seekLog.push(this.open);

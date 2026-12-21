@@ -2,9 +2,10 @@
 // and answers on the public relays are encrypted. ICE uses trystero's default public STUN servers
 // (Google, Cloudflare); no TURN. Once trystero reports a peer, the control and bulk channels are created
 // pre-negotiated (fixed ids, no extra signaling) on the RTCPeerConnection it exposes; trystero's own
-// channel is left alone.
+// channel is left alone. wakeRelays() uses trystero's relay connectivity switch (module-wide: every
+// relay socket of the page).
 
-import { getRelaySockets, joinRoom } from 'trystero';
+import { getRelaySockets, joinRoom, setRelayConnectivity } from 'trystero';
 import type { RoomError } from 'trystero';
 import type { StatsLike } from './candidates.ts';
 import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
@@ -36,6 +37,12 @@ export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
     relayStatus: () => {
       const sockets = Object.values(getRelaySockets());
       return { open: sockets.filter((ws) => ws.readyState === WebSocket.OPEN).length, total: sockets.length };
+    },
+    // trystero's reconnectRelaySockets (run on 'online'): every relay socket waiting to retry tries now,
+    // with its retry delay reset. 'online' then straight back to 'auto' (its normal mode).
+    wakeRelays: () => {
+      setRelayConnectivity('online');
+      setRelayConnectivity('auto');
     },
     leave: () => room.leave(),
   };

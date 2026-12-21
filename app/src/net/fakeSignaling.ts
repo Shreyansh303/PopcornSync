@@ -9,6 +9,9 @@
 //   hub.cutAll();               // every wire disconnects (signaling stays up)
 //   hub.cutOneSide(sig);        // only sig's side notices; the other's link stays open and silent
 //   hub.vanish(sig);            // sig's page is gone with no goodbye (a crash or a closed laptop)
+//   hub.cutRelays();            // the network is gone: every wire and every relay connection drops
+//   hub.restoreRelays();        // it is back: each relay connection returns after relayBackoffMs, or at
+//                               // once when woken (wakeRelays), as with trystero's growing socket retry
 
 import { realClock, randomId, type Clock } from './channel.ts';
 import type { StatsLike } from './candidates.ts';
@@ -21,6 +24,12 @@ export interface FakeHubOptions {
   latencyMs?: number;
   /** Delay between joining and seeing the others, in ms. */
   discoveryMs?: number;
+  /**
+   * After cutRelays() and restoreRelays(): how long a relay connection that failed during the outage
+   * takes to come back by itself (trystero's socket retry doubles on every failure, up to a minute).
+   * wakeRelays() brings it back at once. Default 0.
+   */
+  relayBackoffMs?: number;
 }
 
 interface Pairing {
@@ -39,9 +48,20 @@ export class FakeSignalingHub {
   private readonly pairings: Pairing[] = [];
   /** The next N pairings fail with peer-connect-failed on both sides (and never join). */
   failNextConnects = 0;
+  /**
+   * The next N pairings hang: no join and no error, as a trystero handshake that never starts its
+   * connection (trystero gives up 23 s later). Neither side can pair with the other until one rejoins.
+   */
+  hangNextConnects = 0;
   /** Every SignalingConfig seen, without the passphrase. */
   readonly configs: Omit<SignalingConfig, 'passphrase'>[] = [];
   readonly opts: FakeHubOptions;
+  /** False between cutRelays() and restoreRelays(). */
+  relaysUp = true;
+  /** Members whose relay connection is down: nobody can find them, and they find nobody. */
+  private readonly offline = new Set<FakeSignaling>();
+  /** wakeRelays() calls, all members. */
+  wakes = 0;
 
   constructor(opts: FakeHubOptions = {}) {
     this.opts = opts;
@@ -62,11 +82,21 @@ export class FakeSignalingHub {
 
   private admit(m: FakeSignaling): void {
     if (m.left) return;
+    if (!this.relaysUp) {
+      m.relayOpen = false;
+      this.offline.add(m);
+      return;
+    }
+    m.relayOpen = true;
     for (const other of this.members) {
       if (other.cfg.roomName !== m.cfg.roomName || other.cfg.appId !== m.cfg.appId) continue;
       if (!other.samePassphrase(m)) {
         m.emitError({ code: 'decrypt-failed', message: 'failed to decrypt offer', peerId: other.id });
         other.emitError({ code: 'decrypt-failed', message: 'failed to decrypt offer', peerId: m.id });
+        continue;
+      }
+      if (this.hangNextConnects > 0) {
+        this.hangNextConnects--;
         continue;
       }
       if (this.failNextConnects > 0) {
@@ -113,7 +143,8 @@ export class FakeSignalingHub {
   }
 
   _leave(m: FakeSignaling): void {
-    if (!this.members.has(m)) return; // vanished: nobody hears this leave
+    this.offline.delete(m);
+    if (!this.members.has(m)) return; // vanished or offline: nobody hears this leave
     this.members.delete(m);
     for (const p of [...this.pairings]) {
       if (p.a !== m && p.b !== m) continue;
@@ -174,6 +205,35 @@ export class FakeSignalingHub {
     (side as FakeSignaling).left = true;
   }
 
+  /** The network is gone: every wire fails and every relay connection drops (nobody leaves signaling). */
+  cutRelays(): void {
+    this.relaysUp = false;
+    this.cutAll();
+    for (const m of this.members) {
+      m.relayOpen = false;
+      this.offline.add(m);
+    }
+    this.members.clear();
+  }
+
+  /** The network is back. Each relay connection returns after relayBackoffMs (or when woken). */
+  restoreRelays(): void {
+    this.relaysUp = true;
+    for (const m of this.offline) this.clock.setTimeout(() => this.reconnect(m), this.opts.relayBackoffMs ?? 0);
+  }
+
+  _wake(m: FakeSignaling): void {
+    this.wakes++;
+    if (this.relaysUp && this.offline.has(m)) this.clock.setTimeout(() => this.reconnect(m), 50);
+  }
+
+  /** m's relay connection is back: it announces itself again (and pairs with whoever is there). */
+  private reconnect(m: FakeSignaling): void {
+    if (m.left || !this.offline.has(m) || !this.relaysUp) return;
+    this.offline.delete(m);
+    this.admit(m);
+  }
+
   /** The wires in use (for checking bufferedAmount and traffic). */
   wires(): FakeWire[] {
     return this.pairings.map((p) => p.wire);
@@ -183,6 +243,7 @@ export class FakeSignalingHub {
 class FakeSignaling implements Signaling {
   readonly id = randomId(6);
   left = false;
+  relayOpen = false;
   private joins: ((id: string) => void)[] = [];
   private leaves: ((id: string) => void)[] = [];
   private errors: ((e: SignalingError) => void)[] = [];
@@ -216,7 +277,10 @@ class FakeSignaling implements Signaling {
     return this.left ? null : this.hub._openChannels(this, peerId);
   }
   relayStatus(): { open: number; total: number } {
-    return { open: this.left ? 0 : 1, total: 1 };
+    return { open: this.left || !this.relayOpen ? 0 : 1, total: 1 };
+  }
+  wakeRelays(): void {
+    if (!this.left) this.hub._wake(this);
   }
   async leave(): Promise<void> {
     if (this.left) return;

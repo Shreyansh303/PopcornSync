@@ -26,7 +26,16 @@
 //   or reloading; it cannot tell which) keeps the seat: 'link-lost', and 'peer-left' (bye) only if they
 //   are not back within pageGoneMs.
 // - Reconnect: when the link drops without a bye, the room says 'link-lost', keeps retrying, and when the
-//   same person is back on a new link (new session ids) says 'link-restored'. Outstanding requests of the
+//   same person is back on a new link (new session ids) says 'link-restored'.
+//   A drop that takes the network with it also takes the relay connections: while they are all down,
+//   the room wakes them every relayWakeMs (trystero's own retry delay doubles on every failure, to a
+//   minute). Once they are back the attempt carries on (its relays subscribe and announce again). In
+//   the drop check the first handshake after the network returns often hangs on the side that answers
+//   until trystero gives up on it, 23 s later (most likely it answered an offer from before the drop,
+//   sent again by a relay: trystero subscribes from 60 s back), while a fresh attempt links in about a
+//   second. So if not linked relinkMs after the relays came back, the room rejoins signaling: the host
+//   first, the viewer 1.5 s later, then each every 4 s, so that the two never rejoin together (each
+//   would cut the other's handshake). Outstanding requests of the
 //   old link fail with reason 'link-lost' and its partial windows are dropped; what the other side had
 //   asked of this side is void ('cancelled', all). Request ids never repeat within a room, and supply()
 //   and failRequest() name the link a request came on, so an answer can never reach a different request.
@@ -57,6 +66,22 @@ export interface RoomTiming {
   retryDelaysMs: number[];
   /** After the link drops, rejoin this soon if nothing else is connecting. */
   lostRetryMs: number;
+  /** After the link drops: how often to look at the relay connections. */
+  relayCheckMs: number;
+  /** Relays all down after the link dropped: wake them this often, for giveUpMs after the drop... */
+  relayWakeMs: number;
+  /** ...then this often, until relayWakeForMs after the drop. */
+  relayWakeSlowMs: number;
+  relayWakeForMs: number;
+  /**
+   * Relays back after all were down and still not linked this long after: rejoin signaling (a fresh
+   * attempt), then every relinkEveryMs, at most relinkMax times. The viewer starts relinkStaggerMs
+   * later, so the two sides' fresh attempts never start together (each would cut the other's handshake).
+   */
+  relinkMs: number;
+  relinkStaggerMs: number;
+  relinkEveryMs: number;
+  relinkMax: number;
   /** A link heard from within this long is alive (a newcomer with another client id is then a third person). */
   aliveSilenceMs: number;
   /** A link silent this long is closed. */
@@ -73,6 +98,14 @@ export const DEFAULT_TIMING: RoomTiming = {
   connectFailedGraceMs: 6000,
   retryDelaysMs: [1000, 2000, 4000, 8000, 15_000],
   lostRetryMs: 1000,
+  relayCheckMs: 250,
+  relayWakeMs: 1000,
+  relayWakeSlowMs: 5000,
+  relayWakeForMs: 600_000,
+  relinkMs: 2000,
+  relinkStaggerMs: 1500,
+  relinkEveryMs: 4000,
+  relinkMax: 3,
   aliveSilenceMs: 3500,
   deadSilenceMs: 20_000,
   giveUpMs: 60_000,
@@ -210,6 +243,19 @@ export class Room {
   private connectDeadline: number | null = null;
   private recycleTimer: unknown = null;
   private lostRetryTimer: unknown = null;
+  /** The relay status last logged ("open/total"). */
+  private lastRelayKey = '';
+  /** The link dropped at (while not linked again): the relay watch runs. */
+  private recoverSince: number | null = null;
+  private relayTimer: unknown = null;
+  private lastWakeAt = -Infinity;
+  private relayWakes = 0;
+  /** All relays were seen down (on an attempt at least 5 s old): watch for them coming back. */
+  private relaysDown = false;
+  private attemptAt = 0;
+  /** After the relays came back: rejoin at this time if still not linked (see relinkMs). */
+  private relinkAt: number | null = null;
+  private relinks = 0;
   private pair: PairInfo | null = null;
   private controlPriority: string | null = null;
   private lastStatsAt = 0;
@@ -457,6 +503,7 @@ export class Room {
       return;
     }
     this.signaling = sig;
+    this.attemptAt = this.clock.now();
     this.logEvent('attempt', { n: this.attempt });
     sig.onPeerJoin((peerId) => this.signaling === sig && this.onPeerJoin(sig, peerId));
     sig.onPeerLeave((peerId) => this.signaling === sig && this.onPeerLeave(peerId));
@@ -496,9 +543,81 @@ export class Room {
     if (this.phase !== 'left' && this.phase !== 'room-full' && !this.signaling) this.startAttempt();
   }
 
+  /** The link dropped: watch the relay connections until linked again (see the header). */
+  private startRelayWatch(now: number): void {
+    this.recoverSince ??= now;
+    if (this.relayTimer === null) this.relayTimer = this.clock.setTimeout(() => this.checkRelays(), this.timing.relayCheckMs);
+  }
+
+  private stopRelayWatch(): void {
+    if (this.relayTimer !== null) this.clock.clearTimeout(this.relayTimer);
+    this.relayTimer = null;
+    this.recoverSince = null;
+    this.relaysDown = false;
+    this.relinkAt = null;
+    this.relinks = 0;
+  }
+
+  private firstRelinkDelay(): number {
+    return this.timing.relinkMs + (this.role === 'viewer' ? this.timing.relinkStaggerMs : 0);
+  }
+
+  private checkRelays(): void {
+    this.relayTimer = null;
+    const since = this.recoverSince;
+    if (since === null || this.main || this.phase === 'left' || this.phase === 'room-full' || this.phase === 'elsewhere') return;
+    const now = this.clock.now();
+    if (now - since > this.timing.relayWakeForMs) {
+      this.stopRelayWatch();
+      return;
+    }
+    const sig = this.signaling;
+    const r = sig?.relayStatus();
+    if (sig && r && r.total > 0) {
+      if (r.open === 0) {
+        // A fresh attempt's relays take a moment to open; only an older attempt's count as down.
+        if (now - this.attemptAt >= 5000) this.relaysDown = true;
+        const every = now - since < this.timing.giveUpMs ? this.timing.relayWakeMs : this.timing.relayWakeSlowMs;
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false; // trystero waits for 'online' itself
+        if (sig.wakeRelays && !offline && now - this.lastWakeAt >= every) {
+          this.lastWakeAt = now;
+          this.relayWakes++;
+          if (this.relayWakes === 1 || this.relayWakes % 10 === 0) this.logEvent('relay-wake', { n: this.relayWakes });
+          sig.wakeRelays();
+        }
+      } else if (this.relaysDown) {
+        this.relaysDown = false;
+        this.logEvent('relays-back', { open: r.open, total: r.total, afterMs: Math.round(now - since) });
+        if (this.recycleTimer !== null) {
+          // A rejoin waiting out a backoff made for relays that were down: the attempt can work now.
+          this.clock.clearTimeout(this.recycleTimer);
+          this.recycleTimer = null;
+        }
+        this.relinks = 0;
+        this.relinkAt = now + this.firstRelinkDelay();
+      }
+    }
+    if (this.relinkAt !== null && now >= this.relinkAt) {
+      if (this.relinks < this.timing.relinkMax) {
+        this.relinks++;
+        this.relinkAt = now + this.timing.relinkEveryMs;
+        if (this.recycleTimer !== null) this.clock.clearTimeout(this.recycleTimer);
+        this.recycleTimer = null;
+        this.scheduleRecycle('no link since the relays came back', 0);
+      } else this.relinkAt = null;
+    }
+    this.relayTimer = this.clock.setTimeout(() => this.checkRelays(), this.timing.relayCheckMs);
+  }
+
   private onTick(): void {
     const now = this.clock.now();
     const main = this.main;
+    const relays = this.signaling?.relayStatus() ?? null;
+    const relayKey = relays ? `${relays.open}/${relays.total}` : '';
+    if (relayKey !== this.lastRelayKey) {
+      this.lastRelayKey = relayKey;
+      if (relays) this.logEvent('relays', { open: relays.open, total: relays.total });
+    }
     // Really linked (the other side accepted too): a later refusal gets its own second try.
     if (main?.link.confirmed) this.retriedRoomFull = false;
     if (main && main.link.linked && now - main.link.lastHeardAt > this.timing.deadSilenceMs) {
@@ -694,6 +813,7 @@ export class Room {
     this.saveSeat({ client: peer.client, role: peer.role, name: peer.name });
     if (this.lostRetryTimer !== null) this.clock.clearTimeout(this.lostRetryTimer);
     this.lostRetryTimer = null;
+    this.stopRelayWatch();
     this.setPhase('connected');
     this.logEvent('peer-connected', { peerId: entry.peerId, role: peer.role, restored, ms: Math.round(this.clock.now() - entry.link.createdAt) });
     this.events.emit('peer-connected', { name: peer.name, role: peer.role, restored });
@@ -748,6 +868,7 @@ export class Room {
       return;
     }
     if (entry.bye === 'leave') {
+      this.stopRelayWatch();
       this.lastPeer = null;
       this.lostAt = null;
       this.setPhase('waiting');
@@ -766,6 +887,7 @@ export class Room {
     this.logEvent('link-lost', { reason });
     this.events.emit('link-lost', { reason });
     this.connectDeadline = now + this.timing.connectTimeoutMs;
+    this.startRelayWatch(now);
     this.lostRetryTimer = this.clock.setTimeout(() => {
       this.lostRetryTimer = null;
       const opening = [...this.entries.values()].some((e) => e.link.state === 'opening');
@@ -895,6 +1017,7 @@ export class Room {
     if (this.lostRetryTimer !== null) this.clock.clearTimeout(this.lostRetryTimer);
     this.recycleTimer = null;
     this.lostRetryTimer = null;
+    this.stopRelayWatch();
     this.connectDeadline = null;
     if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide);
     for (const e of [...this.entries.values()]) e.link.close(reason);

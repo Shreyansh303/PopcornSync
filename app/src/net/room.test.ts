@@ -603,3 +603,48 @@ describe('Room: coming back after a reload or a crash', () => {
     expect(await t.clock.until(() => back.linked && host.linked, 3000, 50)).toBe(true);
   });
 });
+
+describe('Room: a short network drop (T14)', () => {
+  // Both sides lose the network for 10 s: the link and every relay connection drop. While it is gone,
+  // trystero's relay sockets fail over and over and their retry delay grows (to a minute).
+  async function dropFor10s(backoff: number, hangs = 0) {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5, relayBackoffMs: backoff });
+    const host = t.join('Ann', 'host');
+    const viewer = t.join('Bo', 'viewer');
+    expect(await t.clock.until(() => host.linked && viewer.linked, 10_000)).toBe(true);
+    const hs = record(host);
+    t.hub.cutRelays();
+    await t.clock.run(10_000, 50);
+    expect([host.phase, viewer.phase]).toEqual(['reconnecting', 'reconnecting']);
+    t.hub.hangNextConnects = hangs;
+    t.hub.restoreRelays();
+    const back = t.clock.now();
+    expect(await t.clock.until(() => host.linked && viewer.linked, 60_000, 50)).toBe(true);
+    expect(hs['link-restored']).toEqual([{ name: 'Bo', role: 'viewer' }]);
+    expect(hs['peer-left']).toBeUndefined();
+    return t.clock.now() - back;
+  }
+
+  for (const backoff of [15_000, 40_000]) {
+    it(`linked again within 2 s of the network coming back (relay retry backed off to ${backoff / 1000} s)`, async () => {
+      expect(await dropFor10s(backoff)).toBeLessThan(2000);
+    });
+  }
+
+  it('a first handshake that hangs after the network is back: rejoined and linked within 8 s, not 23 s', async () => {
+    expect(await dropFor10s(15_000, 1)).toBeLessThan(8000);
+  });
+
+  it('a relay that is down while the link is fine is left alone (no waking, no rejoining)', async () => {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5 });
+    const host = t.join('Ann', 'host');
+    const viewer = t.join('Bo', 'viewer');
+    expect(await t.clock.until(() => host.linked && viewer.linked, 10_000)).toBe(true);
+    const hs = record(host);
+    (t.sigOf.get('Ann') as unknown as { relayOpen: boolean }).relayOpen = false;
+    await t.clock.run(30_000, 100);
+    expect(t.hub.wakes).toBe(0);
+    expect(hs.retrying).toBeUndefined();
+    expect(host.linked && viewer.linked).toBe(true);
+  });
+});

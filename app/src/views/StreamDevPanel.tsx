@@ -68,7 +68,7 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
     );
     // Carry on with whatever the player is doing (it may already be playing alone).
     const t = new WatchTogether({ role: 'host', room, port, initial: stateFromPort(port, !video.paused, performance.now()) });
-    const unhook = installSyncHook(t, () => room.stats().peer?.name ?? 'the viewer');
+    const unhook = installSyncHook(t, () => room.stats().peer?.name ?? 'the viewer', room);
     setTogether(t);
     onSeekVia?.((sec) => t.session.seek(sec));
     const tick = setInterval(() => setPeerName(room.stats().peer?.name ?? 'the viewer'), 1000);

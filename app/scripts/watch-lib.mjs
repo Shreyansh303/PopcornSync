@@ -135,12 +135,20 @@ export const stats = (page) => page.evaluate(() => window.popcornSync?.stats() ?
 const FAULT_SCRIPT = () => {
   const pcs = new Set();
   const sockets = new Set();
-  const fault = (window.__fault = { cut: false, cuts: 0, cutAt: null, restoredAt: null });
+  const fault = (window.__fault = { cut: false, cuts: 0, cutAt: null, restoredAt: null, log: [] });
+  const note = (ev, data) => {
+    fault.log.push({ t: Date.now(), ev, ...data });
+    if (fault.log.length > 2000) fault.log.shift();
+  };
+  let pcSeq = 0;
   const RPC = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends RPC {
     constructor(...a) {
       super(...a);
       pcs.add(this);
+      const id = ++pcSeq;
+      note('pc-new', { id, cut: fault.cut });
+      this.addEventListener('connectionstatechange', () => note('pc-state', { id, state: this.connectionState }));
       if (fault.cut) queueMicrotask(() => this.close());
     }
   };
@@ -172,15 +180,19 @@ const MONITOR_SCRIPT = () => {
     if (!s) return;
     const text = document.querySelector('.sync-panel .sync-state strong')?.textContent ?? '';
     const choices = window.popcornSync.view().choices.join('+');
-    const key = `${s.phase}|${s.moving}|${text}|${choices}|${s.linked}`;
+    const digest = window.popcornSync.state?.().digest ?? '';
+    const key = `${s.phase}|${s.moving}|${text}|${choices}|${s.linked}|${s.clockReady}|${digest}`;
     if (key === m.last) return;
     m.last = key;
-    m.events.push({ t: Date.now(), phase: s.phase, moving: s.moving, text, choices, linked: s.linked });
+    m.events.push({ t: Date.now(), phase: s.phase, moving: s.moving, text, choices, linked: s.linked, clockReady: s.clockReady, digest });
     if (m.events.length > 4000) m.events.shift();
   }, 20);
 };
 export const installMonitor = (page) => page.evaluate(MONITOR_SCRIPT);
 export const readMonitor = (page) => page.evaluate(() => window.__mon?.events ?? []);
+/** The room's connection log entries (see popcornSync.netLog) from wall ms `since`, as { t, type, data }. */
+export const readNetLog = (page, since = 0) =>
+  page.evaluate((since) => (window.popcornSync?.netLog?.() ?? []).map((e) => ({ t: Date.parse(e.time), type: e.type, data: e.data })).filter((e) => e.t >= since), since);
 
 /** Both pages' positions at one shared instant (the host's clock). */
 export async function sample(host, viewer) {
