@@ -90,6 +90,9 @@ jobs:
         run: |
           set -euo pipefail
           # clip.mkv, and smaller ones for the steps that ask more of the runner (see there)
+          # testsrc2 has no greys; the picture check needs some it knows: eight boxes along the bottom.
+          boxes=""; i=0
+          for g in 08 18 28 40 60 80 A0 C8; do boxes+="drawbox=x=iw*$i/8:y=ih*7/8:w=iw/8:h=ih/8:color=0x$g$g$g:t=fill,"; i=$((i + 1)); done
           for clip in "${CLIP_SIZE} clip" "1920x1080 clip-1080" "1280x720 clip-720"; do
           read -r size name <<< "$clip"
           start=$(date +%s)
@@ -97,7 +100,7 @@ jobs:
             -f lavfi -i "testsrc2=size=${size}:rate=24000/1001:duration=60" \
             -f lavfi -i "aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*554*t)|0.2*sin(2*PI*659*t)|0.2*sin(2*PI*55*t)|0.2*sin(2*PI*880*t)|0.2*sin(2*PI*1109*t):c=5.1:s=48000:d=60" \
             -map 0:v -map 1:a \
-            -vf "scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le" \
+            -vf "${boxes}scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le" \
             -c:v libx265 -preset ultrafast -crf 20 -profile:v main10 \
             -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv \
             -x265-params "log-level=warning:keyint=96:min-keyint=96:scenecut=0:open-gop=0:bframes=3:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited:hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400" \
@@ -189,19 +192,21 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/e2e"
-          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_HEADLESS=0 OUT="$RUNNER_TEMP/e2e/picture" TABLE=1 \
-            node scripts/picture-check.mjs 10 40 | tee "$RUNNER_TEMP/e2e/picture-check.log" \
-            || { grep '^FAIL' "$RUNNER_TEMP/e2e/picture-check.log" | cut -c1-600 | sed 's/^/::error title=picture-check::/'; exit 1; }
+          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_HEADLESS=0 OUT="$RUNNER_TEMP/e2e/picture" TABLE=1 GREYS=8,24,40,64,96,128,160,200 \
+            node scripts/picture-check.mjs 10 40 | tee "$RUNNER_TEMP/e2e/picture-check.log" || bad=1
+          echo "::notice title=picture-check::$(grep -E 'should be|brightness|every frame' "$RUNNER_TEMP/e2e/picture-check.log" | cut -c1-200 | tr '\n' '~' | sed 's/~/%0A/g')" || true
+          [ -z "${bad:-}" ] || { grep '^FAIL' "$RUNNER_TEMP/e2e/picture-check.log" | cut -c1-600 | sed 's/^/::error title=picture-check::/'; exit 1; }
 
       # The designed app, an evening with the 720p clip: invite, join, choose, ready, Start, the end of the
       # movie, nothing left on the viewer's disk, "Copy details", "Watch again".
+      # MISSED: this machine is slow and plays both sides. A PC slowed down eight times misses as many (9%).
       - name: A movie night to its end (headed Chrome)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 5
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/e2e"
-          MOVIE_PATH="$RUNNER_TEMP/clip-720.mkv" E2E_HDR=ignore SHOTS="$RUNNER_TEMP/e2e" \
+          MOVIE_PATH="$RUNNER_TEMP/clip-720.mkv" E2E_HDR=ignore MISSED=0.2 SHOTS="$RUNNER_TEMP/e2e" \
             node scripts/night-movie.mjs joiner end | tee "$RUNNER_TEMP/e2e/night-movie.log" \
             || { grep '^ *[0-9]* s FAIL' "$RUNNER_TEMP/e2e/night-movie.log" | cut -c1-600 | sed 's/^/::error title=night-movie::/'; exit 1; }
 

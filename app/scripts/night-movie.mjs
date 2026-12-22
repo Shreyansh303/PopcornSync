@@ -82,6 +82,7 @@ const picture = (page) => page.evaluate(() => window.popcornNight.report().playe
 
 /** Every kind of run ends with this: an HDR movie is converted by the page, frame by frame, and nothing complained. */
 async function finish(host, viewer) {
+  // MISSED: the share of frames that may be missed, for a slow machine that plays both sides.
   if (process.env.SHOTS) {
     fs.mkdirSync(process.env.SHOTS, { recursive: true });
     for (const [who, page] of [['host', host], ['viewer', viewer]]) {
@@ -92,7 +93,7 @@ async function finish(host, viewer) {
   }
   const both = [await picture(host), await picture(viewer)];
   if (both.every((p) => p && p.state !== 'no HDR movie')) {
-    check('the HDR picture is converted on both, without missing frames', both.every((p) => p.state === 'converting' && p.drawn > 50 && p.missed <= Math.max(5, p.drawn * 0.02)), both);
+    check('the HDR picture is converted on both, without missing frames', both.every((p) => p.state === 'converting' && p.drawn > 50 && p.missed <= Math.max(5, p.drawn * Number(process.env.MISSED ?? 0.02))), both);
   }
   check('no page or console errors', errors.length === 0, errors.slice(0, 8));
 }

@@ -5,6 +5,7 @@
 //
 //   MOVIE_PATH=/path/to/movie.mkv node scripts/picture-check.mjs [seconds into the movie ...]
 //
+// GREYS=4,22,... are values the movie is known to have: they must arrive as they are in the file (within 5).
 // OUT=folder saves both pictures of every moment there. BREAK=label leaves the video its HDR label, and
 // BREAK=lost takes the canvas's graphics away for good: how it looks when the page can't convert. P3=1 pretends the
 // screen is a Mac's. Runs from the source (no build), about 20 seconds.
@@ -139,20 +140,26 @@ try {
     console.log(`      ${t} s: brightness (10, 50, 90, 99% of the picture) ${JSON.stringify(r.brightness)}, steps in the dark ${JSON.stringify(r.darkSteps)}`);
     if (process.env.TABLE) console.log(r.by.map(([k, p, c]) => `${k}: chrome ${c.toFixed(1)} page ${p.toFixed(1)} should be ${grey(k / 255).toFixed(1)}`).join('\n'));
     check(`${t} s: the frame comes as the numbers in the file`, r.label !== 'pq', r.label);
+    if (process.env.GREYS) {
+      const lost = process.env.GREYS.split(',').map(Number).filter((g) => !r.by.some(([k]) => Math.abs(k - g) <= 5));
+      check(`${t} s: the known greys arrive`, lost.length === 0, lost.length ? { lost, came: r.by.map(([k]) => k) } : undefined);
+    }
     check(`${t} s: greys are what they should be`, off.length > 0 && Math.max(...off) < 3, { values: off.length, worst: Math.round(Math.max(...off, 0) * 10) / 10 });
   }
 
   const play = await page.evaluate(async () => {
     window.show('b');
     const { video, picture } = window.b;
-    const before = picture.stats().drawn, q0 = video.getVideoPlaybackQuality();
+    const before = picture.stats(), q0 = video.getVideoPlaybackQuality();
     await video.play();
     await new Promise((r) => setTimeout(r, 4000));
     video.pause();
     const q = video.getVideoPlaybackQuality();
-    return { drawn: picture.stats().drawn - before, frames: q.totalVideoFrames - q0.totalVideoFrames, dropped: q.droppedVideoFrames - q0.droppedVideoFrames, ...picture.stats(), failure: window.failure };
+    const now = picture.stats();
+    return { ...now, drawn: now.drawn - before.drawn, missed: now.missed - before.missed, frames: q.totalVideoFrames - q0.totalVideoFrames, dropped: q.droppedVideoFrames - q0.droppedVideoFrames, failure: window.failure };
   });
-  check('playing, every frame is drawn', play.drawn >= (play.frames - play.dropped) * 0.95 && play.drawn > 60, play);
+  // `frames` also counts the ones decoded ahead and not shown yet.
+  check('playing, every frame that is shown is drawn', play.missed <= play.drawn * 0.05 && play.drawn > 60, play);
   await page.setViewportSize({ width: 1000, height: 700 });
   await sleep(400);
   const small = await page.evaluate(() => [window.b.picture.canvas.width, window.b.picture.canvas.height]);
