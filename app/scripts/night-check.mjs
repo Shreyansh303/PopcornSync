@@ -229,9 +229,9 @@ async function playing() {
   check('one countdown each', stages.every((s) => s === 'lobby,countdown,watching'), stages);
   check('the picture is in the one full-screen container', (await ann.locator('.player .player__video > *').count()) === 1);
 
-  const full = (p) => p.evaluate(() => Boolean(document.fullscreenElement?.classList.contains('player')));
+  const full = (p) => p.evaluate(() => Boolean(document.fullscreenElement && document.querySelector('.player')));
   const fulls = [await full(ann), await full(bo)];
-  check('the ones who pressed Start are full screen', fulls.some(Boolean), fulls);
+  check('both are full screen, nobody had to press again', fulls.every(Boolean), fulls);
   for (const p of [ann, bo]) {
     if (await full(p)) continue;
     await p.keyboard.press('f');

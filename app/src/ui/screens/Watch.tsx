@@ -40,9 +40,14 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const [wanted, setWanted] = useState(false);
   const refused = useRef(false);
   const [chatOpen, setChatOpen] = useState(false);
+  /** Something of the chat is on the screen; the pointer is on the controls; the controls leave the chat its place. */
+  const [talking, setTalking] = useState(false);
+  const [onControls, setOnControls] = useState(false);
+  const [beside, setBeside] = useState(false);
   const [help, setHelp] = useState(false);
   /** "Exit the movie?" is up: where the movie was when it was asked. */
   const [exitAt, setExitAt] = useState<number | null>(null);
+  const wasAsked = useRef(false);
   const [timing, setTiming] = useState(false);
   const [micHelp, setMicHelp] = useState(false);
   /** M or the mic button was pressed: if Chrome says no, say how to fix it. */
@@ -58,7 +63,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const voice = useVoice(night.voice);
   const seats: Seats = { me: s.seat === 'maker' ? 'a' : 'b', them: s.seat === 'maker' ? 'b' : 'a', name, you: t('lobby.you') };
   const note = useNotes(together, night.subs, night.voice, night.chat, seats);
-  usePicture(stage, video, s.movie);
+  const roomBeside = usePicture(stage, video, s.movie);
   useUnreadTitle(night.chat, s.movie?.title ?? '', name);
 
   const card = cardFor({ night, s, now, name, choose, hasVideo: video !== null });
@@ -73,14 +78,17 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     return () => video.remove();
   }, [video]);
 
-  // Full screen right away for the one who just pressed Start; the other's next press does it.
+  // The page went full screen in the lobby, with Start or "I'm ready" (Lobby.tsx), and stays. If it is not
+  // (Esc, a reload, the one with the file when the other pressed Start): now, if they pressed anything in
+  // the last seconds, else with their next press.
   useEffect(() => {
     const el = player.current!;
     if (!el.contains(document.activeElement)) el.focus();
     const go = () => el.requestFullscreen().then(() => setWanted(false), () => setWanted(true));
     // Not when the file is asked for: after a reload that press is for the file window.
-    if (night.getSnapshot().startedBy === 'you' && !night.getSnapshot().needFile && navigator.userActivation?.isActive) void go();
-    else if (!document.fullscreenElement) setWanted(true);
+    if (document.fullscreenElement) setFull(true);
+    else if (!night.getSnapshot().needFile && navigator.userActivation?.isActive) void go();
+    else setWanted(true);
     const onChange = () => {
       setFull(Boolean(document.fullscreenElement));
       if (document.fullscreenElement) setWanted(false);
@@ -88,7 +96,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     document.addEventListener('fullscreenchange', onChange);
     return () => {
       document.removeEventListener('fullscreenchange', onChange);
-      if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     };
   }, [night]);
 
@@ -100,16 +108,20 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     return () => h.dispose();
   }, []);
   useEffect(() => {
-    // Someone writing gets the bar to themselves, paused or not.
-    hide.current?.hold('paused', !chatOpen && (!now.playing || now.phase === 'countdown'));
+    // Without room beside the controls, someone writing gets the bar to themselves, paused or not.
+    hide.current?.hold('paused', (!chatOpen || roomBeside) && (!now.playing || now.phase === 'countdown'));
     hide.current?.hold('timing', timing);
     hide.current?.hold('mic', micHelp);
     hide.current?.hold('exit', exitAt !== null);
-  }, [now.playing, now.phase, timing, micHelp, chatOpen, exitAt]);
+  }, [now.playing, now.phase, timing, micHelp, chatOpen, roomBeside, exitAt]);
   // Controls taken away from under the pointer say no goodbye to it.
   useEffect(() => {
     if (!controls) hide.current?.hold('pointer', false);
   }, [controls]);
+  // The controls make room for the chat, but not while the pointer is on them: nothing moves from under it.
+  useLayoutEffect(() => {
+    if (!(shown && controls && onControls)) setBeside(talking);
+  }, [shown, controls, onControls, talking]);
   // The bar wraps in small windows and as the timing bar: the subtitles stay above it as it is. The free
   // stretch in the middle of its buttons is where the chat goes while the controls show.
   useEffect(() => {
@@ -135,7 +147,10 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     hide.current?.hold('field', isTextField(target) && !target.closest('.layer-chat'));
     hide.current?.hold('keys', Boolean(target.closest('.controls, .player-top')) && target.matches(':focus-visible'));
   };
-  const over = (on: boolean) => () => hide.current?.hold('pointer', on);
+  const over = (on: boolean) => () => {
+    hide.current?.hold('pointer', on);
+    setOnControls(on);
+  };
 
   const pointer = useRef({ x: -1, y: -1 });
   const moved = (e: ReactPointerEvent) => {
@@ -207,9 +222,6 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     toTimingButton.current = false;
     player.current?.querySelector<HTMLElement>('[data-timing="open"]')?.focus();
   }, [timing]);
-  useEffect(() => {
-    if (offset === null) setTiming(false);
-  }, [offset]);
 
   // Held arrows and [ ]: every 250 ms after 500 ms, and one shared action once let go.
   const held = useRef<Holder | null>(null);
@@ -301,6 +313,13 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     };
   }, []);
 
+  // "Keep watching": the keys are the movie's again. After the question is gone: closing it gives the focus
+  // back to the exit button, and while it is up nothing behind it can have it.
+  useEffect(() => {
+    if (exitAt === null && wasAsked.current) player.current?.focus();
+    wasAsked.current = exitAt !== null;
+  }, [exitAt]);
+
   // A card or a control that had the focus went away: never to nowhere.
   useEffect(() => {
     const keep = () => {
@@ -346,6 +365,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     },
     toggleMic,
     toggleSubs: () => setPrefs({ on: !prefs.on }),
+    connection: () => night.connection(),
     openTiming,
     closeTiming,
     toggleChat: () => (chatOpen ? closeChat() : openChat()),
@@ -357,7 +377,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const idle = !visible && s.stage === 'watching' && card === null && !help && !chatOpen && !panels.open && !care.battery && !care.note;
 
   return (
-    <div ref={player} className={`player${visible ? ' has-controls' : ''}${idle ? ' is-idle' : ''}`} tabIndex={-1}
+    <div ref={player} className={`player${visible ? ' has-controls' : ''}${beside && roomBeside && !timing ? ' chat-beside' : ''}${idle ? ' is-idle' : ''}`} tabIndex={-1}
       onPointerMove={moved} onPointerDown={() => hide.current?.activity()}
       onFocus={(e) => focusIn(e.target as HTMLElement)}
       onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
@@ -373,10 +393,15 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
           {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
             : wanted && !full && !s.needFile && <p className="player__line">{t('watch.fullscreenHint')}</p>}
           {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
+          {now.loading === 'them' && <p className="player__line">{t('jump.them', { name, time: formatTime(now.at) })}</p>}
           {/* Battery and hidden tab (T24). */}
           <CareNote care={care} name={name} />
         </Notes>
-        {night.chat && <LobbyChat watching historyOpen={panels.open === 'history'} chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => { setChatOpen(false); player.current?.focus(); }} />}
+        {night.chat && <LobbyChat watching historyOpen={panels.open === 'history'} chat={night.chat} seat={s.seat} name={name} open={chatOpen} onActive={setTalking} onPlay={() => controls && session()?.togglePlay()} onClose={() => {
+          setChatOpen(false);
+          // Closed by itself while someone is elsewhere (a panel): their place stays theirs.
+          if (document.activeElement?.closest('.layer-chat')) player.current?.focus();
+        }} />}
         {controls && (
           <div className={visible ? 'player__chrome' : 'player__chrome is-hidden'}>
             <div className="scrim-bottom" />
@@ -402,7 +427,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
         {help && <Help onClose={() => setHelp(false)} />}
         {exitAt !== null && (
           <Confirm title={t('exit.title')} body={t('exit.body', { name, time: formatTime(exitAt) })} keep={t('exit.keep')} ok={t('exit.ok')}
-            onKeep={() => { setExitAt(null); player.current?.focus(); }}
+            onKeep={() => setExitAt(null)}
             onOk={() => night.backToLobby()} />
         )}
       </div>

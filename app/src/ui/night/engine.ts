@@ -17,7 +17,9 @@ import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPo
 import type { LogEntry } from '../../net/log.ts';
 import type { DiskShort, ViewerDisk } from '../evening/disk.ts';
 import { Repeats, type ErrorSource } from '../evening/errors.ts';
+import { easyBps } from '../../watch/easy.ts';
 import { WatchTogether } from '../../watch/together.ts';
+import type { ConnectionNow } from '../watch/model.ts';
 import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage, type Summary } from './messages.ts';
 import { cleanTitle, type Failure, type FileFacts, type FailureReason } from './movie.ts';
 import { NightShare, type NightRoom } from './share.ts';
@@ -92,6 +94,10 @@ export interface NightDeps {
   cleared?(): Promise<boolean>;
   /** The room's numbers and its log, for "Copy details". */
   network?(): { room: unknown; log: readonly LogEntry[] };
+  /** Bytes per second of the movie coming in and going out now. */
+  speeds?(): { in: number; out: number };
+  /** The most the movie may take of the line, bytes per second (null: no limit). */
+  limit?(bps: number | null): void;
   /** A player failed (`stopped`: again and again, the page can't go on). */
   failed?(error: unknown, source: ErrorSource, stopped: boolean): void;
   dispose?(): void;
@@ -231,6 +237,8 @@ export class Night {
   private clean = false;
   private readonly viewerFails = new Repeats(VIEWER_FAILS, FAILS_MS);
   private readonly hostFails = new Repeats(HOST_FAILS, FAILS_MS);
+  /** The limit while easing off, or null. */
+  private easy: number | null = null;
 
   constructor(room: NightRoom, seat: Seat, deps: NightDeps) {
     this.room = room;
@@ -268,6 +276,23 @@ export class Night {
       video: w?.handle?.video ?? null,
       viewer: w?.role === 'viewer' ? (w.handle as ViewerMovie | null) : null,
       position: () => w?.port?.position() ?? null,
+    };
+  }
+
+  /** How the movie gets to the laptop without the file (the globe in the controls). */
+  connection(): ConnectionNow {
+    const w = this.watch;
+    const movie = this.snapshot.movie;
+    const theirs = this.snapshot.role === 'host';
+    const at = w?.port?.position() ?? 0;
+    const aheadSec = theirs ? (w?.together?.peerAheadSec ?? null) : ((w?.handle as ViewerMovie | null)?.leadSec() ?? null);
+    const speeds = this.deps.speeds?.() ?? { in: 0, out: 0 };
+    return {
+      theirs,
+      aheadSec,
+      toEnd: movie !== null && aheadSec !== null && at + aheadSec >= movie.durationSec - 1,
+      bps: theirs ? speeds.out : speeds.in,
+      needBps: this.snapshot.speed.need,
     };
   }
 
@@ -770,6 +795,7 @@ export class Night {
       room: this.room,
       port: watch.port,
       clock: this.clock,
+      aheadSec: () => (watch.role === 'viewer' ? (handle as ViewerMovie).leadSec() : null),
       initial: resumeSec === null ? undefined : { ...initialState(), pos: resumeSec, at: this.clock.now() },
     });
     watch.unhook = this.deps.watching?.(watch.together) ?? null;
@@ -832,6 +858,17 @@ export class Night {
     });
   }
 
+  /** Once plenty is loaded on the other laptop the movie leaves more of the line, and of Chrome, to the voices. */
+  private ease(): void {
+    const together = this.watch?.role === 'host' ? this.watch.together : null;
+    const phase = together?.session.view.phase;
+    const jumping = phase === 'seeking' || phase === 'catching-up'; // what they said is about the old spot
+    const bps = easyBps({ aheadSec: jumping ? null : (together?.peerAheadSec ?? null), needBps: this.movieNeedsBps(), easy: this.easy !== null });
+    if (bps === this.easy || (bps !== null && this.easy !== null && Math.abs(bps / this.easy - 1) < 0.1)) return; // the need changes a little all the time
+    this.easy = bps;
+    this.deps.limit?.(bps);
+  }
+
   private movieNeedsBps(): number | null {
     return this.local ? this.local.movie.needsBps(this.watch?.port?.position() ?? 0) : null;
   }
@@ -850,6 +887,7 @@ export class Night {
     const w = this.watch;
     const since = Math.min(2000, now - this.tickedAt);
     this.tickedAt = now;
+    this.ease();
     if (this.stage === 'watching' && w?.role === 'host' && w.port?.moving && w.together) {
       const age = w.together.peerAgeMs;
       if (age !== null && age < PEER_SEEN_MS) this.togetherMs += since;

@@ -121,6 +121,10 @@ export function cardFor({ night, s, now, name, choose, hasVideo }: CardsProps): 
       </Card>
     ));
   }
+  // A jump, most of all while paused: the picture is still the old one, so say that the new one is coming.
+  if (now.loading === 'you') {
+    return card('jump', <Card role="status" small icon={spinner} title={t('jump.title')}>{body(t('jump.you', { time: formatTime(now.at) }))}</Card>);
+  }
   if (now.countdown !== null) {
     return card('countdown', <Card role="status" small title={t('resume.title', { n: now.countdown })}>{body(t('resume.body'))}</Card>, false);
   }

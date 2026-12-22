@@ -46,7 +46,7 @@ export const chatPlace = (page) => page.evaluate(() => {
   const top = stage.getBoundingClientRect().top + parseFloat(stage.style.getPropertyValue('--pic-top'));
   const end = top + parseFloat(stage.style.getPropertyValue('--pic-h'));
   const lane = document.querySelector('.layer-chat .chat-lane').getBoundingClientRect();
-  const parts = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat .chat-status > *, .layer-chat form')].map((el) => {
+  const parts = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form')].map((el) => {
     const r = el.getBoundingClientRect();
     return { line: el.classList.contains('chat-line'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, text: el.textContent.slice(0, 30) };
   }).filter((r) => r.right > r.left && (!r.line || (r.left < lane.right - 1 && r.bottom > lane.top + 1)));

@@ -156,7 +156,7 @@ export const STRINGS = {
   'lobby.notReadyBtn': 'Not ready after all',
   'lobby.startHint': 'Starts from the beginning. It goes full screen here, and on {name}’s laptop after their next key or click.', // changed: Chrome needs a press on each laptop
   'lobby.startKey': 'Press Enter to start.',
-  'lobby.readyKey': 'Shortcut: R',
+  'lobby.readyKey': 'Shortcut: R. It goes full screen, ready for the movie.',
   'lobby.whyStart': 'Start unlocks when you’ve picked a movie and {name} is here and ready.',
   'lobby.waitFor.movieAndThem': 'Waiting for: a movie, and {name}.',
   'lobby.waitFor.movie': 'Waiting for a movie.',
@@ -260,7 +260,7 @@ export const STRINGS = {
   'chat.placeholder': 'Message {name}',
   'chat.label': 'Message to {name}',
   'chat.send': 'Send',
-  'chat.hint': 'Enter to send. Esc to close.', // the lobby has no movie to keep playing
+  'chat.hint': 'Enter to send. Esc to close.',
   'chat.typing': '{name} is typing',
   'chat.tooLong': 'Messages can be up to 500 characters.',
 
@@ -270,6 +270,9 @@ export const STRINGS = {
   'watch.loading': 'Getting the movie ready…', // not in microcopy.md
   'watch.playerError': 'The movie could not start here. Trying again.', // not in microcopy.md
   'watch.backToLobby': 'Back to the lobby', // not in microcopy.md
+  'jump.title': 'Loading',
+  'jump.you': 'Getting the movie at {time}.',
+  'jump.them': '{name}’s laptop is loading {time}',
   'exit.button': 'Exit to the lobby',
   'exit.title': 'Exit the movie?',
   'exit.body': 'It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now.',
@@ -411,9 +414,8 @@ export const STRINGS = {
   'ctl.mute': 'Mute your voice (M)',
   'ctl.unmute': 'Unmute your voice (M)',
   'ctl.micBlocked': 'Microphone blocked. Show how to fix it',
-  'ctl.subs': 'Subtitles (C)',
-  'ctl.timing': 'Subtitle timing',
-  'ctl.timingLabel': 'Subtitle timing, shared with {name}',
+  'ctl.subs': 'Subtitles and their timing',
+  'ctl.timingLabel': 'Subtitles, and their timing for {name} and you',
   'ctl.chat': 'Chat (T)',
   'ctl.help': 'Keyboard shortcuts (?)',
   'ctl.fullscreen': 'Full screen (F)',
@@ -423,13 +425,28 @@ export const STRINGS = {
   'presence.muted': '{name} is muted',
   'presence.reconnecting': '{name} reconnecting',
   'presence.left': '{name} left',
-  'timing.title': 'Subtitle timing',
+  'timing.title': 'Subtitles',
+  'timing.show': 'Show subtitles on this laptop (C)',
+  'timing.none': 'No subtitles yet. Add a file in Settings (S).',
+  'timing.label': 'Timing',
   'timing.back': 'Back to the controls',
   'timing.hintLater': 'Showing {n} s later',
   'timing.hintEarlier': 'Showing {n} s earlier',
   'timing.hintZero': 'As the file says',
   'timing.shared': '{name} sees the same timing. Shortcut: [ and ]',
   'timing.done': 'Done',
+  'conn.label': 'Connection',
+  'conn.ahead': 'Loaded ahead',
+  'conn.aheadThem': 'Loaded ahead on {name}’s laptop',
+  'conn.speed': 'Speed now',
+  'conn.need': 'The movie needs',
+  'conn.mbps': '{n} Mbps',
+  'conn.sec': '{s} s',
+  'conn.min': '{m} min {s} s',
+  'conn.toEnd': 'Up to the end',
+  'conn.plenty': 'Plenty is loaded. A slow moment won’t stop the movie.',
+  'conn.fine': 'It loads as fast as it needs to.',
+  'conn.short': 'Slower than the movie needs. It may stop to catch up.',
   'note.muted': 'You muted. Press M to talk.',
   'note.unmuted': 'You’re talking again',
   'buffer.title': 'Catching up',
@@ -510,7 +527,6 @@ export const STRINGS = {
   'details.title': 'Something not working?', // not in microcopy.md
   'details.hint': 'A technical report for whoever looks after this site. It has no chat, names, movie name or room key.', // not in microcopy.md
 
-  'chat.hintWatching': 'Enter to send. Esc to close. The movie keeps playing.', // chat.hint; the lobby’s has no movie
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

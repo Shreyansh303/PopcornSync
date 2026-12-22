@@ -60,9 +60,7 @@ export interface Chip {
 export function TopBar({ title, chips, onExit }: { title: string; chips: Chip[]; onExit: () => void }) {
   return (
     <header className="player-top">
-      <button type="button" className="btn btn--secondary btn--sm player-exit" title={t('exit.button')} onClick={onExit}>
-        <Icon name="back" small /><span className="player-exit__label">{t('exit.button')}</span>
-      </button>
+      <button type="button" className="icon-btn player-exit" aria-label={t('exit.button')} title={t('exit.button')} onClick={onExit}><Icon name="exit" /></button>
       <h1 id="lobby-h" className="player-top__title mq">{title}</h1>
       <div className="topbar__spacer" />
       <ul className="presence" aria-label={t('ctl.presence')}>

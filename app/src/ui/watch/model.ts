@@ -1,6 +1,7 @@
 // What the watching screen makes of the sync session and the room: which card, which note. Pure.
 import { formatTime, noteText, type SyncNote } from '../../sync/notes.ts';
 import type { SyncPhase } from '../../sync/session.ts';
+import { t } from '../strings.ts';
 import type { Note } from './timing.ts';
 
 /** The other side's position messages come once a second; older than this, they are not watching. */
@@ -59,6 +60,41 @@ export function mergeRanges(ranges: readonly (readonly [number, number])[], gapS
     else out.push([from, to]);
   }
   return out;
+}
+
+/** What the globe in the controls shows. */
+export interface ConnectionNow {
+  /** It is about the other laptop: this one has the file. */
+  theirs: boolean;
+  /** Seconds loaded from where the movie stands, or null while unknown. */
+  aheadSec: number | null;
+  /** The rest of the movie is loaded. */
+  toEnd: boolean;
+  /** Bytes per second of the movie on their way now, and what it needs on average. */
+  bps: number;
+  needBps: number | null;
+}
+
+/** More than this ahead: a slow moment cannot stop the movie. */
+const PLENTY_SEC = 60;
+/** Less than this, with less coming in than it needs: it may stop. */
+const SHORT_SEC = 30;
+
+export function connectionState(n: ConnectionNow): 'plenty' | 'fine' | 'short' {
+  if (n.toEnd || (n.aheadSec ?? 0) >= PLENTY_SEC) return 'plenty';
+  return n.needBps !== null && n.aheadSec !== null && n.aheadSec < SHORT_SEC && n.bps < n.needBps ? 'short' : 'fine';
+}
+
+export const mbps = (bytesPerSec: number): string => {
+  const n = (bytesPerSec * 8) / 1e6;
+  return n > 0 && n < 9.95 ? n.toFixed(1) : String(Math.round(n));
+};
+
+export function aheadText(n: ConnectionNow): string {
+  if (n.toEnd) return t('conn.toEnd');
+  if (n.aheadSec === null) return '–';
+  const sec = Math.max(0, Math.floor(n.aheadSec));
+  return sec < 60 ? t('conn.sec', { s: sec }) : t('conn.min', { m: Math.floor(sec / 60), s: sec % 60 });
 }
 
 export interface Picture {

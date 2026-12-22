@@ -24,6 +24,8 @@ export interface SyncNow {
   waiting: 'you' | 'them' | null;
   /** ...for over 10 s. */
   detail: boolean;
+  /** Paused, or between a jump and playing on: who is still loading that spot (once it takes a moment). */
+  loading: 'you' | 'them' | null;
   /** "Back in {n}", or null. */
   countdown: number | null;
   /** What has been wrong between the two for longer than a reload takes. */
@@ -37,7 +39,10 @@ export interface SyncNow {
   at: number;
 }
 
-const STILL: SyncNow = { phase: 'paused', playing: true, waiting: null, detail: false, countdown: null, trouble: null, left: false, waitChosen: false, solo: false, at: 0 };
+const STILL: SyncNow = { phase: 'paused', playing: true, waiting: null, detail: false, loading: null, countdown: null, trouble: null, left: false, waitChosen: false, solo: false, at: 0 };
+
+/** A jump to a spot already on this laptop is done before this: nothing is said about it. */
+const LOADING_MS = 400;
 
 export function useSync(together: WatchTogether | null, s: NightSnapshot): SyncNow {
   const [now, setNow] = useState(STILL);
@@ -46,6 +51,8 @@ export function useSync(together: WatchTogether | null, s: NightSnapshot): SyncN
   const linked = useRef(s.linked);
   linked.current = s.linked;
   const watching = s.stage === 'watching';
+  /** Since when somebody has been loading (performance.now()). */
+  const loadingSince = useRef<number | null>(null);
 
   useEffect(() => {
     if (!together) return setNow(STILL);
@@ -59,11 +66,14 @@ export function useSync(together: WatchTogether | null, s: NightSnapshot): SyncN
       // Settled once, when the card's reason appears: a minute of silence, or they left.
       if (wrong !== 'lost') left.current = null;
       else left.current ??= age < 50_000;
+      if (view.loading === null) loadingSince.current = null;
+      else loadingSince.current ??= local;
       const next: SyncNow = {
         phase: view.phase,
         playing: session.state.playing,
         waiting: view.waiting,
         detail: view.heldSince !== null && shared - view.heldSince >= DETAIL_MS,
+        loading: loadingSince.current !== null && local - loadingSince.current >= LOADING_MS ? view.loading : null,
         countdown: view.phase === 'countdown' && view.startsAt !== null ? countdown(view.startsAt, shared) : null,
         trouble: grace.current.update(wrong !== null, local) ? wrong : null,
         left: left.current ?? false,
@@ -155,7 +165,12 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
  * Sets --pic-top and --pic-h on the stage from the video's own shape (the movie's, until the video says),
  * so that everything drawn over the picture is placed against the picture and not the window.
  */
-export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLike & { videoWidth?: number; videoHeight?: number }) | null, movie: { width: number; height: number } | null) {
+/** From this width on, the controls and the chat fit beside each other under the picture. */
+const BESIDE_PX = 1160;
+
+/** Places the picture for the styles. True: there is a black bar under it, wide enough for the controls and the chat. */
+export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLike & { videoWidth?: number; videoHeight?: number }) | null, movie: { width: number; height: number } | null): boolean {
+  const [beside, setBeside] = useState(false);
   const width = movie?.width ?? 0;
   const height = movie?.height ?? 0;
   useLayoutEffect(() => {
@@ -170,6 +185,7 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
       const room = linesInBar(bar);
       el.toggleAttribute('data-bar', room !== null);
       el.toggleAttribute('data-bar-thin', room?.writing === 0);
+      setBeside(room !== null && el.clientWidth >= BESIDE_PX);
       el.style.setProperty('--bar', `${bar}px`);
       el.style.setProperty('--bar-lines', String(room?.lines ?? 0));
       el.style.setProperty('--bar-lines-writing', String(room?.writing ?? 0));
@@ -185,6 +201,7 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
       video?.removeEventListener('resize', place);
     };
   }, [stage, video, width, height]);
+  return beside;
 }
 
 /** Messages that came while the tab could not be seen, counted in its title. */

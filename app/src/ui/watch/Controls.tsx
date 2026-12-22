@@ -1,4 +1,4 @@
-// The control bar (D1) and the timing bar it turns into (D10), with the seek bar.
+// The control bar (D1) and the subtitles bar it turns into (D10), with the seek bar.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { STEP_MS } from '../../subs/keys.ts';
 import type { SubsSession } from '../../subs/session.ts';
@@ -6,7 +6,8 @@ import { formatTime } from '../../sync/notes.ts';
 import { Icon } from '../icons.tsx';
 import { PanelButtons } from '../screens/Panels.tsx';
 import { t } from '../strings.ts';
-import { mergeRanges } from './model.ts';
+import { Connection } from './Connection.tsx';
+import { mergeRanges, type ConnectionNow } from './model.ts';
 
 export interface SeekSource {
   position(): number | null;
@@ -96,6 +97,7 @@ export interface Control {
   toggleVolume(): void;
   toggleMic(): void;
   toggleSubs(): void;
+  connection(): ConnectionNow;
   openTiming(keyboard: boolean): void;
   closeTiming(keyboard: boolean): void;
   toggleChat(): void;
@@ -117,19 +119,25 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
   return (
     <>
       <SeekBar source={seek} duration={duration} />
-      {c.timing && c.offsetMs !== null ? (
+      {c.timing ? (
         <div className="controls__row timing-row" role="group" aria-label={t('ctl.timingLabel', { name })}>
           <button type="button" className="icon-btn" data-timing="back" aria-label={t('timing.back')} title={t('timing.back')} onClick={(e) => c.closeTiming(e.detail === 0)}><Icon name="back" /></button>
           <span className="timing-row__label mq">{t('timing.title')}</span>
-          {icon(t('timing.earlier'), 'minus', () => subs.nudge(-STEP_MS))}
-          <output className="timing-row__value tnum" aria-live="polite">{signed(offset)}</output>
-          {icon(t('timing.later'), 'plus', () => subs.nudge(STEP_MS))}
-          <span className="timing-row__hint">
-            {offset === 0 ? t('timing.hintZero') : t(offset > 0 ? 'timing.hintLater' : 'timing.hintEarlier', { n: (Math.abs(offset) / 1000).toFixed(1) })}
-          </span>
-          <button type="button" className="btn btn--ghost btn--sm" aria-disabled={offset === 0} onClick={() => offset !== 0 && subs.resetTiming()}>{t('timing.reset')}</button>
+          <button type="button" className="switch" role="switch" aria-checked={c.subsOn} aria-label={t('timing.show')} title={t('timing.show')} onClick={c.toggleSubs} />
+          {c.offsetMs === null ? <span className="timing-row__none">{t('timing.none')}</span> : (
+            <>
+              <span className="timing-row__of">{t('timing.label')}</span>
+              {icon(t('timing.earlier'), 'minus', () => subs.nudge(-STEP_MS))}
+              <output className="timing-row__value tnum" aria-live="polite">{signed(offset)}</output>
+              {icon(t('timing.later'), 'plus', () => subs.nudge(STEP_MS))}
+              <span className="timing-row__hint">
+                {offset === 0 ? t('timing.hintZero') : t(offset > 0 ? 'timing.hintLater' : 'timing.hintEarlier', { n: (Math.abs(offset) / 1000).toFixed(1) })}
+              </span>
+              <button type="button" className="btn btn--ghost btn--sm" aria-disabled={offset === 0} onClick={() => offset !== 0 && subs.resetTiming()}>{t('timing.reset')}</button>
+            </>
+          )}
           <div className="controls__spacer" />
-          <span className="timing-row__shared"><Icon name="users" small />{t('timing.shared', { name })}</span>
+          {c.offsetMs !== null && <span className="timing-row__shared"><Icon name="users" small />{t('timing.shared', { name })}</span>}
           <button type="button" className="btn btn--primary btn--sm" onClick={(e) => c.closeTiming(e.detail === 0)}>{t('timing.done')}</button>
         </div>
       ) : (
@@ -143,13 +151,11 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
             onPointerUp={(e) => (e.currentTarget.closest('.player') as HTMLElement | null)?.focus()} />
           {icon(micLabel, c.mic === 'on' ? 'mic' : 'micOff', c.toggleMic, { pressed: c.mic === 'muted', alert: c.mic === 'blocked' })}
           <div className="controls__spacer" />
-          {icon(t('ctl.subs'), 'cc', c.toggleSubs, { pressed: c.subsOn })}
-          <button type="button" className="timing-btn" data-timing="open" aria-expanded={false} aria-label={t('ctl.timingLabel', { name })}
-            disabled={c.offsetMs === null} onClick={(e) => c.openTiming(e.detail === 0)}>
-            <span className="timing-btn__label">{t('ctl.timing')}</span> <span className="timing-btn__value tnum">{signed(offset)}</span>
-          </button>
+          <button type="button" className={c.subsOn ? 'icon-btn' : 'icon-btn is-off'} data-timing="open" aria-expanded={false} aria-label={t('ctl.subs')} title={t('ctl.subs')}
+            onClick={(e) => c.openTiming(e.detail === 0)}><Icon name="cc" /></button>
           {icon(t('ctl.chat'), 'chat', c.toggleChat, { pressed: c.chatOpen })}
           <PanelButtons />
+          <Connection read={c.connection} name={name} />
           {icon(t('ctl.help'), 'keyboard', c.toggleHelp, { pressed: c.helpOpen })}
           {icon(t(c.full ? 'ctl.exitFullscreen' : 'ctl.fullscreen'), c.full ? 'fullscreenExit' : 'fullscreen', c.toggleFull)}
         </div>

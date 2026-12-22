@@ -96,6 +96,32 @@ describe('the lobby', () => {
     await w.until('both playing', () => playing(again) && playing(b), 20_000);
   });
 
+  it('eases off once plenty is loaded on the other laptop, and goes flat out again at a jump', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.ready(a, b);
+    a.night.start();
+    await w.until('both playing', () => playing(a) && playing(b), 20_000);
+    await w.clock.run(3000);
+    expect(a.stand.limits).toBeUndefined();
+    expect(a.night.connection()).toMatchObject({ theirs: true, aheadSec: 10, toEnd: false });
+    b.stand.lead = 90;
+    await w.until('easing off', () => a.stand.limits?.length === 1);
+    expect(a.stand.limits![0]).toBeCloseTo(1.6 * 2.5e6);
+    expect(a.night.connection().aheadSec).toBe(90);
+    expect(b.night.connection()).toMatchObject({ theirs: false, aheadSec: 90 });
+    b.stand.lead = 5;
+    const asked = w.clock.now();
+    a.night.parts().together!.session.seek(300);
+    await w.until('flat out', () => a.stand.limits?.length === 2);
+    expect(a.stand.limits![1]).toBeNull();
+    expect(w.clock.now() - asked).toBeLessThanOrEqual(1200);
+    b.stand.lead = 295; // from 5:00 to the end
+    await w.until('up to the end', () => a.night.connection().toEnd);
+    expect(b.stand.limits).toBeUndefined(); // only the one who sends
+  });
+
   it('warns about a slow link until told to stream anyway, and measures once a movie', async () => {
     const w = nightWorld();
     const a = w.open('maker');

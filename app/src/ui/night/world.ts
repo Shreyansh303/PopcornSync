@@ -78,6 +78,10 @@ export interface Stand {
   fail?: () => void;
   /** Bytes per second the connection test reports. */
   speed: number | null;
+  /** Seconds loaded ahead on this laptop (as the viewer). */
+  lead?: number;
+  /** The limits set on the movie, in order. */
+  limits?: (number | null)[];
   autoplayBlocked: boolean;
   tests: number;
   chat?: ChatSession;
@@ -157,7 +161,7 @@ export function nightWorld() {
         return {
           ...p,
           dispose: () => (stand.closeMs ? new Promise<void>((done) => clock.setTimeout(() => (close(), done()), stand.closeMs!)) : close()),
-          leadSec: () => 10,
+          leadSec: () => stand.lead ?? 10,
           disk,
         } satisfies ViewerMovie;
       },
@@ -168,6 +172,7 @@ export function nightWorld() {
         stand.tests++;
         return stand.speed;
       },
+      limit: (bps) => void (stand.limits ??= []).push(bps),
       voice: () => null,
       chat: () => stand.chat ?? null,
       micGranted: async () => false,

@@ -126,6 +126,11 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       return nothingStored(await opfsRoot());
     },
     network: () => ({ room: room.stats(), log: room.log.entries() }),
+    limit: (bps) => room.limitRate('easy', bps),
+    speeds: () => {
+      const link = room.link?.stats();
+      return { in: link?.recvBps ?? 0, out: link?.sendBps ?? 0 };
+    },
     failed(error, source, stopped) {
       if (stopped) pageErrors.stop(error, source);
       else pageErrors.note(error, source);
@@ -155,6 +160,10 @@ export interface NightHook {
   backToLobby(): void;
   /** The room's connection log (no names or keys in it). */
   netLog(): readonly LogEntry[];
+  /** What the globe in the controls shows. */
+  connection(): ReturnType<Night['connection']>;
+  /** Everything measured, and the windows asked for and not here yet: for a check that got stuck. */
+  report(): unknown;
 }
 
 declare global {
@@ -185,6 +194,8 @@ export function createNight(joined: Joined): Night {
     start: () => night.start(),
     backToLobby: () => night.backToLobby(),
     netLog: () => joined.room.log.entries(),
+    connection: () => night.connection(),
+    report: () => ({ ...night.diagnostics(), asked: joined.room.link?.outstanding().map((o) => ({ ...o, ...joined.room.progressOf(o.id) })) ?? [] }),
   };
   const night = new Night(joined.room, joined.role === 'host' ? 'maker' : 'joiner', {
     ...deps,

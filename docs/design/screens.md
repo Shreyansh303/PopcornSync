@@ -49,8 +49,10 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | Jump note | D7 | "Jumped back to 1:02:40 from 1:12:03". |
 | Both paused, catching up | D8 | Who's waiting, progress ring, a way out after 10 s. |
 | Resume countdown | D9 | "Back in 2". |
-| Subtitle timing, shared | D10 | The control bar becomes the timing bar. |
-| Exit to the lobby | - | Top left, with the controls and with every card. Asks first while the movie is playing for both; at once when it can't go on. |
+| Subtitles and their timing, shared | D10 | The one subtitles button turns the control bar into the subtitles bar: the switch (just for you) and the timing (for both). |
+| Connection | - | A globe in the control bar. Hover or focus shows what is loaded ahead, the speed now and what the movie needs. A rose dot when it is too slow and little is loaded. |
+| Loading a jump | - | While the movie stands still: a small card on the laptop that is loading, a line at the top on the other. |
+| Exit to the lobby | - | An icon, top left, with the controls and with every card. Asks first while the movie is playing for both; at once when it can't go on. |
 | Voice: speaking, muted | D11 | Ring on the talking person's chip. |
 | Microphone blocked | D12 | Steps that work in full screen. |
 | Reconnecting | D13 | Paused for both. |
@@ -108,9 +110,9 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 - **Picture.** The video is letterboxed to its own shape inside the window. The app knows the picture rectangle and exposes it to CSS as `--pic-top` and `--pic-h`. All overlay positions are relative to the picture, not the window, so they stay right for 2.39:1, 1.85:1 and 16:9 films.
 - **Subtitle zone.** The bottom 20% of the picture. Nothing goes there except subtitles and, while it's showing, the control bar. "Show subtitle zone" on the mockup pages draws it.
 - **Notes** (who did it, warnings) sit top-centre, 92 px from the top of the window. For wide films that's in the black bar; for 16:9 it's over the top of the picture, well away from subtitles.
-- **Chat** is plain lines without boxes, 40 px from the right edge: a small ticket in the person's colour, the name, the words. The picture never moves for it. A wide movie leaves a black bar under the picture, and the chat stands there, at the bottom right. While the controls show, the newest line stands in the free middle of their buttons; writing a message does not bring the controls up. With no bar (a movie that fills the screen) it goes over the picture, its bottom 16 px above the subtitle zone, with a dark edge round the letters. At most three messages, and only as many as fit; new ones push old ones up. The lobby and the end screen keep the filled tickets.
+- **Chat** is plain lines without boxes, 40 px from the right edge: a small ticket in the person's colour, the name, the words. The picture never moves for it. A wide movie leaves a black bar under the picture, and the chat stands there, at the bottom right. The controls end before it, so it stays where it is when they come and go. In a window under 1160 px, and while the pointer is on the controls, the newest line stands in the free middle of their buttons instead. Writing a message does not bring the controls up. With no bar (a movie that fills the screen) it goes over the picture, its bottom 16 px above the subtitle zone, with a dark edge round the letters. The box to write in closes by itself after 5 s without typing (20 s with a draft, which is kept). At most three messages, and only as many as fit; new ones push old ones up. The lobby and the end screen keep the filled tickets.
 - **State cards** (catching up, reconnecting, errors) sit centred at 42% of the picture height.
-- **Popovers** are never anchored to the control bar, because they would cover subtitles. Subtitle timing becomes a mode of the control bar (D10). Microphone help opens under your own chip at the top (D12). The shortcut list sits in the upper part of the screen (D19).
+- **Popovers** are never anchored to the control bar, because they would cover subtitles, except the globe's small card at the right end, and only while the pointer or the focus is on it. The subtitles' switch and timing become a mode of the control bar (D10). Microphone help opens under your own chip at the top (D12). The shortcut list sits in the upper part of the screen (D19).
 - **Panels** (chat history, settings) push the picture left and shrink it to fit, instead of covering it (E1 to E6). Subtitles scale with the picture height, so they shrink with it.
 - **Subtitles** are sized as a fraction of the picture height: 5.1%, 6.3% (default), 7.8% or 9.3%. That's 31, 38, 47 or 56 px on a 602 px tall picture.
 
@@ -153,6 +155,11 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 - Opening a panel moves focus to its first control. Closing it returns focus to whatever opened it.
 - Dialogs trap focus and start on the safe choice (E7, E8). Esc is the same as the safe choice.
 - The seek bar is a slider: ←/→ move 10 s, Page Up/Down 60 s, Home/End jump to the start or end. Its value is spoken as "1:12:03 of 1:58:42".
+
+### Full screen
+
+- Start and "I'm ready" both go full screen, in the lobby: Chrome allows it only on a press, and this is the last one it is sure to get on the laptop that does not press Start. "Not ready after all" leaves it.
+- Leaving the movie leaves full screen.
 
 ## Timings
 

@@ -114,9 +114,9 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       // Enter on a control is that control's.
       if (key === 'Enter' && (e.target as Element).closest?.('button, a, input, select')) return;
-      if (key === 'Enter' && night?.getSnapshot().start.allowed) night.start(); // as the line under Start says, wherever the focus is
+      if (key === 'Enter' && night?.getSnapshot().start.allowed) start(night); // as the line under Start says, wherever the focus is
       else if (key === 'm') pressMic(night);
-      else if (key === 'r') night?.setReady(!night.getSnapshot().ready.you);
+      else if (key === 'r') setReady(night, !night?.getSnapshot().ready.you);
       else if (key === 't' || key === 'Enter') {
         // With the history open, its box is the chat box (T23).
         const history = document.querySelector<HTMLInputElement>('[data-history-input]');
@@ -268,16 +268,41 @@ function People({ record, session, snapshot: s, inviteLink }: { record: RoomReco
   return <ul className="people" aria-label={t('lobby.who')}>{ticket('maker')}{ticket('joiner')}</ul>;
 }
 
+/** Not `player`, which is not there yet: the whole page, and the player fills it when it comes. */
+const goFull = () => {
+  if (!document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => {});
+};
+
+/** Whoever presses it, also when both press at once and the other one's counts. */
+function start(night: Night | null): void {
+  if (!night?.getSnapshot().start.allowed) return;
+  goFull();
+  night.start();
+}
+
+/**
+ * Ready is the last press Chrome is sure to get on this laptop before the movie starts, and it only goes
+ * full screen on a press: so the page goes there now, and is there when the other person presses Start.
+ */
+function setReady(night: Night | null, ready: boolean): void {
+  if (!night) return;
+  night.setReady(ready);
+  const now = night.getSnapshot();
+  if (now.role !== 'viewer') return;
+  if (now.ready.you) goFull();
+  else if (!ready && !now.ready.you && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+
 /** Why, the one button, and what it waits for. */
 function Actions({ night, snapshot: s, name, present }: { night: Night | null; snapshot: NightSnapshot; name: string; present: boolean }) {
-  const start = useRef<HTMLButtonElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const readyButton = useRef<HTMLButtonElement>(null);
   const allowed = s.start.allowed;
   const getReady = s.role === 'viewer' && !s.ready.you;
 
   // C3: both ready, Start has the focus.
   useLayoutEffect(() => {
-    if (allowed && !isTextField(document.activeElement) && !document.querySelector('dialog[open]') && !document.activeElement?.closest('.panel')) start.current?.focus();
+    if (allowed && !isTextField(document.activeElement) && !document.querySelector('dialog[open]') && !document.activeElement?.closest('.panel')) startButton.current?.focus();
   }, [allowed]);
 
   if (s.stage === 'countdown') return <div className="lobby-actions" />;
@@ -292,7 +317,7 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
     return (
       <div className="lobby-actions">
         <p className="why">{present && s.mic === 'on' && s.muted ? t('lobby.muted', { name }) : t('lobby.viewerHint')}</p>
-        <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => night?.setReady(true)}>
+        <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => setReady(night, true)}>
           <Icon name="check" />{t('lobby.ready')}
         </button>
         <p className="fine">{can ? t('lobby.readyKey') : waitingText}</p>
@@ -307,12 +332,12 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
   return (
     <div className="lobby-actions">
       <p className="why">{why}</p>
-      <button ref={start} type="button" className="btn btn--primary btn--lg" disabled={!allowed} aria-describedby="start-why" onClick={() => night?.start()}>
+      <button ref={startButton} type="button" className="btn btn--primary btn--lg" disabled={!allowed} aria-describedby="start-why" onClick={() => start(night)}>
         {t('lobby.start')}
       </button>
       <p id="start-why" className="fine">
         {allowed ? t('lobby.startKey') : waitingText}
-        {s.role === 'viewer' && <> <button type="button" className="link-btn" onClick={() => night?.setReady(false)}>{t('lobby.notReadyBtn')}</button></>}
+        {s.role === 'viewer' && <> <button type="button" className="link-btn" onClick={() => setReady(night, false)}>{t('lobby.notReadyBtn')}</button></>}
       </p>
     </div>
   );

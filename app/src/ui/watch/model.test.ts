@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncNote } from '../../sync/notes.ts';
-import { linesInBar, mergeRanges, PEER_FRESH_MS, pictureIn, split, syncNote, troubleOf, type Seats } from './model.ts';
+import { aheadText, connectionState, linesInBar, mbps, mergeRanges, PEER_FRESH_MS, pictureIn, split, syncNote, troubleOf, type Seats } from './model.ts';
 
 const seats: Seats = { me: 'a', them: 'b', name: 'Alex', you: 'You' };
 const action = (more: Partial<Extract<SyncNote, { type: 'action' }>>): SyncNote =>
@@ -62,5 +62,25 @@ describe('the chat in the bar under the picture', () => {
   it('is not used when the movie fills the screen', () => {
     expect(linesInBar(0)).toBeNull();
     expect(linesInBar(39)).toBeNull();
+  });
+});
+
+describe('the globe in the controls', () => {
+  const now = { theirs: false, aheadSec: 200, toEnd: false, bps: 5e6, needBps: 2.4e6 };
+  it('says whether the connection is enough', () => {
+    expect(connectionState(now)).toBe('plenty');
+    expect(connectionState({ ...now, bps: 0 })).toBe('plenty'); // nothing to fetch: what fits is loaded
+    expect(connectionState({ ...now, aheadSec: 12 })).toBe('fine');
+    expect(connectionState({ ...now, aheadSec: 12, bps: 2e6 })).toBe('short');
+    expect(connectionState({ ...now, aheadSec: 45, bps: 2e6 })).toBe('fine');
+    expect(connectionState({ ...now, aheadSec: 12, bps: 0, toEnd: true })).toBe('plenty');
+    expect(connectionState({ ...now, aheadSec: null, bps: 0 })).toBe('fine'); // an older page does not say
+  });
+  it('writes the numbers as people read them', () => {
+    expect([0, 1.1e6, 2.375e6, 6.4e6].map(mbps)).toEqual(['0', '8.8', '19', '51']);
+    expect(aheadText({ ...now, aheadSec: 42.9 })).toBe('42 s');
+    expect(aheadText(now)).toBe('3 min 20 s');
+    expect(aheadText({ ...now, toEnd: true })).toBe('Up to the end');
+    expect(aheadText({ ...now, aheadSec: null })).toBe('–');
   });
 });

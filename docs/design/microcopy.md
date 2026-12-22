@@ -156,7 +156,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.notReadyBtn | Not ready after all |
 | lobby.startHint | Starts from the beginning. It goes full screen on both laptops. |
 | lobby.startKey | Press Enter to start. |
-| lobby.readyKey | Shortcut: R |
+| lobby.readyKey | Shortcut: R. It goes full screen, ready for the movie. |
 | lobby.whyStart | Start unlocks when you’ve picked a movie and {name} is here and ready. |
 | lobby.waitFor.movieAndThem | Waiting for: a movie, and {name}. |
 | lobby.waitFor.movie | Waiting for a movie. |
@@ -288,7 +288,10 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.seek | Seek |
 | ctl.seekValue | {time} of {length} |
 | ctl.volume | Movie volume |
-| exit.button | Exit to the lobby |
+| jump.title | Loading |
+| jump.you | Getting the movie at {time}. |
+| jump.them | {name}’s laptop is loading {time} |
+| exit.button | Exit to the lobby (the label of an icon button) |
 | exit.title | Exit the movie? |
 | exit.body | It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now. |
 | exit.keep | Keep watching |
@@ -296,9 +299,8 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.mute | Mute your voice (M) |
 | ctl.unmute | Unmute your voice (M) |
 | ctl.micBlocked | Microphone blocked. Show how to fix it |
-| ctl.subs | Subtitles (C) |
-| ctl.timing | Subtitle timing |
-| ctl.timingLabel | Subtitle timing, shared with {name} |
+| ctl.subs | Subtitles and their timing |
+| ctl.timingLabel | Subtitles, and their timing for {name} and you |
 | ctl.chat | Chat (T) |
 | ctl.history | Chat history (H) |
 | ctl.settings | Settings (S) |
@@ -312,11 +314,31 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | presence.left | {name} left |
 | presence.asleep | {name} asleep |
 
-### Subtitle timing bar
+### Connection (the globe)
 
 | Key | String |
 |---|---|
-| timing.title | Subtitle timing |
+| conn.label | Connection |
+| conn.ahead | Loaded ahead |
+| conn.aheadThem | Loaded ahead on {name}’s laptop |
+| conn.speed | Speed now |
+| conn.need | The movie needs |
+| conn.mbps | {n} Mbps |
+| conn.sec | {s} s |
+| conn.min | {m} min {s} s |
+| conn.toEnd | Up to the end |
+| conn.plenty | Plenty is loaded. A slow moment won’t stop the movie. |
+| conn.fine | It loads as fast as it needs to. |
+| conn.short | Slower than the movie needs. It may stop to catch up. |
+
+### Subtitles bar
+
+| Key | String |
+|---|---|
+| timing.title | Subtitles |
+| timing.show | Show subtitles on this laptop (C) |
+| timing.none | No subtitles yet. Add a file in Settings (S). |
+| timing.label | Timing |
 | timing.back | Back to the controls |
 | timing.earlier | Show subtitles earlier, [ |
 | timing.later | Show subtitles later, ] |
