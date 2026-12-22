@@ -11,6 +11,7 @@ import { useCopy } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { cleanText, MAX_NAME } from '../text.ts';
 import { Confirm } from './Confirm.tsx';
+import { NewRoomDialog } from './NewRoom.tsx';
 import { usePanels } from './context.ts';
 import { useChat } from './History.tsx';
 import { PanelIcon } from './icons.tsx';
@@ -343,12 +344,11 @@ function Room() {
           }} />
       )}
       {asking === 'room' && (
-        <Confirm title={t('confirm.newRoom.title')} body={t('confirm.newRoom.body', { name })} keep={t('confirm.newRoom.cancel')} ok={t('confirm.newRoom.ok')}
-          onKeep={() => setAsking(null)}
-          onOk={() => {
+        <NewRoomDialog record={record} name={name} onKeep={() => setAsking(null)}
+          onMake={(room) => {
             setAsking(null);
             close();
-            onNewRoom();
+            onNewRoom(room);
           }} />
       )}
     </>

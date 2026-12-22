@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { RoomRecord } from '../record.ts';
+import type { NewRoom } from '../screens/Setup.tsx';
 import { panelKey, returnTarget, toggled, type PanelName, type Tab } from './rules.ts';
 
 export interface PanelData {
@@ -12,7 +13,7 @@ export interface PanelData {
   name: string;
   record: RoomRecord;
   inviteLink: string;
-  onNewRoom: () => void;
+  onNewRoom: (room: NewRoom) => void;
   onRename: (name: string) => void;
 }
 

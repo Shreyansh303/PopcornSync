@@ -57,6 +57,7 @@ html, body, #root { min-height: 100%; }
 .blocked { position: fixed; left: 16px; right: 16px; bottom: 12px; max-width: 760px; margin: 0 auto; background: var(--color-burgundy); z-index: var(--z-toast); }
 
 dialog.dialog { border: 0; margin: auto; width: min(560px, calc(100% - 32px)); }
+.dialog__form { display: flex; flex-direction: column; gap: 18px; }
 dialog.dialog::backdrop { background: var(--scrim-modal); }
 
 h1:focus { outline: none; } /* focused by the app for screen readers, not a control */

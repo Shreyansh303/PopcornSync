@@ -189,26 +189,32 @@ async function together() {
   await ann.keyboard.press('Enter');
   check('Enter on the safe choice keeps it too', (await saved(ann)).key === key && (await ann.getByRole('alertdialog').count()) === 0);
   await ann.keyboard.press('Enter');
-  await ann.keyboard.press('Tab');
-  await ann.keyboard.press('Enter');
+  const field = (id) => ann.locator(`#new-${id}`);
+  check('it asks for the names and the note, as they are now', (await field('you').inputValue()) === 'Ann' && (await field('them').inputValue()) === 'Robert');
+  await field('you').fill('  ');
+  await field('you').press('Enter');
+  check('not without a name', (await ann.locator('#new-empty').count()) === 1 && (await saved(ann)).key === key && (await ann.evaluate(() => document.activeElement?.id)) === 'new-you');
+  await field('you').fill('Annie');
+  await field('note').fill('Saturday then');
+  await field('note').press('Enter');
   check('a new room shows its new link', await shows(ann, 'send Robert the link'));
   const newKey = (await saved(ann)).key;
   keys.add(newKey);
   const newLink = await ann.locator('#invite-link').inputValue();
-  check('with a different key, and the names kept', newKey !== key && newLink.includes(newKey) && (await saved(ann)).them === 'Robert' && (await saved(ann)).me === 'Ann');
+  check('with a different key, the new name and the new note', newKey !== key && newLink.includes(newKey) && (await saved(ann)).them === 'Robert' && (await saved(ann)).me === 'Annie' && (await saved(ann)).note === 'Saturday then', newLink.slice(newLink.indexOf('&')));
   check('the friend who was connected finds nobody there', await status(bo2, 'Ann isn’t online'), await bo2.locator('body').innerText().then((t) => t.slice(0, 120)));
 
   // Bo opens the new link in the tab that shows the old room: only the hash changes.
   await bo2.evaluate((hash) => (location.hash = hash), newLink.slice(newLink.indexOf('#')));
-  check('another room’s link shows the invite in an open tab', await shows(bo2, 'Ann saved you a seat'));
+  check('another room’s link shows the invite in an open tab', await shows(bo2, 'Annie saved you a seat'));
   check('the saved room is kept until Join', (await saved(bo2)).key === key && (await bo2.locator('#invite-name').inputValue()) === 'Robert');
   check('it says that joining replaces the room', await says(bo2, 'You already have a room with Ann. Joining this one replaces it', 2000));
   await bo2.getByRole('button', { name: 'Keep my room' }).press('Enter');
   check('Keep my room keeps the old room', (await status(bo2, 'Ann isn’t online')) && (await saved(bo2)).key === key);
   await bo2.goto(newLink);
-  await shows(bo2, 'Ann saved you a seat');
+  await shows(bo2, 'Annie saved you a seat');
   await bo2.keyboard.press('Enter');
-  check('after Join both are in the new room', (await status(bo2, 'Connected to Ann')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
+  check('after Join both are in the new room', (await status(bo2, 'Connected to Annie')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
   check('and it replaced the saved one', (await saved(bo2)).key === newKey);
 
   // The invited one makes a room: the other's note is not theirs to send.
@@ -216,10 +222,10 @@ async function together() {
   await bo2.getByRole('tab', { name: 'Room and chat' }).click();
   await bo2.getByRole('button', { name: 'Make a new room' }).click();
   await bo2.getByRole('alertdialog').getByRole('button', { name: 'Make a new room' }).click();
-  await shows(bo2, 'send Ann the link');
+  await shows(bo2, 'send Annie the link');
   keys.add((await saved(bo2)).key);
   const bosLink = await bo2.locator('#invite-link').inputValue();
-  check('a new room by the invited one has their name and no note', bosLink.endsWith('&n=Robert&t=Ann'), bosLink.slice(bosLink.indexOf('&')));
+  check('a new room by the invited one has their name and no note', bosLink.endsWith('&n=Robert&t=Annie'), bosLink.slice(bosLink.indexOf('&')));
   check('the address bars hold no key', noKeyIn(await address(ann)) && noKeyIn(await address(bo2)));
 }
 

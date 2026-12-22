@@ -166,7 +166,7 @@ export function DesignedApp() {
           night={room.key === saved!.key ? session.night() : null}
           onRetry={() => { void session.leave().then(() => session.enter({ key: saved!.key, role: saved!.role, name: saved!.me })); }}
           inviteLink={inviteLink} noVideo={saved!.role === 'joiner' && check?.video === false} onNewLink={setLink}
-          onNewRoom={() => void make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.role === 'maker' ? saved!.note : '' }, saved)} /* the other's note is not this person's to send */
+          onNewRoom={(next) => void make(next, saved)}
           onRename={(me) => save({ ...saved!, me })} />
       )}
       {blocked && <div className="banner blocked" role="status"><p className="banner__text">{t('storage.blocked')}</p></div>}

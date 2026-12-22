@@ -1,13 +1,15 @@
 // E7 and E8. A modal dialog: the focus stays in it and starts on the safe choice; Esc is that choice.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
-export function Confirm({ title, body, keep, ok, onKeep, onOk }: {
+export function Confirm({ title, body, keep, ok, onKeep, onOk, children }: {
   title: string;
   body: string;
   keep: string;
   ok: ReactNode;
   onKeep: () => void;
   onOk: () => void;
+  /** Fields to fill in first. Enter in one of them is the other choice, not the safe one. */
+  children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
@@ -26,10 +28,13 @@ export function Confirm({ title, body, keep, ok, onKeep, onOk }: {
       onKeyDown={(e) => e.stopPropagation()}>
       <h2 id="confirm-h" className="dialog__title mq">{title}</h2>
       <p id="confirm-b" className="dialog__body">{body}</p>
-      <div className="dialog__actions">
-        <button ref={safe} type="button" className="btn btn--ink-outline" onClick={onKeep}>{keep}</button>
-        <button type="button" className="btn btn--ink" onClick={onOk}>{ok}</button>
-      </div>
+      <form className="dialog__form" noValidate onSubmit={(e) => { e.preventDefault(); onOk(); }}>
+        {children}
+        <div className="dialog__actions">
+          <button ref={safe} type="button" className="btn btn--ink-outline" onClick={onKeep}>{keep}</button>
+          <button className="btn btn--ink">{ok}</button>
+        </div>
+      </form>
     </dialog>
   );
 }

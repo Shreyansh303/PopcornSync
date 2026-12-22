@@ -17,6 +17,7 @@ import { MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
 import { PanelButtons, usePanels } from './Panels.tsx';
+import type { NewRoom } from './Setup.tsx';
 
 /** Alone this long, the one who came by a link is told the link may be old (F5). */
 export const OLD_LINK_AFTER_MS = 10 * 60_000;
@@ -80,7 +81,7 @@ export interface LobbyProps {
   inviteLink: string;
   /** This laptop can't play the movie (the viewer's side only). */
   noVideo: boolean;
-  onNewRoom: () => void;
+  onNewRoom: (room: NewRoom) => void;
   onNewLink: (link: InviteLink) => void;
   /** S, H and ?. */
   onPanel?: (panel: PanelName) => void;

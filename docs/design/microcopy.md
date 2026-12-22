@@ -533,6 +533,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.newRoomBtn | Make a new room |
 | confirm.newRoom.title | Make a new room? |
 | confirm.newRoom.body | {name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays. |
+| (fields) | The first room's three, filled in as they are now: setup.youLabel, setup.themLabel, setup.noteLabel |
 | confirm.newRoom.cancel | Keep this room |
 | confirm.newRoom.ok | Make a new room |
 | confirm.chat.title | Delete all {count} messages? |
