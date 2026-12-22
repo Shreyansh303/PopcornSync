@@ -66,7 +66,7 @@ export interface VoiceConfig {
   levelEveryMs: number;
   /** Mic and mute state message resent this often (besides on change and on every link). */
   stateEveryMs: number;
-  /** The viewer adds its track this long after a link comes up, so the two offers do not cross (glare). */
+  /** The viewer adds its track this long after a link comes up, so the two offers seldom cross. What it hears meanwhile plays that much late at first. */
   viewerAttachDelayMs: number;
 }
 
@@ -94,5 +94,5 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   statsEveryMs: 1000,
   levelEveryMs: 100,
   stateEveryMs: 5000,
-  viewerAttachDelayMs: 700,
+  viewerAttachDelayMs: 150,
 };

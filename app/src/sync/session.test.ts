@@ -585,6 +585,34 @@ describe('sync session', () => {
     });
   });
 
+  it('the host alone, before the other side ever watched: a jump and a loading wait both resume', () => {
+    const p = createPair();
+    p.run(1000);
+    p.host.session.play();
+    p.run(3000);
+    expect(p.host.session.view.phase).toBe('playing');
+    p.host.session.seek(600);
+    p.run(5000);
+    expect(p.host.session.view.phase).toBe('playing');
+    expect(p.host.player.position()).toBeGreaterThan(600);
+    p.host.player.starve(3000);
+    p.run(8000);
+    expect(p.host.session.view.phase).toBe('playing');
+    expect(p.host.player.playing).toBe(true);
+    // The other side then starts watching: together from where the host is.
+    p.connect();
+    p.run(8000);
+    expect(p.viewer.session.view.phase).toBe('playing');
+    expect(p.gap()).toBeLessThan(0.05);
+    expect(sameState(p)).toBe(true);
+    // From now on a lost link waits for them again.
+    p.cut();
+    p.run(8000);
+    expect(p.host.session.view.phase).toBe('reconnecting');
+    expect(p.host.player.playing).toBe(false);
+    p.dispose();
+  });
+
   it('reports resume skew', () => {
     console.log(`[metrics] resume skew between the two players over ${resumeSkews.length} resumes: max ${Math.max(...resumeSkews).toFixed(2)} ms, mean ${(resumeSkews.reduce((a, b) => a + b, 0) / resumeSkews.length).toFixed(2)} ms`);
     expect(resumeSkews.length).toBeGreaterThan(5);

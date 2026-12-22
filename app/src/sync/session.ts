@@ -1000,13 +1000,17 @@ export class SyncSession {
     }
   }
 
-  /** Host: lift a hold once both sides can play (or the host alone, when it chose to carry on alone). */
+  /**
+   * Host: lift a hold once both sides can play, or the host alone: when it chose to carry on alone, or when
+   * nobody has watched with it yet.
+   */
   private checkRelease(): void {
     if (this.role !== 'host') return;
     const s = this.st;
     if (!s.hold || this.player.waiting) return;
     const ps = this.peerStatus;
-    const peerOk = this.solo || (this.linked && this.peerSynced && ps !== null && !ps.waiting && ps.ep === s.ep && ps.ver === s.ver);
+    const alone = this.solo || (!this.linked && !this.everLinked);
+    const peerOk = alone || (this.linked && this.peerSynced && ps !== null && !ps.waiting && ps.ep === s.ep && ps.ver === s.ver);
     if (!peerOk) return;
     this.issue('release', { cd: s.playing && s.hold.why !== 'seek' }, true);
   }
