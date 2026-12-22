@@ -164,6 +164,9 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.waitFor.ready | Waiting for {name} to say they’re ready. |
 | lobby.waitFor.download | Not enough has arrived yet to play without stopping. |
 | lobby.talkNow | You can talk now. Your voice is on and {name} can hear you. |
+| lobby.muted | You’re muted. {name} can’t hear you until you press M. |
+| lobby.mute | Mute (M) |
+| lobby.unmute | Unmute (M) |
 | lobby.viewerHint | When you’re both ready, either of you can start. You can talk now. |
 | lobby.countdown | Starting in {n} |
 | lobby.startedBy | {name} started the movie (note, on the other laptop) |
@@ -285,6 +288,11 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.seek | Seek |
 | ctl.seekValue | {time} of {length} |
 | ctl.volume | Movie volume |
+| exit.button | Exit to the lobby |
+| exit.title | Exit the movie? |
+| exit.body | It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now. |
+| exit.keep | Keep watching |
+| exit.ok | Exit for both |
 | ctl.mute | Mute your voice (M) |
 | ctl.unmute | Unmute your voice (M) |
 | ctl.micBlocked | Microphone blocked. Show how to fix it |

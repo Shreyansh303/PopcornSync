@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { buildSyntheticMkv } from '../src/test/synthMkv.ts';
-import { intruders } from './subtitle-zone.mjs';
+import { chatPlace, intruders } from './subtitle-zone.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4205);
@@ -433,8 +433,56 @@ async function zones() {
     await plays(ann, true);
   }
   await ann.evaluate(() => document.exitFullscreen().catch(() => {}));
-  await ann.setViewportSize({ width: 1280, height: 720 });
+
+  // A wide movie: the chat stays in the black bar, off the picture, whatever happens.
+  await shape(ann, [3840, 1608]);
   await ann.keyboard.press('Escape');
+  const place = async (name, lines) => {
+    const p = await chatPlace(ann);
+    check(`chat: ${name}`, p.lines >= lines && !p.onPicture.length && !p.cut.length && !p.offScreen.length, p);
+  };
+  const say = async (page, words) => {
+    await page.keyboard.press('t');
+    await page.locator('.layer-chat input').fill(words);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+  };
+  const controlsShow = (on) => until(async () => (await ann.locator('.player.has-controls').count()) === (on ? 1 : 0), 5000);
+  const movie = () => ann.evaluate(() => JSON.stringify(document.querySelector('.player__video').getBoundingClientRect()));
+  for (const [w, h] of [[1440, 900], [1536, 864], [1280, 720]]) {
+    await ann.setViewportSize({ width: w, height: h });
+    const before = await movie();
+    await say(ann, 'was that the same house');
+    await say(bo, 'no that one had the blue door');
+    await says(ann, 'the blue door');
+    await controlsShow(false);
+    await place(`${w}x${h}, two short ones`, 2);
+    if (w === 1440) await shot(ann, 'D3-chat-bar');
+    await ann.mouse.move(300 + Math.random() * 50, 200);
+    await controlsShow(true);
+    await place(`${w}x${h}, the newest beside the buttons while the controls show`, 1);
+    if (w === 1440) await shot(ann, 'D3-chat-controls');
+    await say(ann, says500(9));
+    await controlsShow(false);
+    await place(`${w}x${h}, a very long one`, 1);
+    await ann.keyboard.press('t');
+    await ann.keyboard.type('writing');
+    await sleep(300);
+    await place(`${w}x${h}, writing`, 1);
+    if (w === 1440) await shot(ann, 'D4-chat-writing');
+    await bo.evaluate(() => document.querySelector('.player').focus());
+    await bo.keyboard.press(' ');
+    await plays(ann, false);
+    check('chat: paused, the controls leave the bar to the one writing', await controlsShow(false));
+    await place(`${w}x${h}, writing while paused`, 0);
+    check('chat: the picture never moved', (await movie()) === before);
+    await bo.keyboard.press(' ');
+    await plays(ann, true);
+    await ann.keyboard.press('Control+a');
+    await ann.keyboard.press('Delete');
+    await ann.keyboard.press('Escape');
+  }
+  await ann.setViewportSize({ width: 1280, height: 720 });
   await shape(ann, [3840, 1608]);
 
   // The panel beside the picture.
@@ -502,7 +550,7 @@ async function zones() {
   await ann.keyboard.press('m');
   await ann.keyboard.press('m');
   await until(async () => (await ann.locator('.note').count()) === 1, 4000);
-  const motion = await ann.evaluate(() => [...document.querySelectorAll('.note, .bubble, .player__chrome, .controls, .seek__track')].map((e) => {
+  const motion = await ann.evaluate(() => [...document.querySelectorAll('.note, .chat-line, .player__chrome, .controls, .seek__track')].map((e) => {
     const c = getComputedStyle(e);
     const still = (list) => list.split(',').every((d) => parseFloat(d) === 0);
     return (c.animationName === 'none' || still(c.animationDuration)) && (c.transitionProperty === 'none' || still(c.transitionDuration)) ? null : e.className;
@@ -544,6 +592,52 @@ async function zones() {
   check('the pause button during "Back in" keeps it paused, as the card says', !(await sync(ann)).playing && !(await sync(bo)).moving, [await sync(ann), await sync(bo)]);
   await ann.keyboard.press(' ');
   check('Space plays again', (await moving(ann)) && (await moving(bo)));
+}
+
+/** The way out, from either laptop, and when the movie can't play. */
+async function exits() {
+  const { ann, bo } = await watching();
+  const way = (page) => page.getByRole('button', { name: 'Exit to the lobby' });
+  const seen = (page) => page.evaluate(() => {
+    const b = document.querySelector('.player-exit');
+    if (!b || b.closest('.is-hidden')) return false;
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  const inLobby = async () => (await is(ann, (s) => s.stage === 'lobby', 8000)) && (await is(bo, (s) => s.stage === 'lobby', 8000));
+  const asked = (page) => page.locator('dialog[open]').count();
+  await bo.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+  await until(async () => !(await seen(bo)), 6000);
+  check('exit: out of the way while the movie plays', !(await seen(bo)));
+  await bo.mouse.move(400, 300);
+  check('exit: there with the controls', await until(() => seen(bo), 2000));
+  await shot(bo, 'exit-button');
+  await bo.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+  await bo.mouse.move(420, 310);
+  await way(bo).click();
+  check('exit: asks first, and the movie goes on', (await until(async () => (await asked(bo)) === 1, 2000)) && (await says(bo, 'It stops for Ann too')) && (await sync(ann)).playing);
+  await shot(bo, 'exit-ask');
+  await bo.keyboard.press('Enter');
+  await sleep(500);
+  check('exit: Enter is "Keep watching"', (await asked(bo)) === 0 && (await night(bo)).stage === 'watching' && (await focusIs(bo, 'player')) === true && (await sync(bo)).playing, await focus(bo));
+  await bo.mouse.move(440, 320);
+  await way(bo).click();
+  await bo.getByRole('button', { name: 'Exit for both' }).click();
+  check('exit: both are in the lobby, out of full screen, the movie still chosen', (await inLobby()) && !(await full(bo)) && !(await full(ann)) && (await night(ann)).movie !== null && (await focus(bo)) !== 'nowhere');
+
+  // A player that fails: the way out is there by itself, and asks nothing.
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await ann.getByRole('button', { name: 'Start the movie', exact: true }).click();
+  await moving(bo);
+  await bo.context().addInitScript(() => (window.popcornStandIn.noViewer = true));
+  await bo.reload();
+  await cardSays(bo, 'could not start here', 40_000);
+  await sleep(4000);
+  check('exit: there without touching the mouse when the movie fails', await seen(bo), await card(bo));
+  await shot(bo, 'exit-error');
+  await way(bo).click();
+  check('exit: at once, nothing asked', await inLobby());
 }
 
 async function drops() {
@@ -656,7 +750,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const all = { keyboard, zones, drops };
+  const all = { keyboard, zones, exits, drops };
   const parts = await Promise.allSettled((only ? [all[only]] : Object.values(all)).map((f) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 4).join(' | '));
   check('no page errors', errors.length === 0, errors.slice(0, 5));

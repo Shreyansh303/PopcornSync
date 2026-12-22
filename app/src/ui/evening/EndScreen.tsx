@@ -9,6 +9,7 @@ import { PanelIcon } from '../panels/icons.tsx';
 import { Brand } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
+import { MicButton, pressMic } from '../screens/MicButton.tsx';
 import { lengthText } from '../screens/Marquee.tsx';
 import { PanelButtons, SidePanel, usePanels } from '../screens/Panels.tsx';
 import type { SessionState } from '../session.ts';
@@ -51,12 +52,13 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
       if (document.querySelector('dialog[open]')) return;
       const onControl = (e.target as Element).closest?.('button, a, input, select');
       if (e.key.toLowerCase() === 't' || (e.key === 'Enter' && !onControl)) keys.current();
+      else if (e.key.toLowerCase() === 'm') pressMic(night);
       else return;
       e.preventDefault();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [night]);
   useEffect(() => {
     if (panel === 'history') setChatOpen(false);
   }, [panel]);
@@ -90,6 +92,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
               : <span className="signal" data-level={3}><i /><i /><i /></span>}
             {status}
           </span>
+          <MicButton night={night} mic={s.mic} muted={s.muted} />
           {night.chat && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={chatOpen} onClick={openChat}><Icon name="chat" small />{t('chat.open')}</button>}
           <PanelButtons />
         </header>

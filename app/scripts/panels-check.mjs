@@ -205,14 +205,13 @@ async function kept() {
   await is(bo, (s) => s.movie && s.canPlay.you === true);
   await settings(ann, 'You and sound');
   check('the microphone is on, with a level', await until(async () => Number(await ann.locator('.meter').getAttribute('data-level')) > 0));
+  // Reached with Tab, chosen without the arrows: on a Mac those open the list instead of changing it.
   await tabTo(ann, 'Microphone');
-  await ann.keyboard.press('ArrowDown');
-  await ann.keyboard.press('ArrowDown');
+  await ann.locator('#set-mic').selectOption({ index: 2 });
   const mic = await ann.locator('#set-mic').inputValue();
   check('another microphone can be chosen and is in use', Boolean(mic) && (await until(() => ann.evaluate((id) => window.popcornVoice.stats().micDevice === id, mic))), mic);
   await tabTo(ann, 'Sound comes out of');
-  await ann.keyboard.press('ArrowDown');
-  await ann.keyboard.press('ArrowDown');
+  await ann.locator('#set-out').selectOption({ index: 2 });
   const out = await ann.locator('#set-out').inputValue();
   check('an output can be chosen', Boolean(out) && (await until(() => ann.evaluate((id) => window.popcornVoice.stats().output.sink === id, out))), out);
   await tabTo(ann, 'Movie volume');
@@ -237,7 +236,7 @@ async function kept() {
   await press(ann, 'Dark box behind subtitles', 'Space');
   await settings(ann, 'Storage');
   await tabTo(ann, 'Space for the movie while streaming');
-  await ann.keyboard.press('ArrowDown');
+  await ann.locator('#set-space').selectOption('2');
   check('disk use is said', await says(ann, 'PopcornSync is using', 5000));
 
   await settings(ann, 'You and sound');

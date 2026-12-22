@@ -165,6 +165,9 @@ export const STRINGS = {
   'lobby.waitFor.checking': 'Checking the movie…',
   'lobby.waitFor.cant': 'Choose a file that plays on both laptops.', // not in microcopy.md
   'lobby.talkNow': 'You can talk now. Your voice is on and {name} can hear you.',
+  'lobby.muted': 'You’re muted. {name} can’t hear you until you press M.',
+  'lobby.mute': 'Mute (M)',
+  'lobby.unmute': 'Unmute (M)',
   'lobby.viewerHint': 'When you’re both ready, either of you can start. You can talk now.',
   'lobby.countdown': 'Starting in {n}',
   'lobby.startedBy': '{name} started the movie',
@@ -267,6 +270,11 @@ export const STRINGS = {
   'watch.loading': 'Getting the movie ready…', // not in microcopy.md
   'watch.playerError': 'The movie could not start here. Trying again.', // not in microcopy.md
   'watch.backToLobby': 'Back to the lobby', // not in microcopy.md
+  'exit.button': 'Exit to the lobby',
+  'exit.title': 'Exit the movie?',
+  'exit.body': 'It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now.',
+  'exit.keep': 'Keep watching',
+  'exit.ok': 'Exit for both',
   'file.title': 'Can’t find the movie',
   'file.body': 'The file was moved, renamed or its drive unplugged. Choose it again and you’ll both carry on from {time}.',
   'file.choose': 'Choose the file',

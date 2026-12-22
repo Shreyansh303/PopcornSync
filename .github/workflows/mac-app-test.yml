@@ -207,7 +207,7 @@ jobs:
             return 1
           }
           (ok=0; run ui ui-check || ok=1; run night night-check || ok=1; run panels panels-check || ok=1; run ending ending-check || ok=1; exit $ok) & one=$!
-          (ok=0; run player-keyboard player-check keyboard || ok=1; run player-zones player-check zones || ok=1; run player-drops player-check drops || ok=1; exit $ok) & two=$!
+          (ok=0; run player-keyboard player-check keyboard || ok=1; run player-zones player-check zones || ok=1; run player-drops player-check drops || ok=1; run player-exits player-check exits || ok=1; exit $ok) & two=$!
           bad=0; wait $one || bad=1; wait $two || bad=1; exit $bad
 
       # Subtitles without a movie: finding the file, sharing, keys, a late join, nothing left behind.

@@ -124,6 +124,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .player__chrome.is-hidden { opacity: 0; }
 .player__chrome.is-hidden, .player__chrome.is-hidden * { pointer-events: none; }
 .player-top__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-exit { flex: none; margin-right: var(--space-2); background: rgba(0,0,0,.55); }
 .presence__chip { min-width: 0; }
 .presence__name { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .presence__chip.is-away { max-width: 22em; overflow: hidden; white-space: nowrap; }
@@ -133,19 +134,39 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .layer-notes .note.is-fading { opacity: 0; }
 .note__who { max-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; align-content: center; }
 @media (prefers-reduced-motion: reduce) { .layer-notes .note { transition: none; } .player__chrome { transition: none; } }
-/* Chat: the right lane, its bottom 16 px above the subtitle zone, never up into the notes. What does not
-   fit is cut off at the top: the history has it all. */
-.layer-chat { max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 16px - 140px); width: min(360px, calc(100% - 80px)); pointer-events: none; }
-.layer-chat > * { pointer-events: auto; }
-.layer-chat .chat-lane { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: var(--space-2); min-height: 0; overflow: hidden; }
-.layer-chat .bubble__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
-.layer-chat .bubble { flex: none; max-width: 100%; overflow-wrap: anywhere; transition: opacity var(--dur-chat-fade); animation: slide-in var(--dur-slow) var(--ease-out); }
-.layer-chat .bubble__who { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.layer-chat form { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); max-width: 100%; }
-.layer-chat .chat-input { max-width: 100%; }
-.layer-chat .chat-input:focus-within { box-shadow: 0 0 0 1px var(--color-white); }
-.layer-chat .chat-input__hint { flex: none; margin: 0; }
-.chat-send { width: 36px; height: 36px; flex: none; }
+/* Chat beside the movie: plain lines, no boxes, in the bottom right corner. It has three places:
+   - in the black bar under the picture (data-bar), where a wide movie leaves one. The picture never moves;
+   - while the controls show, in the free middle of their buttons (data-gap);
+   - with neither, over the picture on the right, 16 px above the subtitle zone, never up into the notes.
+   Only whole messages show: the lane fills from the bottom, and what does not fit wraps out of sight. */
+.layer-chat { --lines: 4; right: 40px; width: min(400px, calc(100% - 80px)); max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 16px - 140px); align-items: stretch; gap: 4px; pointer-events: none; }
+.layer-chat > .chat-lane, .layer-chat > form { pointer-events: auto; }
+.layer-chat .chat-lane { width: 100%; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; align-items: flex-start; gap: 1px 0; min-height: 0; overflow: hidden; }
+/* The dark edge round the letters keeps them readable over any picture; on black it does not show. */
+.chat-line, .chat-write, .chat-status { -webkit-text-stroke: 3px rgba(0,0,0,.82); paint-order: stroke fill; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.chat-line { flex: none; width: 100%; margin: 0; font-size: 17px; line-height: 24px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; transition: opacity var(--dur-chat-fade); animation: fade-in var(--dur-base) var(--ease-out); }
+.chat-line--a { --person: var(--color-person-a); --person-ink: var(--color-person-a-ink); }
+.chat-line--b { --person: var(--color-person-b); --person-ink: var(--color-person-b-ink); }
+.chat-line__who { margin-right: 4px; font-weight: var(--weight-bold); color: var(--person); }
+.chat-line__stub { display: inline-block; flex: none; width: 19px; height: 12px; margin-right: 7px; vertical-align: -1px; }
+.chat-line__stub path { fill: var(--person); }
+.chat-line__stub line { stroke: var(--person-ink); stroke-width: 1.6; stroke-dasharray: 2 1.6; }
+.chat-write { flex: none; display: flex; align-items: center; height: 34px; border-bottom: 2px solid var(--color-white); font-size: 17px; }
+.chat-write .chat-line__who { margin-right: 8px; }
+.chat-write input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: transparent; color: var(--color-white); font-size: 17px; -webkit-text-stroke: inherit; paint-order: inherit; text-shadow: inherit; }
+.chat-write input::placeholder { color: var(--color-text-muted); }
+.chat-write .chat-send { width: 32px; height: 30px; }
+.chat-status { flex: none; }
+.chat-status .chat-input__hint { margin: 0; line-height: 18px; text-align: left; color: var(--color-text-muted); }
+.chat-status .is-problem { color: var(--color-rose); }
+.player:not(.has-controls) [data-bar] .layer-chat { --lines: var(--bar-lines); --under: min(14px, calc(var(--bar) * 0.15)); bottom: var(--under); max-height: calc(var(--bar) - var(--under) - 2px); }
+.player:not(.has-controls) [data-bar] .layer-chat.is-writing { --lines: var(--bar-lines-writing); }
+.player:not(.has-controls) [data-bar-thin] .is-writing .chat-lane { display: none; }
+.player:not(.has-controls) [data-bar] .chat-status { position: absolute; right: calc(100% + 20px); bottom: 2px; width: max-content; max-width: min(320px, calc(100cqw - 520px)); }
+.player:not(.has-controls) [data-bar] .chat-status .chat-input__hint { text-align: right; }
+.player.has-controls [data-gap] .layer-chat { --lines: 1; right: calc(var(--gap-right) + 16px); bottom: 22px; width: min(460px, calc(var(--gap-w) - 32px)); min-height: 44px; max-height: 44px; justify-content: center; gap: 0; z-index: calc(var(--z-controls) + 1); }
+.player.has-controls [data-gap] .is-writing .chat-lane, .player.has-controls [data-gap] .chat-input__keys { display: none; }
+.player.has-controls [data-gap] .chat-status .chat-input__hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Subtitles: one line sits where the design puts it, more grow upward; never off the picture. Above the
    control bar while it shows. */
 .player .subtitle { top: auto; bottom: max(calc(100cqh - var(--pic-top) - var(--pic-h) * 0.95), var(--subs-floor, 0px)); min-height: calc(var(--pic-h) * 0.09 + 1em); padding: 0 5%; pointer-events: none; overflow-wrap: anywhere; white-space: pre-line; }
@@ -164,6 +185,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 /* A small window, 200% zoom or a panel beside the picture: every button stays, in one row. */
 @container stage (max-width: 760px) {
   .controls { left: 16px; right: 16px; bottom: 10px; }
+  .player-exit__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .volume__range, .timing-btn__label, .timing-row__hint, .timing-row__shared { display: none; }
 }
 @container stage (max-width: 540px) { .controls .icon-btn { width: 38px; } }

@@ -69,6 +69,17 @@ export interface Picture {
 }
 
 /** The picture letterboxed to its own shape (width / height) inside a box. */
+/**
+ * The chat in the black bar under the picture: how many lines it has room for, without and with the box
+ * to write in. Null: the bar is too thin for even one, and the chat goes over the picture.
+ */
+export function linesInBar(bar: number): { lines: number; writing: number } | null {
+  if (bar < 40) return null;
+  const fit = (room: number) => Math.max(0, Math.min(5, Math.floor(room / CHAT_LINE_PX)));
+  return { lines: Math.max(1, fit(bar - 20)), writing: fit(bar - 60) };
+}
+const CHAT_LINE_PX = 25;
+
 export function pictureIn(width: number, height: number, shape: number): Picture {
   const s = shape > 0 && Number.isFinite(shape) ? shape : 16 / 9;
   const w = Math.min(width, height * s);

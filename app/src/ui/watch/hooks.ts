@@ -13,7 +13,7 @@ import type { WatchTogether } from '../../watch/together.ts';
 import type { NightSnapshot } from '../night/engine.ts';
 import { t } from '../strings.ts';
 import { PAGE_TITLE } from '../evening/title.ts';
-import { pictureIn, split, syncNote, troubleOf, type Seats, type Trouble } from './model.ts';
+import { linesInBar, pictureIn, split, syncNote, troubleOf, type Seats, type Trouble } from './model.ts';
 import { countdown, DETAIL_MS, Grace, NoteSlot, type ShownNote } from './timing.ts';
 
 export interface SyncNow {
@@ -166,6 +166,13 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
       const p = pictureIn(el.clientWidth, el.clientHeight, shape);
       el.style.setProperty('--pic-top', `${p.top}px`);
       el.style.setProperty('--pic-h', `${p.height}px`);
+      const bar = el.clientHeight - p.top - p.height;
+      const room = linesInBar(bar);
+      el.toggleAttribute('data-bar', room !== null);
+      el.toggleAttribute('data-bar-thin', room?.writing === 0);
+      el.style.setProperty('--bar', `${bar}px`);
+      el.style.setProperty('--bar-lines', String(room?.lines ?? 0));
+      el.style.setProperty('--bar-lines-writing', String(room?.writing ?? 0));
     };
     place();
     const watch = new ResizeObserver(place);

@@ -275,6 +275,10 @@ async function end() {
   await bo.keyboard.press('Enter');
   check('chat still works there', await says(ann, 'still here', 8000));
   await bo.keyboard.press('Escape');
+  await bo.keyboard.press('m');
+  check('M mutes there, and the button says so', await until(() => bo.getByRole('button', { name: 'Unmute (M)' }).isVisible(), 3000), (await night(bo))?.mic);
+  await bo.getByRole('button', { name: 'Unmute (M)' }).click({ timeout: 2000 }).catch(() => {});
+  check('and the button unmutes', await until(() => bo.getByRole('button', { name: 'Mute (M)', exact: true }).isVisible(), 3000));
 
   await bo.reload();
   check('a reload on the end screen comes back to it, and it is still true', (await says(bo, 'that’s a wrap', 30_000)) && (await says(bo, 'have been deleted', 10_000)) && (await stored(bo)).length === 0);
@@ -284,9 +288,9 @@ async function end() {
   await toEnd(ann);
   await says(ann, 'that’s a wrap', 15_000);
   await says(bo, 'that’s a wrap', 5000);
-  // Both at once: the two ways off the screen.
+  // Both at once: the two ways off the screen. The first one there can take the other's button away.
   await Promise.all([
-    ann.getByRole('button', { name: 'Pick another movie' }).click({ timeout: 4000 }),
+    ann.getByRole('button', { name: 'Pick another movie' }).click({ timeout: 4000 }).catch(() => {}),
     bo.getByRole('button', { name: 'Back to the lobby' }).click({ timeout: 4000 }).catch(() => {}),
   ]);
   check('both pressing at once lands both in the lobby', (await is(ann, (s) => s.stage === 'lobby', 8000)) && (await is(bo, (s) => s.stage === 'lobby', 8000)));

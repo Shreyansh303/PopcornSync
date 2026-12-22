@@ -13,6 +13,7 @@ import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
 import { keyErrorText } from './FirstRun.tsx';
 import { LobbyChat } from './LobbyChat.tsx';
+import { MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
 import { PanelButtons, usePanels } from './Panels.tsx';
@@ -105,7 +106,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   // A link being repaired is not someone who isn't online.
   const here = present || session.phase === 'reconnecting';
 
-  // R: ready or not. Enter: Start once both are ready, else the chat box, like T. S, H, ?: the panels.
+  // M: mute or unmute. R: ready or not. Enter: Start once both are ready, else the chat box, like T. S, H, ?: the panels.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTextField(e.target)) return;
@@ -114,6 +115,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       // Enter on a control is that control's.
       if (key === 'Enter' && (e.target as Element).closest?.('button, a, input, select')) return;
       if (key === 'Enter' && night?.getSnapshot().start.allowed) night.start(); // as the line under Start says, wherever the focus is
+      else if (key === 'm') pressMic(night);
       else if (key === 'r') night?.setReady(!night.getSnapshot().ready.you);
       else if (key === 't' || key === 'Enter') {
         // With the history open, its box is the chat box (T23).
@@ -171,6 +173,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
             {status}
           </span>
         )}
+        <MicButton night={night} mic={s.mic} muted={s.muted} />
         {night?.chat && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" small />{t('chat.open')}</button>}
         <PanelButtons />
       </header>
@@ -288,7 +291,7 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
     const can = s.synced && s.movie !== null && s.canPlay.you !== false;
     return (
       <div className="lobby-actions">
-        <p className="why">{t('lobby.viewerHint')}</p>
+        <p className="why">{present && s.mic === 'on' && s.muted ? t('lobby.muted', { name }) : t('lobby.viewerHint')}</p>
         <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => night?.setReady(true)}>
           <Icon name="check" />{t('lobby.ready')}
         </button>
@@ -296,7 +299,8 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
       </div>
     );
   }
-  const why = allowed ? t('lobby.startHint', { name })
+  const why = present && s.mic === 'on' && s.muted ? t('lobby.muted', { name })
+    : allowed ? t('lobby.startHint', { name })
     : present && s.mic === 'on' && s.role === 'host' ? t('lobby.talkNow', { name })
     : s.role === 'viewer' ? t('lobby.viewerHint')
     : t('lobby.whyStart', { name });

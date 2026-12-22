@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { isTextField } from '../../chat/keys.ts';
 import { realClock } from '../../net/channel.ts';
 import { Holder, STEP_MS } from '../../subs/keys.ts';
+import { formatTime } from '../../sync/notes.ts';
+import { Confirm } from '../panels/Confirm.tsx';
 import { usePanels } from '../panels/context.ts';
 import { useSubsPrefs } from '../panels/prefs.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
@@ -39,6 +41,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const refused = useRef(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  /** "Exit the movie?" is up: where the movie was when it was asked. */
+  const [exitAt, setExitAt] = useState<number | null>(null);
   const [timing, setTiming] = useState(false);
   const [micHelp, setMicHelp] = useState(false);
   /** M or the mic button was pressed: if Chrome says no, say how to fix it. */
@@ -96,27 +100,40 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     return () => h.dispose();
   }, []);
   useEffect(() => {
-    hide.current?.hold('paused', !now.playing || now.phase === 'countdown');
+    // Someone writing gets the bar to themselves, paused or not.
+    hide.current?.hold('paused', !chatOpen && (!now.playing || now.phase === 'countdown'));
     hide.current?.hold('timing', timing);
     hide.current?.hold('mic', micHelp);
-  }, [now.playing, now.phase, timing, micHelp]);
+    hide.current?.hold('exit', exitAt !== null);
+  }, [now.playing, now.phase, timing, micHelp, chatOpen, exitAt]);
   // Controls taken away from under the pointer say no goodbye to it.
   useEffect(() => {
     if (!controls) hide.current?.hold('pointer', false);
   }, [controls]);
-  // The bar wraps in small windows and as the timing bar: the subtitles stay above it as it is.
+  // The bar wraps in small windows and as the timing bar: the subtitles stay above it as it is. The free
+  // stretch in the middle of its buttons is where the chat goes while the controls show.
   useEffect(() => {
     const el = player.current!;
     const bar = controls ? el.querySelector<HTMLElement>('.controls') : null;
     if (!bar) return;
-    const watch = new ResizeObserver(() => el.style.setProperty('--controls-h', `${bar.offsetHeight}px`));
+    const spacer = bar.querySelector<HTMLElement>('.controls__spacer');
+    const watch = new ResizeObserver(() => {
+      el.style.setProperty('--controls-h', `${bar.offsetHeight}px`);
+      const frame = stage.current?.getBoundingClientRect();
+      const free = spacer?.getBoundingClientRect();
+      if (!frame || !free) return;
+      stage.current!.toggleAttribute('data-gap', free.width >= 200);
+      stage.current!.style.setProperty('--gap-w', `${free.width}px`);
+      stage.current!.style.setProperty('--gap-right', `${frame.right - free.right}px`);
+    });
     watch.observe(bar);
+    if (spacer) watch.observe(spacer);
     return () => watch.disconnect();
-  }, [controls]);
+  }, [controls, timing]);
   // A control with the keyboard on it, or a field being typed in, keeps them.
   const focusIn = (target: HTMLElement) => {
-    hide.current?.hold('field', isTextField(target));
-    hide.current?.hold('keys', Boolean(target.closest('.controls')) && target.matches(':focus-visible'));
+    hide.current?.hold('field', isTextField(target) && !target.closest('.layer-chat'));
+    hide.current?.hold('keys', Boolean(target.closest('.controls, .player-top')) && target.matches(':focus-visible'));
   };
   const over = (on: boolean) => () => hide.current?.hold('pointer', on);
 
@@ -157,6 +174,11 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const closeChat = () => {
     night.chat?.typingStop();
     setChatOpen(false);
+  };
+  /** Always there, whatever state the movie is in. Asked about only while there is a movie to interrupt. */
+  const exit = () => {
+    if (controls && s.linked && !now.trouble && !s.full && !s.theirFull) setExitAt(parts.position() ?? 0);
+    else night.backToLobby();
   };
   const toggleHelp = () => {
     if (!help) opener.current = document.activeElement as HTMLElement | null;
@@ -202,7 +224,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
    * one thing only, and their buttons may need it (the file window would not open).
    */
   const press = (target: EventTarget | null) => {
-    if ((target as Element | null)?.closest?.('.state-card, .panel, dialog')) return false;
+    if ((target as Element | null)?.closest?.('.state-card, .panel, .player-exit, dialog')) return false;
     let used = s.needPress && night.pressed();
     // Asked for again on the next press if Chrome says no.
     if (wanted) {
@@ -213,7 +235,9 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    hide.current?.activity();
+    // Not for writing a message: the controls would come up where the chat is.
+    const writes = (e.target as Element | null)?.closest?.('.layer-chat') || (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey);
+    if (!writes) hide.current?.activity();
     // Any other key ends a hold: with Shift or Cmd down, the held key's own release can go missing.
     if (!e.repeat) held.current!.up();
     if (e.defaultPrevented || e.isComposing) return;
@@ -290,7 +314,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   }, []);
   // Hidden controls keep no focus: Enter would press a button nobody can see.
   useEffect(() => {
-    if (!shown && document.activeElement?.closest('.controls')) player.current?.focus();
+    if (!shown && document.activeElement?.closest('.controls, .player-top')) player.current?.focus();
   }, [shown]);
 
   // ---- drawing ----
@@ -328,7 +352,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     toggleHelp,
     toggleFull,
   };
-  const top = visible || (card !== null && card.dim) || micHelp;
+  // A card can be all there is, without controls: the way out shows with it.
+  const top = visible || (shown && !controls) || (card !== null && (card.dim || !video)) || micHelp;
   const idle = !visible && s.stage === 'watching' && card === null && !help && !chatOpen && !panels.open && !care.battery && !care.note;
 
   return (
@@ -342,7 +367,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
         {card?.dim && <div className="player__dim" />}
         <div className={top ? 'player__chrome' : 'player__chrome is-hidden'} onPointerEnter={over(true)} onPointerLeave={over(false)}>
           <div className="scrim-top" />
-          <TopBar title={s.movie?.title ?? ''} chips={chips} />
+          <TopBar title={s.movie?.title ?? ''} chips={chips} onExit={exit} />
         </div>
         <Notes note={note}>
           {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
@@ -375,6 +400,11 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
             onRetry={() => { askedMic.current = true; night.askMic(); }} />
         )}
         {help && <Help onClose={() => setHelp(false)} />}
+        {exitAt !== null && (
+          <Confirm title={t('exit.title')} body={t('exit.body', { name, time: formatTime(exitAt) })} keep={t('exit.keep')} ok={t('exit.ok')}
+            onKeep={() => { setExitAt(null); player.current?.focus(); }}
+            onOk={() => night.backToLobby()} />
+        )}
       </div>
       <SidePanel />
     </div>

@@ -42,7 +42,7 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 |---|---|---|
 | Controls shown | D1 | Seek bar shows played (white) and already on this laptop (rose). Hover tooltip. |
 | Controls hidden | D2 | Nothing but the movie. |
-| Chat pop-ups | D3 | Right lane, above the subtitle zone. |
+| Chat pop-ups | D3 | Bottom right, in the black bar under the picture when there is one. |
 | Writing a message | D4 | Movie keeps playing. Typing indicator. |
 | Who did it | D5 | "Alex paused at 1:12:03". |
 | Near-simultaneous actions | D6 | "Alex paused, just after you pressed play". |
@@ -50,6 +50,7 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | Both paused, catching up | D8 | Who's waiting, progress ring, a way out after 10 s. |
 | Resume countdown | D9 | "Back in 2". |
 | Subtitle timing, shared | D10 | The control bar becomes the timing bar. |
+| Exit to the lobby | - | Top left, with the controls and with every card. Asks first while the movie is playing for both; at once when it can't go on. |
 | Voice: speaking, muted | D11 | Ring on the talking person's chip. |
 | Microphone blocked | D12 | Steps that work in full screen. |
 | Reconnecting | D13 | Paused for both. |
@@ -107,7 +108,7 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 - **Picture.** The video is letterboxed to its own shape inside the window. The app knows the picture rectangle and exposes it to CSS as `--pic-top` and `--pic-h`. All overlay positions are relative to the picture, not the window, so they stay right for 2.39:1, 1.85:1 and 16:9 films.
 - **Subtitle zone.** The bottom 20% of the picture. Nothing goes there except subtitles and, while it's showing, the control bar. "Show subtitle zone" on the mockup pages draws it.
 - **Notes** (who did it, warnings) sit top-centre, 92 px from the top of the window. For wide films that's in the black bar; for 16:9 it's over the top of the picture, well away from subtitles.
-- **Chat** sits in a right-hand lane 40 px from the edge, its bottom 16 px above the subtitle zone. At most three messages; new ones push old ones up.
+- **Chat** is plain lines without boxes, 40 px from the right edge: a small ticket in the person's colour, the name, the words. The picture never moves for it. A wide movie leaves a black bar under the picture, and the chat stands there, at the bottom right. While the controls show, the newest line stands in the free middle of their buttons; writing a message does not bring the controls up. With no bar (a movie that fills the screen) it goes over the picture, its bottom 16 px above the subtitle zone, with a dark edge round the letters. At most three messages, and only as many as fit; new ones push old ones up. The lobby and the end screen keep the filled tickets.
 - **State cards** (catching up, reconnecting, errors) sit centred at 42% of the picture height.
 - **Popovers** are never anchored to the control bar, because they would cover subtitles. Subtitle timing becomes a mode of the control bar (D10). Microphone help opens under your own chip at the top (D12). The shortcut list sits in the upper part of the screen (D19).
 - **Panels** (chat history, settings) push the picture left and shrink it to fit, instead of covering it (E1 to E6). Subtitles scale with the picture height, so they shrink with it.
@@ -140,6 +141,7 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 |---|---|
 | Enter | The focused button, which is Start when both are ready |
 | R | I'm ready / Not ready (viewer) |
+| M | Mute or unmute your voice (also a button in the top bar, here and on the end screen) |
 | T, Enter | Chat box |
 | S, H, ? | Settings, chat history, shortcuts |
 
@@ -158,7 +160,7 @@ All in tokens.css as `--t-*` and `--dur-*`.
 
 | What | Timing |
 |---|---|
-| Controls hide while playing | 3 s after the last mouse move or key press. They stay while paused, while the pointer is over them, while a field has focus, and while the timing bar is open. |
+| Controls hide while playing | 3 s after the last mouse move or key press. They stay while paused (not while a message is being written), while the pointer is over them, while a field other than the chat box has focus, and while the timing bar is open. |
 | Controls show and hide | 240 ms fade |
 | Pointer hides | Together with the controls |
 | Who-did-it note | 2.5 s, then a 400 ms fade |

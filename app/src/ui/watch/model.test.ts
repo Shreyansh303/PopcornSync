@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncNote } from '../../sync/notes.ts';
-import { mergeRanges, PEER_FRESH_MS, pictureIn, split, syncNote, troubleOf, type Seats } from './model.ts';
+import { linesInBar, mergeRanges, PEER_FRESH_MS, pictureIn, split, syncNote, troubleOf, type Seats } from './model.ts';
 
 const seats: Seats = { me: 'a', them: 'b', name: 'Alex', you: 'You' };
 const action = (more: Partial<Extract<SyncNote, { type: 'action' }>>): SyncNote =>
@@ -47,5 +47,20 @@ describe('the picture', () => {
 
   it('merges what is held into stretches', () => {
     expect(mergeRanges([[8, 12], [0, 4], [4, 8], [20, 24]])).toEqual([[0, 12], [20, 24]]);
+  });
+});
+
+describe('the chat in the bar under the picture', () => {
+  it('has room for a few lines under a wide movie, fewer in a smaller window', () => {
+    expect(linesInBar(149)).toEqual({ lines: 5, writing: 3 });
+    expect(linesInBar(110)).toEqual({ lines: 3, writing: 2 });
+    expect(linesInBar(92)).toEqual({ lines: 2, writing: 1 });
+  });
+  it('still takes one line in a thin bar, or the box alone', () => {
+    expect(linesInBar(45)).toEqual({ lines: 1, writing: 0 });
+  });
+  it('is not used when the movie fills the screen', () => {
+    expect(linesInBar(0)).toBeNull();
+    expect(linesInBar(39)).toBeNull();
   });
 });

@@ -146,6 +146,18 @@ async function readiness() {
   await ann.keyboard.type('hello from the lobby');
   await ann.keyboard.press('Enter');
   check('T opens the chat box and the message arrives', await says(bo, 'hello from the lobby'));
+  // Mute, by the button and by M; the other laptop knows.
+  await ann.keyboard.press('Escape');
+  const heard = (muted) => until(() => bo.evaluate((m) => window.popcornVoice.stats().peer.muted === m, muted), 5000);
+  check('the lobby has a mute button once the microphone is on', await until(() => button(ann, 'Mute (M)').isVisible(), 15_000), (await night(ann))?.mic);
+  await button(ann, 'Mute (M)').click();
+  check('it mutes, says so, and the other laptop knows', (await says(ann, 'You’re muted. Bo can’t hear you', 3000)) && (await heard(true)) && (await button(ann, 'Unmute (M)').isVisible()));
+  await ann.evaluate(() => document.activeElement?.blur());
+  await ann.keyboard.press('m');
+  check('M unmutes', (await until(() => button(ann, 'Mute (M)').isVisible(), 3000)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
+  await ann.keyboard.press('t');
+  await ann.keyboard.type('mmm');
+  check('M in the chat box is a letter', (await until(() => button(ann, 'Mute (M)').isVisible(), 1000)) && (await ann.locator('.lobby-chat input').inputValue()) === 'mmm');
 }
 
 async function yourself() {
