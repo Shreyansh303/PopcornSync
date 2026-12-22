@@ -782,8 +782,11 @@ is missing or fails.
   `events` fires `degraded`. Playback goes on.
 - **Purge**: on leave, at the end of the movie (the prefetch then rests until a seek), after a fatal
   player error, and when the page goes away (`pagehide`: the session directory's delete is started at
-  once without waiting for writes; best effort, the browser may stop the page first). What a closed or
-  crashed tab still left is removed by the **sweep at every app load** (`ViewerCache.sweep()`, called
+  once without waiting for writes; best effort, the browser may stop the page first). For a tab closed in
+  the middle, `viewer/cleaner.ts`, a service worker without a `fetch` handler, outlives the page: told
+  goodbye on `pagehide` (`viewer/leaving.ts`), it waits until the page's lock is free and removes that
+  session's directory (`night-movie.mjs maker close` checks it on a profile on the disk). What quitting
+  Chrome or a crash still left is removed by the **sweep at every app load** (`ViewerCache.sweep()`, called
   from `main.tsx` on every page, host or viewer), and again when a viewer opens its cache. Each session has
   its own directory `popcornsync-viewer/s-<id>/` and holds the Web Lock `popcornsync.viewer-cache.<id>`
   for its whole life (the same approach as `net/tabs.ts`). Opening removes every other session's
@@ -855,8 +858,8 @@ Known issues (viewer):
 - The spikes share the app's origin on Pages: `spikes/connection` keeps `popcornsync-connection:*` keys
   (a passphrase among them) in localStorage. `listAppStorage` lists them and does not count them as
   movie data.
-- The pagehide purge is best effort; when the browser stops the page before the delete finishes, the
-  next app load's sweep removes the rest.
+- Quitting Chrome or a crash in the middle of the movie ends the cleaner too: up to the cache's cap stays
+  until the next app load's sweep.
 
 ## Sync
 

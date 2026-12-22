@@ -3,10 +3,11 @@
 // shown, with them hidden, and with the bare picture (everything over it taken away), the viewer
 // reloads, and 10 s more. Chrome's fake microphone only. Run after `npm run build`:
 //
-//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end|jump|line|skip|cut]
+//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end|close|jump|line|skip|cut]
 //
 // The first argument says who hosts. With `end`, instead of the measuring: the last seconds of the
 // movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). With
+// `close`: the viewer's tab is closed in the middle, and what it stored has to go by itself (a minute). With
 // `jump`: paused, a jump far ahead by either person, and what each laptop loads before anyone presses play
 // (a minute). With `line`: a minute of the movie over a pretend internet line (LINE, default 5g; see
 // net-emu.mjs), every stall and how far ahead the viewer has loaded. With `skip`: over the same line, big
@@ -27,6 +28,7 @@ import { root, sample, sleep, writeFakeVoice } from './watch-lib.mjs';
 
 const hosting = process.argv[2] === 'joiner' ? 'joiner' : 'maker';
 const toTheEnd = process.argv.includes('end');
+const closing = process.argv.includes('close');
 const jumping = process.argv.includes('jump');
 const lineMode = process.argv.includes('line');
 const skipping = process.argv.includes('skip');
@@ -42,6 +44,9 @@ let failed = 0;
 let server = null;
 const browsers = [];
 let line = null;
+/** With `close`: the viewer's browser with a profile of its own. */
+let own = null;
+let profile = null;
 const errors = [];
 const started = Date.now();
 const at = () => `${String(Math.round((Date.now() - started) / 1000)).padStart(3)} s`;
@@ -132,6 +137,24 @@ const stored = (page) => page.evaluate(async () => {
   await walk(await navigator.storage.getDirectory(), '');
   return files;
 });
+
+/** The tab closed in the middle: nobody opens the site again, and still nothing may stay (src/viewer/cleaner.ts). */
+async function closeTab(viewer) {
+  await until('parts of the movie are on the viewer’s disk', async () => (await stored(viewer)).reduce((n, f) => n + f[1], 0) > 50e6);
+  const context = viewer.context();
+  const before = (await stored(viewer)).reduce((n, f) => n + f[1], 0);
+  // Whether a closing page still gets its own delete done is a matter of luck. Here it never does.
+  await viewer.evaluate(() => void (FileSystemDirectoryHandle.prototype.removeEntry = () => new Promise(() => {})));
+  await context.newPage(); // Chrome stays open
+  await viewer.close();
+  // Looked at from a page without the app in it, which cleans up nothing itself.
+  await sleep(3000);
+  const look = await context.newPage();
+  await look.route(`${base}empty`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+  await look.goto(`${base}empty`);
+  const left = await stored(look);
+  check('3 s after the tab was closed its movie is gone, by itself', left.length === 0, { beforeMB: Math.round(before / 1e6), leftMB: Math.round(left.reduce((n, f) => n + f[1], 0) / 1e6), files: left.length });
+}
 
 async function theEnd(host, viewer) {
   const title = (await night(host)).movie;
@@ -446,7 +469,7 @@ async function main() {
   const voice = writeFakeVoice(path.join(os.tmpdir(), 'night-movie-voice.wav'));
   const overLine = lineMode || skipping || cutting;
   if (overLine) line = await startLine(LINES[process.env.LINE ?? '5g']);
-  const launch = () => chromium.launch({
+  const options = {
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     headless: process.env.E2E_HEADLESS === '1',
     args: [
@@ -454,11 +477,19 @@ async function main() {
       '--autoplay-policy=no-user-gesture-required',
       ...(overLine ? EMU_CHROME_ARGS : ['--disable-features=WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']),
     ],
-  });
+  };
+  const launch = () => chromium.launch(options);
   browsers.push(await launch());
   if (overLine) browsers.push(await launch());
   const laptop = async (who, left) => {
-    const context = await browsers[who === 'joiner' ? browsers.length - 1 : 0].newContext({ viewport: { width: 960, height: 600 } });
+    const viewport = { width: 960, height: 600 };
+    let context;
+    if (closing && who !== hosting) {
+      // A profile on the disk, as people have: a private one keeps the storage in memory, where deleting takes no time.
+      profile = fs.mkdtempSync(path.join(os.tmpdir(), 'night-movie-profile-'));
+      context = await chromium.launchPersistentContext(profile, { ...options, viewport });
+      own = context;
+    } else context = await browsers[who === 'joiner' ? browsers.length - 1 : 0].newContext({ viewport });
     if (line) {
       await context.grantPermissions(['microphone'], { origin: new URL(base).origin });
       await line.attach(context, who === 'maker' ? 'a' : 'b');
@@ -544,6 +575,11 @@ async function main() {
   check('and F brings it back', full[0], full.slice(1));
   await sleep(3000);
   const both = [host, viewer];
+  if (closing) {
+    await closeTab(viewer);
+    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    return;
+  }
   if (jumping) {
     await jumps(host, viewer);
     await finish(host, viewer);
@@ -585,10 +621,12 @@ try {
   await main();
 } catch (e) {
   check('the run', false, e.message);
-  for (const context of browsers.flatMap((b) => b.contexts())) for (const p of context.pages()) console.log(JSON.stringify(await night(p).catch(() => null)));
+  for (const context of [...browsers.flatMap((b) => b.contexts()), ...(own ? [own] : [])]) for (const p of context.pages()) console.log(JSON.stringify(await night(p).catch(() => null)));
 } finally {
   clearTimeout(watchdog);
   await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  await own?.close().catch(() => {});
+  if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   line?.close();
   server?.kill();
 }

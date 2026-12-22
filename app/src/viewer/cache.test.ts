@@ -3,7 +3,8 @@ import { FakeBroadcastBus, FakeLocks } from '../net/fakeTabs.ts';
 import { encodeWireWindow } from '../stream/wire.ts';
 import { memoryOpfs } from '../test/memoryOpfs.ts';
 import { ROOT_DIR, ViewerCache, type ViewerCacheOptions } from './cache.ts';
-import { listTree } from './opfs.ts';
+import { goodbye, sessionOf } from './goodbye.ts';
+import { type DirLike, listTree } from './opfs.ts';
 
 const ID = '00112233445566778899aabbccddeeff';
 const OTHER = 'ffeeddccbbaa99887766554433221100';
@@ -225,5 +226,67 @@ describe('ViewerCache', () => {
     expect(c.stats()).toMatchObject({ windows: 0, bytes: 0 });
     await new Promise((r) => setTimeout(r, 5));
     expect((await listTree(root)).some((p) => p.includes(`s-${c.sessionId}`))).toBe(false);
+  });
+
+  describe('after a tab closed in the middle (cleaner.ts)', () => {
+    /** Two tabs with a movie each, and the cleaner's own view of the locks. */
+    async function tabs() {
+      const { root } = memoryOpfs();
+      const locks = new FakeLocks();
+      const [closing, other] = [{}, {}];
+      const a = await ViewerCache.open({ root, locks: locks.manager(closing) });
+      const b = await ViewerCache.open({ root, locks: locks.manager(other) });
+      for (const c of [a, b]) {
+        c.setStream(ID, TABLE);
+        await c.put(ID, 1, wire(1));
+      }
+      const left = async (c: ViewerCache) => (await listTree(root)).some((p) => p.includes(`s-${c.sessionId}`));
+      return { root, locks, closing, a, b, left, cleaner: locks.manager({}) };
+    }
+
+    it('waits until the tab is gone, then deletes its windows and nobody else’s', async () => {
+      const { root, locks, closing, a, b, left, cleaner } = await tabs();
+      const done = ViewerCache.sweepAfter(a.sessionId, { root, locks: cleaner });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(await left(a)).toBe(true);
+      locks.closeOwner(closing);
+      expect(await done).toBe(true);
+      expect(await left(a)).toBe(false);
+      expect(await b.get(ID, 1)).toEqual(wire(1));
+    });
+
+    it('leaves a tab alone that stays after all', async () => {
+      const { root, a, cleaner } = await tabs();
+      expect(await ViewerCache.sweepAfter(a.sessionId, { root, locks: cleaner, waitMs: 5, retryMs: 1 })).toBe(false);
+      expect(await a.get(ID, 1)).toEqual(wire(1));
+    });
+
+    it('tries again while a file is still locked, and keeps the top directory', async () => {
+      const { root, locks, closing, a, b, left, cleaner } = await tabs();
+      locks.closeOwner(closing);
+      let busy = 2;
+      const held: DirLike = {
+        ...root, kind: 'directory', name: '',
+        getDirectoryHandle: async (name, o) => {
+          const top = await root.getDirectoryHandle(name, o);
+          return {
+            kind: 'directory', name: top.name, entries: () => top.entries(), getFileHandle: (n, x) => top.getFileHandle(n, x), getDirectoryHandle: (n, x) => top.getDirectoryHandle(n, x),
+            removeEntry: async (n, x) => {
+              if (busy-- > 0) throw new DOMException('locked', 'NoModificationAllowedError');
+              return top.removeEntry(n, x);
+            },
+          };
+        },
+      };
+      await b.close();
+      expect(await ViewerCache.sweepAfter(a.sessionId, { root: held, locks: cleaner, retryMs: 1 })).toBe(true);
+      expect(busy).toBeLessThan(0);
+      expect(await left(a)).toBe(false);
+    });
+
+    it('answers only to a goodbye', () => {
+      expect(sessionOf(goodbye('0123456789abcdef'))).toBe('0123456789abcdef');
+      for (const m of [null, 'x', {}, { t: 'popcornsync.left' }, goodbye('../../all'), { t: 'other', session: '0123456789abcdef' }]) expect(sessionOf(m)).toBeNull();
+    });
   });
 });

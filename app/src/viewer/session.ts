@@ -19,6 +19,8 @@ export interface ViewerSessionOptions {
   onAppend?: (index: number, phase: 'start' | 'end') => void;
   onState?: (s: PlayerStateInfo) => void;
   onStatus?: (text: string) => void;
+  /** The page is going away in the middle of it: whoever outlives it can clean up this cache session. */
+  onPageGone?: (cacheSession: string) => void;
   /** The cache fell back to memory. */
   onDegraded?: (reason: string) => void;
 }
@@ -47,11 +49,15 @@ export class ViewerSession {
   readonly player: ProviderPlayer;
   private readonly room: ViewerRoom;
   private left = false;
-  private readonly onPageHide = () => this.cache.purgeNow();
+  private readonly onPageHide: () => void;
 
   private constructor(room: ViewerRoom, video: HTMLVideoElement, cache: ViewerCache, opts: ViewerSessionOptions) {
     this.room = room;
     this.cache = cache;
+    this.onPageHide = () => {
+      cache.purgeNow();
+      opts.onPageGone?.(cache.sessionId);
+    };
     this.remote = new RemoteProvider(room, opts.remote);
     this.source = new CachedSource(this.remote, cache);
     this.prefetch = new Prefetcher(this.source, opts.prefetch);

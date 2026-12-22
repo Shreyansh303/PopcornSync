@@ -167,6 +167,27 @@ export class ViewerCache {
     }
   }
 
+  /**
+   * For cleaner.ts: `session`'s page is closing. Waits until it is gone (its lock is free), then sweeps, more
+   * than once if need be: a file the page was writing stays locked a moment longer. A page that is still there
+   * after `waitMs` keeps its windows. True when nothing of that session is left.
+   */
+  static async sweepAfter(session: string, opts: Pick<ViewerCacheOptions, 'root' | 'locks' | 'broadcast' | 'probeMs'> & { waitMs?: number; retryMs?: number } = {}): Promise<boolean> {
+    const env = await environment(opts);
+    if (!env.root) return true;
+    if (env.locks) await env.locks.request(lockName(session), { signal: AbortSignal.timeout(opts.waitMs ?? 20_000) }, () => undefined).catch(() => undefined);
+    for (let tries = 0; ; tries++) {
+      // '': no session is spared, but the top directory stays, for a page that is just opening its own in it.
+      await cleanOthers(env.root, '', env.locks, env.broadcast, opts.probeMs ?? PROBE_MS);
+      const left = await env.root.getDirectoryHandle(ROOT_DIR).then((top) => top.getDirectoryHandle(`s-${session}`)).then(() => true, () => false);
+      if (!left || tries === 20) {
+        if (opts.broadcast === undefined) (env.broadcast as ProbeChannel | null)?.close?.();
+        return !left;
+      }
+      await new Promise((r) => setTimeout(r, opts.retryMs ?? 250));
+    }
+  }
+
   // ---- sessions --------------------------------------------------------------------------
 
   private claim(locks: LockManagerLike | null, broadcast: BroadcastLike | null): Promise<void> {

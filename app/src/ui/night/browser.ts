@@ -20,6 +20,7 @@ import { cacheDisk, needBytes, nothingStored } from '../evening/disk.ts';
 import { pageErrors } from '../evening/errors.ts';
 import { opfsRoot } from '../../viewer/opfs.ts';
 import { ViewerCache } from '../../viewer/cache.ts';
+import { prepareCleaner, sayGoodbye } from '../../viewer/leaving.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
 import { HdrPicture, pictureOf } from '../../media/hdrPicture.ts';
@@ -93,7 +94,9 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
     },
     async openViewer(facts, onError, onAppend) {
       const el = video();
+      void prepareCleaner();
       const s = await ViewerSession.start(room, el, {
+        onPageGone: sayGoodbye,
         ignoreHdr: !facts.hdr || ignoreHdr(),
         cache: { capBytes: spaceBytes() }, // Settings, "Storage"
         autoplay: () => false, // sync starts it, together with the host
