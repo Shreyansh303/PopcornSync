@@ -1537,7 +1537,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   ```sh
   npm run build
   npm install --no-save playwright-core@1.66.1
-  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [normal|simultaneous|catchup|drop|voice|movie]
+  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [normal|simultaneous|catchup|drop|voice|subs|movie]
   ```
 
   | Scenario | Command | Takes | Asserts |
@@ -1547,13 +1547,15 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   | catchup | `node scripts/watch-check.mjs catchup` | about 3 min | After a far viewer seek (to 0:30:00, `WATCH_CATCHUP_SEEK_SEC`), the host's send rate is cut to 100 kB/s (`WATCH_THROTTLE_BPS`, through `popcornStreamer.room.setMaxRate`; Chrome's network emulation does not reach WebRTC). Both pages must show "Catching up" and not move; after the rate is restored both show "Back in N", resume within 0.2 s of each other, and the gap over the next 9 s (after 3 s of settling) has p95 under 50 ms. |
   | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. `WATCH_SHORT_CUTS=N` repeats the short cut, `WATCH_DROP_LONG=0` skips the long one; each restore's way back (sync timeline and the rooms' connection logs) is in the report. After each restore voice is back by itself, both ways and heard. During the first short cut each side writes a chat message: not there while the link is down, then there exactly once on both and marked delivered. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
 | voice | `node scripts/watch-check.mjs voice` | about 3 min | First gives voice's buffer up to 20 s (`WATCH_VOICE_SETTLE_MAX_SEC`) to come down after the link; the rows are in the report. Then 30 s (`WATCH_VOICE_SEC`) of the movie playing in sync with two far viewer seeks: voice in each direction flows and is heard, loss under 1%, concealment under 2%, buffer delay p95 under 200 ms; sync gap p95 under 50 ms. Reports jitter, send rate and dropped frames. Mute on each side: nothing is heard on the other; unmute: heard again. Then voice is made to suffer while the host sends (the viewer stops and starts watching to empty its cache; the host's ceiling is 5x the movie's average rate meanwhile): the movie's ceiling must step down, and recover to where it was within 100 s. **Injected**: loss and concealment added to what `getStats()` reports in the viewer's page. **Real**: the health messages, the monitor, the ceiling on the sender and the recovery. `WATCH_VIEWER_FIRST=1` opens the viewer's page first. |
+  | subs | `node scripts/watch-check.mjs subs` | about 2 min | The movie's own `.srt`, if there is one, is on both by itself. Then a made-up file with a numbered cue every second, sent while the movie streams: each cue comes up at the same moment on both screens (p95 within 100 ms) and within 67 ms of its time on each, while playing, with the timing moved, after a far seek and after a drop; while paused both show the same text; removing it removes it for both. Each page has a window of its own and must be drawn at 20 frames a second or more (a hidden tab is drawn about once a second). `WATCH_SUBS_SEC`, `WATCH_SUBS_SEEK_SEC`, `WATCH_SUBS_CUES`. |
   | movie | `node scripts/watch-check.mjs movie` | the movie's length, about 2 h 40 min for the test movie (needs the machine for that long) | Plays the whole movie, the viewer pausing for 20 s every 20 min (`WATCH_PAUSE_EVERY_MIN`) and one viewer seek 2 minutes ahead at half way. Every 5 s (`WATCH_SAMPLE_SEC`) one CSV row (`watch-movie.csv`, written as it goes): gap, positions, phases, JS heap of both pages (CDP `Runtime.getHeapUsage`, and `performance.memory`), cache bytes, windows and evictions, dropped frames, rate nudges, hard seeks, the host's planned worker recycles (read from the page when its diagnostics show it). Asserts: gap p95 under 50 ms (samples 8 s after a pause or seek on); heap of both pages grew less than 200 MB (`WATCH_HEAP_GROWTH_MB`; last third against first third, only for runs of 10 minutes or more); the cache never above its cap; the pauses and the seek resume; "Ended" on both. `WATCH_DURATION_MIN=45` plays 45 minutes, then jumps to 45 s before the end and waits for "Ended" (a 3 minute smoke run: `WATCH_DURATION_MIN=3`). |
 
   `WATCH_BREAK` breaks things on purpose to show that the assertions can fail: `all`, `stuck` or `no-mic`
-  for `voice`; `no-voice`, `no-chat`, `chat-twice` or `no-cut` for `drop`.
+  for `voice`; `no-voice`, `no-chat`, `chat-twice` or `no-cut` for `drop`;
+  `late` or `no-subs` for `subs`.
 
-  The Mac job runs the normal, simultaneous and voice scenarios on the generated 60 s clip, with the targets
-  scaled down (see below), and the chat check.
+  The Mac job runs the normal, simultaneous, voice and subs scenarios on the generated 60 s clip, with the targets
+  scaled down (see below), and the subtitles and chat checks.
 - **Subtitles** (`node scripts/subs-check.mjs`, after `npm run build`; no movie, headless, under a minute):
   see [Subtitles](#subtitles). It needs `playwright-core`; `E2E_PORT` picks the port (default 4191).
 - **Chat** (`node scripts/chat-check.mjs`, after `npm run build`; no movie, headless, about a minute):
@@ -1568,7 +1570,8 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   partial, or inconclusive (the control shows no echo, for example with headphones). Nothing is recorded.
   Instructions and a countdown come before any sound. `ECHO_AT_SEC` (60) picks the scene, `ECHO_SEC` (20)
   the length of each stretch. `ECHO_FAKE=mic` or `ECHO_FAKE=-60,-57,-25` (tones at those levels) try the
-  script silently with a fake microphone.
+  script silently with a fake microphone. `ECHO_MODE=browser` measures the setting a Mac gets (Chrome cancels
+  only what it plays itself) instead of this laptop's own (everything the system plays).
 
   ```sh
   MOVIE_PATH=/path/to/movie.mkv node scripts/echo-check.mjs
@@ -1582,8 +1585,8 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   4K HDR10 HEVC + E-AC-3 clip with ffmpeg on `macos-15` (arm64), builds the app and runs `scripts/e2e.mjs`
   in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
   WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes), `watch-check.mjs voice`
-  (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `chat-check.mjs` (at
-  most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
+  (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `subs` (at most 5 minutes), both on a 1080p clip, which the
+  runner can decode twice, then `subs-check.mjs` (at most 3 minutes) and `chat-check.mjs` (at most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
 
 ## Chat
 
@@ -1733,6 +1736,7 @@ join, both reloads, and nothing but the settings left in storage.
 
 ### Known limits
 
-- Not checked against a real movie yet: cues while playing, after seeks and after a drop.
+- With a real movie, cues came up within 40 ms of their time on both screens (`watch-check.mjs subs`). The
+  folder picker and dropping a real folder are not covered by any script.
 - Two lines at the two larger sizes reach above the bottom 20% of the picture.
 - The only full screen is the host's movie stage (the viewer's dev panel has none).

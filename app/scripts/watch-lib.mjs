@@ -43,6 +43,20 @@ let browser = null;
 let context = null;
 let errorWindows = [];
 const rawErrors = [];
+/** A page in a window of its own, half beside the first one. */
+async function newWindow(first) {
+  const own = await context.newCDPSession(first);
+  const { targetInfo } = await own.send('Target.getTargetInfo');
+  const all = await browser.newBrowserCDPSession();
+  const opened = context.waitForEvent('page');
+  await all.send('Target.createTarget', { url: 'about:blank', newWindow: true, browserContextId: targetInfo.browserContextId });
+  const page = await opened;
+  const cdp = await context.newCDPSession(page);
+  const { windowId } = await cdp.send('Browser.getWindowForTarget');
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: 500, top: 60 } });
+  return page;
+}
+
 export const getBrowserParts = () => ({ browser, context });
 
 /** Console errors matching `re` raised between now and `ms` from now (plus graceThreshold) are expected (a deliberate link cut). */
@@ -272,6 +286,8 @@ export const lastSeek = async (page) => {
 /**
  * Opens the app: preview server, Chrome (muted), host page playing the test movie, viewer page watching.
  * opts.faults: inject the link-cut layer into both pages. opts.initScripts: more scripts for both pages.
+ * opts.windows: a window each. Otherwise the pages are tabs of one window, and Chrome draws the hidden
+ * one (the host's) about once a second: fine for the movie's position, not for what is on the screen.
  * opts.viewerFirst: open the viewer's page before the host's. Both pages get a fake microphone. Returns { host, viewer, context }.
  */
 export async function setup(opts = {}) {
@@ -337,7 +353,7 @@ export async function setup(opts = {}) {
   await muteAll(host);
 
   // viewer: join, start watching (joins at the host's state)
-  const viewer = early ?? (await context.newPage());
+  const viewer = early ?? (opts.windows ? await newWindow(host) : await context.newPage());
   watchPage(viewer, 'viewer');
   await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
   await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');

@@ -258,7 +258,9 @@ async function simultaneous() {
     // What each page went through from the first click to the agreement (for slow rounds).
     const tl = await timelines(host, viewer, 0);
     // One shared state on both (the merge), from the second click: the design's 1.5 s.
-    const one = agreedAt(tl.host, tl.viewer, last, settledAt);
+    // The pages log their states every 20 ms, so a merge quicker than that is only in what was just seen above
+    // (the same digest on both, read after both presses).
+    const one = agreedAt(tl.host, tl.viewer, last, settledAt) ?? (agreed ? settledAt : null);
     row.oneStateMs = one === null ? null : one - last;
     row.first = hostFirst ? 'host' : 'viewer';
     row.timeline = { host: compact(tl.host.filter((e) => e.t >= first - 50), first, settledAt), viewer: compact(tl.viewer.filter((e) => e.t >= first - 50), first, settledAt) };
