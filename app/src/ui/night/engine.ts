@@ -715,7 +715,7 @@ export class Night {
     });
   }
 
-  /** This page's stage follows the shared one; the countdown is this page's own. */
+  /** This page's stage follows the shared one. The countdown is this page's own, but ends with the host's. */
   private follow(shared: Stage): void {
     const idle = this.stage === 'lobby' || this.stage === 'ended';
     if (shared === 'lobby') {
@@ -735,6 +735,8 @@ export class Night {
         this.stopWatch();
         this.stage = 'watching';
       }
+      // Start came late here: the movie is about to move, and would do so behind the countdown.
+      if (this.stage === 'countdown') this.stage = 'watching';
     } else this.stage = 'ended';
   }
 

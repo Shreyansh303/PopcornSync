@@ -238,6 +238,21 @@ describe('Start and watching', () => {
     expect(a.s.startedBy).toBe(b.s.startedBy === 'you' ? 'them' : 'you');
   });
 
+  it('the countdown ends on both together, also when Start is late on the other laptop', async () => {
+    const w = nightWorld({ latencyMs: 400 });
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.ready(a, b);
+    a.night.start();
+    let under = 0; // ms in which the movie already moved behind the countdown
+    for (let i = 0; i < 600 && !(playing(a) && playing(b) && b.s.stage === 'watching'); i++) {
+      await w.clock.run(10, 10);
+      if (b.s.stage === 'countdown' && playing(b)) under += 10;
+    }
+    expect([a.s.stage, b.s.stage]).toEqual(['watching', 'watching']);
+    expect(under).toBe(0);
+  });
+
   it('works the same with the joiner hosting', async () => {
     const w = nightWorld();
     const a = w.open('maker');

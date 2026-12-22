@@ -99,9 +99,10 @@ export interface Stand {
 
 export const movieFile = (name = 'A.Film.2021.2160p.mkv', size = 1000): MovieFile => ({ name, src: { size, read: async () => new Uint8Array() }, via: 'file input' });
 
-export function nightWorld() {
+/** o.latencyMs: how long a message takes between the two. */
+export function nightWorld(o: { latencyMs?: number } = {}) {
   const clock = new FakeClock();
-  const hub = new FakeSignalingHub({ clock, latencyMs: 40 });
+  const hub = new FakeSignalingHub({ clock, latencyMs: o.latencyMs ?? 40 });
   let ids = 0;
 
   /** One page: a room and its night. `skew` is how wrong this laptop's clock is. */
