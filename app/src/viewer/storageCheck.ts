@@ -1,10 +1,11 @@
 // What this app keeps in the browser's storage, for the "nothing left behind" check (T9) and the dev UI.
+import { CHAT_DB_PREFIX } from '../chat/store.ts';
 import { type DirLike, listTree, opfsRoot } from './opfs.ts';
 
 export interface StorageReport {
   /** Every path in this origin's OPFS (the app is the only user of it). */
   opfs: string[] | null;
-  /** IndexedDB databases of this origin (the app uses none). */
+  /** IndexedDB databases of this origin (chat history only; never movie data). */
   indexedDB: string[] | null;
   /** Cache Storage caches of this origin (the app uses none). */
   cacheStorage: string[] | null;
@@ -50,6 +51,6 @@ export async function listAppStorage(root?: DirLike | null): Promise<StorageRepo
     sessionStorage: keys(g.sessionStorage),
     movieDataEntries: 0,
   };
-  report.movieDataEntries = (opfs?.length ?? 0) + (indexedDB?.length ?? 0) + (cacheStorage?.length ?? 0);
+  report.movieDataEntries = (opfs?.length ?? 0) + (indexedDB?.filter((n) => !n.startsWith(CHAT_DB_PREFIX)).length ?? 0) + (cacheStorage?.length ?? 0);
   return report;
 }

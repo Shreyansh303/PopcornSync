@@ -62,3 +62,16 @@ button { font: inherit; padding: 4px 10px; cursor: pointer; }
 .voice-chip { padding: 0.1rem 0.5rem; border: 2px solid transparent; border-radius: 1rem; }
 .voice-chip.talking { border-color: #2e9e5b; }
 .mic-help { border: 1px solid #c33; padding: 0.5rem; margin: 0.5rem 0; }
+
+/* Chat (dev panel): the pop-up lane sits over the movie (design D3). */
+.chat-panel h3 { margin: 0.75rem 0 0.25rem; }
+.chat-lane { position: fixed; z-index: 10; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(360px, 40vw); }
+.chat-popup { margin: 0; padding: 6px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.8); color: #fff; opacity: 1; overflow-wrap: anywhere; }
+.chat-popup.fading { opacity: 0; transition: opacity 600ms linear; }
+.chat-popup .muted { color: #ddd; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-box.over { position: fixed; z-index: 11; left: 50%; bottom: 96px; transform: translateX(-50%); padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.85); color: #fff; }
+.chat-box input { width: min(420px, 60vw); }
+.chat-history ul { max-height: 260px; overflow: auto; padding-left: 0; list-style: none; }
+.chat-history h4 { margin: 8px 0 2px; }
+@media (prefers-reduced-motion: reduce) { .chat-popup.fading { transition: none; } }

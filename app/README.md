@@ -1547,3 +1547,77 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
   WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes); their summaries and reports are in the same
   `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
+
+## Chat
+
+`src/chat/`: text messages between the two, from joining the room until leaving. Plain dev UI only
+(`views/ChatPanel.tsx`); the words come from `docs/design/microcopy.md`.
+
+| File | Role |
+| --- | --- |
+| `chat/messages.ts` | The `chat` extension message, its strict parsing, the 500-character rule, the order and the delete mark. |
+| `chat/session.ts` | `ChatSession`: sending, acknowledgements, matching the histories, deletion, the typing indicator. |
+| `chat/store.ts` | `ChatStore`: IndexedDB and the in-memory fake. |
+| `chat/typing.ts`, `popups.ts`, `keys.ts` | Typing timings, the pop-up lane's timings, the shortcuts (all without DOM). |
+| `chat/hook.ts` | `installChatHook`: `window.popcornChat`. |
+
+### Message format
+
+`{ id, from, seq, ts, text, at }`: a random id, the sender's chat identity (kept with the history), a
+per-sender sequence number, a timestamp, the text (1 to 500 characters after trimming, control
+characters made spaces) and the movie position in seconds (null outside the movie). `ts` is the
+sender's clock, but never earlier than anything it had already seen, so a reply sorts after its
+question even when the clocks differ. Both sides sort by `ts`, then sender, then `seq`.
+
+On the wire: `{ t: 'chat', k }` with `k` = `sync`, `msg` (a page), `ack` (ids) or `typing`. Anything
+malformed is ignored.
+
+### Delivery and history
+
+- On every (re)connect each side sends `sync`: the ranges of sequence numbers it holds per sender, and
+  the delete mark. Each then sends what the other lacks, in pages of at most 16 messages and 12,000
+  characters, one page at a time (the next goes on the acknowledgement), so sync and other control
+  messages are never held up. Undelivered messages go first, then history, oldest first.
+- A new message goes out once it is stored (or after 1 s if storage hangs). Sent earlier, a tab closed in
+  between would reuse its number, and the other side would take the next message for one it has.
+- The receiver acknowledges by id and drops duplicates by id. A message of this side's own stays
+  pending (saved, so it survives a reload) until acknowledged, and shows "Not sent" while there is no
+  link. A page unacknowledged for 10 s on a live link is sent again.
+- Only messages not yet acknowledged pop up on arrival; history that is merely being filled in does not.
+- The typing indicator shows after 1 s of typing and goes 3 s after the last key, when the message
+  arrives, or when the link drops.
+
+History is in IndexedDB, database `popcornsync-chat-<hash of room and passphrase>`, on the two
+laptops only. It is the same database whoever hosts, so the history stays when the two swap roles (with
+`?tabs=0`, both people in one browser, it is split by role). Without IndexedDB, or when it is full, chat carries on in memory and says so.
+
+Only one tab can have a history open: it is held with a Web Lock until the session ends. A second tab of
+the same room waits for it, so it reads what the first one last wrote; a tab whose room is taken over ends
+its chat.
+
+### Deletion
+
+"Delete for both" removes the history here and records a mark: per sender, the last sequence number
+deleted. The mark travels in `sync`, at once or when the other
+side next connects, and deleted messages are refused from then on, so the history exchange cannot bring
+them back. A message the other side wrote that never reached the deleter is not deleted: it is
+delivered as usual.
+
+### Pop-ups and keys
+
+At most three over the picture, above the bottom 20%, each for 5 s + 60 ms a character (up to 12 s)
+then a 600 ms fade; hovering holds them. T or Enter opens the box, Enter sends, Esc closes, H shows the
+history. Shortcuts are off while a text field has focus or the delete confirm step is open. In full screen
+the pop-ups and the box go into the full-screen element, except when that is the bare video (the browser's
+own full-screen button), which can show nothing else.
+
+### Check in Chrome
+
+`node scripts/chat-check.mjs` (after `npm run build` and `npm install --no-save playwright-core@1.66.1`; about
+a minute, no movie, no window): keys, pop-ups, full screen, reload, second tab, swapped roles, delete for both.
+
+### Stats hook
+
+`window.popcornChat`: `ready()`, `send(text)` (the id, or null), `messages()` (with `mine` and
+`delivered`), `stats()` (`sent`, `acked`, `resent`, `duplicates`, `rejected`, `pending`, `count`,
+`linked`, `peerTyping`, `storageFailed`) and `deleteAll()` (no confirm step).
