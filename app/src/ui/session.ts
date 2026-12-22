@@ -1,0 +1,170 @@
+// The room of this page: one owner, outside React, so that renders and StrictMode's double effects
+// never join twice. Voice, chat, sync and subtitles attach in `attach`.
+
+import { withChat } from '../chat/index.ts';
+import { joinRoom, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
+import { withSubs } from '../subs/index.ts';
+import { withVoice } from '../voice/index.ts';
+import { WATCH_EXTENSIONS } from '../watch/index.ts';
+import { deriveRoom } from './key.ts';
+import { cleanText, MAX_NAME } from './text.ts';
+
+export interface SessionWant {
+  key: string;
+  /** The maker hosts; the other one views. */
+  role: 'maker' | 'joiner';
+  name: string;
+}
+
+export interface SessionState {
+  /** 'idle': not in a room. 'taken-over': another tab took the room. */
+  phase: RoomPhase | 'idle' | 'taken-over';
+  key: string | null;
+  /** The other person's name as they sent it; empty until they have been here. */
+  peerName: string;
+  /** Linked to them right now. */
+  present: boolean;
+  /** When this side was last with someone, or joined (Date.now()). */
+  aloneSince: number;
+}
+
+/** What the later parts (voice, chat, sync, subtitles) need to attach to a room. */
+export interface Joined {
+  room: Room;
+  roomName: string;
+  passphrase: string;
+  role: 'host' | 'viewer';
+}
+
+const IDLE: SessionState = { phase: 'idle', key: null, peerName: '', present: false, aloneSince: 0 };
+
+export class RoomSession {
+  private state: SessionState = IDLE;
+  private readonly listeners = new Set<() => void>();
+  private readonly options: Partial<RoomOptions>;
+  private want: SessionWant | null = null;
+  private joined: Joined | null = null;
+  private detach: (() => void) | null = null;
+  private generation = 0;
+  /** Joins and leaves happen one after the other. */
+  private queue: Promise<void> = Promise.resolve();
+  private takeOver = false;
+
+  /** options: tests pass a fake signaling and tabs. */
+  constructor(options: Partial<RoomOptions> = {}) {
+    this.options = options;
+  }
+
+  readonly subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  readonly getState = (): SessionState => this.state;
+
+  /** The room this page is in, with what was derived for it; null when in none. */
+  current(): Joined | null {
+    return this.joined;
+  }
+
+  /** Joins the room of this key; does nothing when already there with this role and name. */
+  enter(want: SessionWant): void {
+    const w = this.want;
+    if (w && w.key === want.key && w.role === want.role && w.name === want.name) return;
+    this.want = { ...want };
+    const generation = ++this.generation;
+    this.run(async () => {
+      await this.drop();
+      if (generation !== this.generation) return;
+      const names = await deriveRoom(want.key);
+      if (generation !== this.generation) return;
+      this.start(want, names);
+    });
+  }
+
+  /** Names travel in the room's hello, so a new name means joining again. */
+  rename(name: string): void {
+    const clean = cleanText(name, MAX_NAME);
+    if (this.want && clean) this.enter({ ...this.want, name: clean });
+  }
+
+  leave(): Promise<void> {
+    this.want = null;
+    this.generation++;
+    this.run(async () => {
+      await this.drop();
+      this.set(IDLE);
+    });
+    return this.queue;
+  }
+
+  /** "Use this tab", both in the newer tab and in the one that was taken over. */
+  useThisTab(): void {
+    if (this.state.phase === 'elsewhere') void this.joined?.room.useThisTab();
+    else if (this.state.phase === 'taken-over' && this.want) {
+      const want = this.want;
+      this.want = null;
+      this.takeOver = true;
+      this.enter(want);
+    }
+  }
+
+  private run(step: () => Promise<void>): void {
+    this.queue = this.queue.then(step).catch((e: unknown) => console.error('room session:', e instanceof Error ? e.message : 'failed'));
+  }
+
+  private set(state: SessionState): void {
+    this.state = state;
+    for (const fn of this.listeners) fn();
+  }
+
+  private async drop(): Promise<void> {
+    const old = this.joined;
+    this.joined = null;
+    this.detach?.();
+    this.detach = null;
+    await old?.room.leave();
+  }
+
+  private start(want: SessionWant, names: { roomName: string; passphrase: string }): void {
+    const role = want.role === 'maker' ? 'host' : 'viewer';
+    const room = joinRoom(names.roomName, names.passphrase, want.name, {
+      ...this.options,
+      role,
+      // All of them now: the maps cannot be added after joining.
+      extensions: withSubs(withChat(withVoice(WATCH_EXTENSIONS))),
+    });
+    const joined: Joined = { room, ...names, role };
+    this.joined = joined;
+    this.set({ phase: room.phase, key: want.key, peerName: '', present: false, aloneSince: Date.now() });
+    this.detach = this.attach(joined);
+  }
+
+  /** Everything that lives as long as the room. Returns the undo. */
+  private attach({ room }: Joined): () => void {
+    const update = () => {
+      if (this.joined?.room !== room || this.state.phase === 'taken-over') return;
+      const present = room.phase === 'connected';
+      const peerName = cleanText(room.stats().peer?.name, MAX_NAME) || this.state.peerName;
+      const aloneSince = this.state.present && !present ? Date.now() : this.state.aloneSince;
+      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince });
+    };
+    const offs = [
+      room.events.on('status', update),
+      room.events.on('peer-connected', update),
+      room.events.on('peer-left', update),
+      room.events.on('elsewhere', () => {
+        if (!this.takeOver) return;
+        this.takeOver = false;
+        void room.useThisTab();
+      }),
+      room.events.on('taken-over', () => {
+        if (this.joined?.room === room) this.set({ ...this.state, phase: 'taken-over', present: false });
+      }),
+      // T21-T23: start voice, chat, sync and subtitles here, and stop them in the undo below.
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }
+}

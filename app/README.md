@@ -120,6 +120,24 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
   works best in Chrome. Open this link in Chrome:" with the link, a Copy link button and a small
   Continue anyway link.
 
+## Designed UI
+
+The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+
+So far it goes up to a placeholder lobby: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), who is here, another tab (F6), a new room (E7) and the old-link hint (F5).
+
+- **Styles** are imported straight from `docs/design` (`tokens.css`, `components.css`, the logo and tab icon), so changing the design changes the app. `src/ui/ui.css` holds what the mockups set inline and the small-window layout.
+- **Strings** are in `src/ui/strings.ts`, with the keys of `docs/design/microcopy.md`. They are only ever rendered as text.
+- **Room key** (`key.ts`): 28 characters of Crockford base32, 130 random bits and a 10 bit check that catches any one or two wrong characters. The room name and passphrase for `joinRoom` are SHA-256 hashes of the key under different labels.
+- **Invite link** (`link.ts`): `<site>?ui=1#k=<key>&n=<name>&t=<who it is for>&m=<note>`. All of it is after the `#`, which browsers don't send to a server. Once the room is saved the key is taken out of the address bar.
+- **Saved room** (`record.ts`): one versioned record in localStorage (`popcornsync.room`): key, both names, who made the room, the note. A broken record counts as none. If storage is blocked the app says so and keeps the link in the address bar.
+- **Which screen** (`screen.ts`) is a pure function of the browser, the saved room, the link in the address bar and the video check (the player's own rule, asked about a typical 4K HDR movie).
+- **Room session** (`session.ts`): one per page, outside React. The maker joins as host, the other as viewer, with every extension map. Voice, chat, sync and subtitles start in its `attach`. A new name means joining again, since names travel in the hello.
+
+The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.
+
+`npm run build`, then `node scripts/ui-check.mjs` (port 4195): headless Chrome, two profiles, no movie, under a minute. It uses the real signaling relays, and decides for itself what Chrome says about HEVC, so it also runs where headless Chrome can't decode it.
+
 ## Module layout (`src/`)
 
 | Path | Role |

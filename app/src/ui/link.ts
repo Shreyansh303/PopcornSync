@@ -1,0 +1,62 @@
+// The invite link: <site>?ui=1#k=<key>&n=<name>&t=<who it is for>&m=<note>. Everything is after the #, which browsers
+// never send to a server.
+
+import { readKey, type KeyError } from './key.ts';
+import { cleanText, MAX_NAME, MAX_NOTE } from './text.ts';
+
+/** A link longer than this was not made here; the rest is ignored. */
+const MAX_HASH = 4000;
+
+export interface InviteLink {
+  /** null: the link has no key, or a wrong one (see error). */
+  key: string | null;
+  error: KeyError | null;
+  /** The key as it arrived, to show in the paste field. */
+  raw: string;
+  /** The inviter's name; may be empty. */
+  name: string;
+  /** What the inviter calls the one invited, to fill in their name; may be empty. */
+  you: string;
+  note: string;
+}
+
+/** The invite in a location.hash, or null when there is none. Never throws. */
+export function parseHash(hash: string): InviteLink | null {
+  // URLSearchParams keeps broken percent-encoding as it is instead of throwing.
+  const params = new URLSearchParams(hash.slice(0, MAX_HASH).replace(/^#/, ''));
+  if (!params.has('k') && !params.has('n') && !params.has('m')) return null;
+  const read = readKey(params.get('k') ?? '');
+  return {
+    key: read.ok ? read.key : null,
+    error: read.ok ? null : read.error === 'short' || read.error === 'long' ? { error: read.error, n: read.n } : { error: read.error },
+    raw: cleanText(params.get('k'), 200),
+    name: cleanText(params.get('n'), MAX_NAME),
+    you: cleanText(params.get('t'), MAX_NAME),
+    note: cleanText(params.get('m'), MAX_NOTE),
+  };
+}
+
+/** A pasted key or whole link: the invite it holds, or what is wrong with it. */
+export function parsePasted(input: string): InviteLink {
+  const hashAt = input.indexOf('#');
+  const link = hashAt >= 0 ? parseHash(input.slice(hashAt).trim().split(/\s/)[0]) : null;
+  if (link?.key) return link;
+  const read = readKey(input);
+  return {
+    key: read.ok ? read.key : null,
+    error: read.ok ? null : read,
+    raw: cleanText(input, 200),
+    name: link?.name ?? '',
+    you: link?.you ?? '',
+    note: link?.note ?? '',
+  };
+}
+
+/** `site` is the page's origin and path, without query or hash. */
+export function buildInviteLink(site: string, key: string, name: string, you: string, note: string): string {
+  let link = `${site}?ui=1#k=${key}`;
+  if (name) link += `&n=${encodeURIComponent(name)}`;
+  if (you) link += `&t=${encodeURIComponent(you)}`;
+  if (note) link += `&m=${encodeURIComponent(note)}`;
+  return link;
+}
