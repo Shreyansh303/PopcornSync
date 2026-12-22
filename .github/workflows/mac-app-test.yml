@@ -89,9 +89,12 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
+          # clip.mkv, and a 1080p one for the voice step (see there)
+          for clip in "${CLIP_SIZE} clip" "1920x1080 clip-1080"; do
+          read -r size name <<< "$clip"
           start=$(date +%s)
           ffmpeg -hide_banner -loglevel warning -stats -y \
-            -f lavfi -i "testsrc2=size=${CLIP_SIZE}:rate=24000/1001:duration=60" \
+            -f lavfi -i "testsrc2=size=${size}:rate=24000/1001:duration=60" \
             -f lavfi -i "aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*554*t)|0.2*sin(2*PI*659*t)|0.2*sin(2*PI*55*t)|0.2*sin(2*PI*880*t)|0.2*sin(2*PI*1109*t):c=5.1:s=48000:d=60" \
             -map 0:v -map 1:a \
             -vf "scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le" \
@@ -101,8 +104,9 @@ jobs:
             -c:a eac3 -b:a 640k -ar 48000 \
             -cluster_time_limit 10000 -cluster_size_limit 67108864 \
             -metadata title="PopcornSync generated test clip" \
-            -t 60 "$RUNNER_TEMP/clip.mkv"
-          echo "Encoded ${CLIP_SIZE} in $(( $(date +%s) - start )) s, $(stat -f %z "$RUNNER_TEMP/clip.mkv") bytes"
+            -t 60 "$RUNNER_TEMP/$name.mkv"
+          echo "Encoded ${size} in $(( $(date +%s) - start )) s, $(stat -f %z "$RUNNER_TEMP/$name.mkv") bytes"
+          done
           ffprobe -hide_banner -loglevel error -show_entries \
             stream=index,codec_name,profile,pix_fmt,width,height,r_frame_rate,color_range,color_space,color_transfer,color_primaries,sample_rate,channel_layout:format=duration,bit_rate \
             -of default=noprint_wrappers=1 "$RUNNER_TEMP/clip.mkv"
@@ -145,12 +149,14 @@ jobs:
           cat "$RUNNER_TEMP/e2e/watch-simultaneous-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       # Voice on the 60 s clip, with Chrome's fake microphones: voice while the movie plays in sync, mute,
-      # and the movie's send ceiling stepping down and recovering when voice trouble is injected.
+      # and the movie's send ceiling stepping down and recovering when voice trouble is injected. On the
+      # 1080p clip: the runner has no video decoder in hardware, and with two pages of 4K beside voice it
+      # dropped half the frames, which says nothing about the 50 ms the two pages must stay within.
       - name: Watching together, voice (headed Chrome)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 6
         run: |
-          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=330000 \
+          MOVIE_PATH="$RUNNER_TEMP/clip-1080.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=330000 \
             WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5 \
             node scripts/watch-check.mjs voice
           cat "$RUNNER_TEMP/e2e/watch-voice-summary.md" >> "$GITHUB_STEP_SUMMARY"
