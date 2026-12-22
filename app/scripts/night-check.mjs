@@ -1,0 +1,287 @@
+// The movie night (?ui=1) in headless Chrome, two people with separate profiles: choosing a movie and
+// what the lobby says about it, readiness, "Choose one yourself" both ways, both pressing Start, the
+// failure cards, a slow link, nobody online, and reloads, in the lobby and while watching. No movie:
+// the files are small synthetic MKVs, checked for real, and the players are stand-ins that only keep
+// time (src/ui/night/standin.ts). Independent parts, each with its own Chrome and room, run side by
+// side. Run after `npm run build`; needs playwright-core. About a minute.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { buildSyntheticMkv } from '../src/test/synthMkv.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const port = Number(process.env.E2E_PORT ?? 4203);
+const base = `http://localhost:${port}/`;
+const app = `${base}?ui=1`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+let server;
+const browsers = [];
+const errors = [];
+
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === '' ? '' : ` (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`);
+};
+async function until(fn, ms = 20_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await fn().catch(() => false)) return true;
+    if (Date.now() > end) return false;
+    await sleep(100);
+  }
+}
+
+// Without regard to case: innerText is in capitals where the design shows capitals.
+const text = (page) => page.locator('body').innerText().then((s) => s.replace(/\s+/g, ' ').toLowerCase());
+const says = (page, words, ms) => until(async () => (await text(page)).includes(words.toLowerCase()), ms);
+const night = (page) => page.evaluate(() => window.popcornNight?.state() ?? null);
+const is = (page, test, ms) => until(async () => test(await night(page)), ms);
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const enabled = (page, name) => button(page, name).isEnabled({ timeout: 500 });
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'night-check-'));
+const file = (name, bytes) => {
+  const p = path.join(dir, name);
+  fs.writeFileSync(p, bytes);
+  return p;
+};
+const mkv = buildSyntheticMkv(6);
+const films = {
+  one: file('The.Long.Road.2019.2160p.mkv', mkv),
+  two: file('Second.Film.mkv', buildSyntheticMkv(7)),
+  subs: file('The.Long.Road.2019.2160p.en.srt', '1\n00:00:01,000 --> 00:00:02,000\nHello\n'),
+  mp4: file('Holiday.mp4', Buffer.from('\0\0\0\x18ftypisom-not-a-matroska-file')),
+  broken: file('Half.Downloaded.mkv', mkv.subarray(0, 100)),
+};
+
+/** Headless Chrome may have no HEVC decoder, so what it says about 4K HDR is decided by the check. */
+function videoSupport(playable) {
+  const real = window.MediaSource?.isTypeSupported.bind(window.MediaSource);
+  if (real) window.MediaSource.isTypeSupported = (type) => (/hvc1|hev1|mp4a/.test(type) ? playable : real(type));
+  if (navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo = async () => ({ supported: playable, smooth: playable, powerEfficient: playable });
+}
+
+async function chrome() {
+  const browser = await chromium.launch({
+    channel: process.env.E2E_CHANNEL ?? 'chrome',
+    headless: process.env.E2E_HEADLESS !== '0',
+    args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+  });
+  browsers.push(browser);
+  return browser;
+}
+
+/** A browser profile of its own, with one page. speed: what its connection test reports, bytes a second. */
+async function laptop(browser, who, { playable = true, speed = 10e6 } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(videoSupport, playable);
+  await context.addInitScript((s) => (window.popcornStandIn = { speed: s }), speed);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+  return page;
+}
+
+/** Ann makes a room, Bo joins it; both in the lobby and linked. */
+async function room(annOptions, boOptions) {
+  const browser = await chrome();
+  const ann = await laptop(browser, 'Ann', annOptions);
+  const bo = await laptop(browser, 'Bo', boOptions);
+  await ann.goto(app);
+  await ann.locator('#setup-you').fill('Ann');
+  await ann.keyboard.press('Tab');
+  await ann.keyboard.type('Bo');
+  await ann.keyboard.press('Enter');
+  const link = await ann.locator('#invite-link').inputValue({ timeout: 20_000 });
+  await bo.goto(link);
+  await bo.locator('#invite-name').press('Enter', { timeout: 20_000 });
+  // Ann may still be on the page with the link: it goes to the lobby when Bo arrives, or on a press.
+  await until(async () => (await night(ann))?.synced, 40_000);
+  if (!(await ann.locator('.lobby').count())) await ann.goto(app);
+  if (!(await is(ann, (s) => s.synced, 40_000)) || !(await is(bo, (s) => s.synced, 40_000))) throw new Error('the two never linked');
+  return { browser, ann, bo, link };
+}
+
+const choose = (page, ...files) => page.locator('.movie-input').setInputFiles(files);
+const bothSay = async (name, a, b, words, ms) => {
+  const [onA, onB] = [await says(a, words, ms), await says(b, words, ms)];
+  check(name, onA && onB, { words, onA, onB, subs: [(await night(a))?.subs, (await night(b))?.subs] });
+};
+
+async function readiness() {
+  const { ann, bo } = await room();
+  check('the maker is asked to choose a movie', await says(ann, 'Choose a movie from this laptop'));
+  check('the other sees who is choosing', await says(bo, 'Ann is choosing'));
+  check('Start is off, and says what it waits for', !(await enabled(ann, 'Start the movie')) && (await says(ann, 'Waiting for a movie.')));
+  await choose(ann, films.one, films.subs);
+  await bothSay('the movie is on both, by its title', ann, bo, 'The Long Road');
+  await bothSay('with its length and picture', ann, bo, '4K HDR');
+  await bothSay('and the subtitles', ann, bo, 'Subtitles: English (.srt)');
+  check('found beside it on the host', await says(ann, 'found next to the movie'));
+  check('no file name on the other laptop', !(await text(bo)).includes('2160p'));
+  check('the host hears it plays there', await says(ann, 'Plays on Bo’s laptop'));
+  check('and waits for Bo', await says(ann, 'Waiting for Bo to say they’re ready.'));
+  await bo.keyboard.press('r');
+  check('R makes the viewer ready, and Start unlocks on both', (await is(ann, (s) => s.start.allowed)) && (await is(bo, (s) => s.start.allowed)));
+  check('Start has the focus', await until(() => bo.evaluate(() => document.activeElement?.textContent === 'Start the movie')));
+  await bo.keyboard.press('r');
+  check('R again takes it back', await is(ann, (s) => !s.start.allowed));
+  await button(bo, 'I’m ready').click();
+  await is(ann, (s) => s.start.allowed);
+  await choose(ann, films.two);
+  await bothSay('a change of movie reaches both', ann, bo, 'Second Film');
+  check('and clears readiness', (await is(ann, (s) => !s.ready.them && !s.start.allowed)) && (await is(bo, (s) => !s.ready.you)));
+
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await bo.reload();
+  check('after the viewer reloads the movie is still chosen', await says(bo, 'Second Film', 40_000));
+  check('and they are asked again whether they are ready', (await is(bo, (s) => s.synced && !s.ready.you)) && (await is(ann, (s) => !s.ready.them && !s.start.allowed)));
+  await ann.reload();
+  check('after the host reloads there is no movie, on both', (await is(ann, (s) => s.synced && !s.movie && s.role === 'host', 40_000)) && (await is(bo, (s) => s.synced && !s.movie)));
+  await ann.keyboard.press('t');
+  await ann.keyboard.type('hello from the lobby');
+  await ann.keyboard.press('Enter');
+  check('T opens the chat box and the message arrives', await says(bo, 'hello from the lobby'));
+}
+
+async function yourself() {
+  const { ann, bo } = await room();
+  await choose(ann, films.one);
+  await says(bo, 'The Long Road');
+  const chooser = bo.waitForEvent('filechooser');
+  await button(bo, 'Choose one yourself').click();
+  const picker = await chooser;
+  await sleep(500);
+  check('the chosen movie stays while the other person is still picking', await ann.evaluate(() => window.popcornNight.state().role === 'host' && window.popcornNight.state().movie !== null));
+  await picker.setFiles([films.two]);
+  await bothSay('the joiner’s own movie replaces it', ann, bo, 'Second Film');
+  check('the joiner hosts tonight', (await is(bo, (s) => s.role === 'host')) && (await is(ann, (s) => s.role === 'viewer')));
+  await ann.keyboard.press('r');
+  check('the maker says ready as the viewer', await is(bo, (s) => s.start.allowed));
+  // A file dropped on the page.
+  await bo.evaluate((bytes) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(bytes)], 'Dropped.Film.mkv'));
+    for (const type of ['dragover', 'drop']) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  }, [...mkv]);
+  await bothSay('a dropped file is chosen', ann, bo, 'Dropped Film');
+  const back = ann.waitForEvent('filechooser');
+  await button(ann, 'Choose one yourself').click();
+  await (await back).setFiles([films.one]);
+  await bothSay('and the maker can take it back', ann, bo, 'The Long Road');
+  check('the maker hosts again, and nobody is ready', (await is(ann, (s) => s.role === 'host')) && (await is(bo, (s) => s.role === 'viewer' && !s.ready.you)));
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await ann.evaluate(() => document.activeElement?.blur());
+  await ann.keyboard.press('Enter');
+  check('Enter starts the movie wherever the focus is', await is(bo, (s) => s.stage !== 'lobby'));
+}
+
+async function playing() {
+  const { ann, bo } = await room();
+  const chooser = ann.waitForEvent('filechooser');
+  await button(ann, 'Choose movie').click();
+  await (await chooser).setFiles([films.one]);
+  await is(bo, (s) => s.canPlay.you === true && s.movie);
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await is(bo, (s) => s.start.allowed);
+  await Promise.all([ann, bo].map((p) => p.evaluate(() => {
+    window.stages = [];
+    const note = () => {
+      const s = window.popcornNight?.state().stage;
+      if (s && s !== window.stages.at(-1)) window.stages.push(s);
+    };
+    note();
+    setInterval(note, 50);
+  })));
+  // Both press at the same moment.
+  await Promise.all([ann.keyboard.press('Enter'), bo.keyboard.press('Enter')]);
+  check('both count down', (await says(ann, 'Starting in')) && (await says(bo, 'Starting in')));
+  check('both reach the movie', (await is(ann, (s) => s.stage === 'watching')) && (await is(bo, (s) => s.stage === 'watching')));
+  const moving = (p) => until(() => p.evaluate(() => window.popcornSync?.stats().moving === true), 30_000);
+  check('and it plays on both', (await moving(ann)) && (await moving(bo)));
+  await sleep(1500);
+  const stages = await Promise.all([ann, bo].map((p) => p.evaluate(() => window.stages.join())));
+  check('one countdown each', stages.every((s) => s === 'lobby,countdown,watching'), stages);
+  check('the picture is in the one full-screen container', (await ann.locator('.player .player__video > *').count()) === 1);
+
+  const full = (p) => p.evaluate(() => Boolean(document.fullscreenElement?.classList.contains('player')));
+  const fulls = [await full(ann), await full(bo)];
+  check('the ones who pressed Start are full screen', fulls.some(Boolean), fulls);
+  for (const p of [ann, bo]) {
+    if (await full(p)) continue;
+    await p.keyboard.press('f');
+    check('the other goes full screen on the next key', await until(() => full(p), 3000), await p.evaluate(() => [document.querySelector('.player__lines')?.textContent, document.fullscreenEnabled, navigator.userActivation.isActive]));
+  }
+
+  await sleep(6000);
+  await bo.reload();
+  check('the viewer reloads straight back into the movie', (await is(bo, (s) => s.stage === 'watching', 40_000)) && (await moving(bo)));
+  await sleep(2500);
+  await ann.reload();
+  check('the host who reloads is asked for the file', await says(ann, 'Choose it again and you’ll both carry on from', 40_000));
+  check('and the viewer is told', await says(bo, 'Ann needs to find the movie file again. Paused at'));
+  const resume = (await night(ann)).needFile?.resumeSec ?? 0;
+  check('at the spot they were', resume > 5, resume);
+  await choose(ann, films.two);
+  check('another file is refused', await says(ann, 'That’s a different file.'));
+  await choose(ann, films.one);
+  check('the right one carries on', (await moving(ann)) && (await moving(bo)));
+  const at = await ann.evaluate(() => window.popcornSync.stats().positionSec);
+  check('from there, not from the beginning', at > resume - 3, { at, resume });
+}
+
+async function failures() {
+  const { ann, bo } = await room({}, { speed: 1e6 });
+  await choose(ann, films.mp4);
+  check('a file that is not an MKV gets the format card', (await says(ann, 'This file won’t play')) && (await says(ann, 'needs an MKV file with HEVC')));
+  check('the other just sees them choosing', await says(bo, 'Ann is choosing'));
+  await choose(ann, films.broken);
+  check('a half file cannot be read', await says(ann, 'This file can’t be read.'));
+  await choose(ann, films.one);
+  check('a slow link is shown with both numbers', (await says(ann, 'Your link to Bo: about 8 Mbps')) && (await says(ann, 'This movie needs about 20 Mbps')));
+  await button(ann, 'Stream anyway').click();
+  check('"Stream anyway" brings the lobby back', await says(ann, 'Admit one'));
+
+  // The other laptop cannot play it.
+  await bo.context().addInitScript(videoSupport, false);
+  await bo.reload();
+  check('the host is told the other laptop cannot play it', await says(ann, 'Won’t play on Bo’s laptop', 40_000));
+  check('with what to do about it', (await says(ann, 'It plays here, but Bo’s laptop can’t play')) && !(await enabled(ann, 'Start the movie')));
+
+  // Nobody there, and then no network.
+  await ann.close();
+  check('the joiner alone sees that Ann isn’t online', (await says(bo, 'Ann isn’t online', 40_000)) && (await says(bo, 'This changes by itself')));
+  await bo.context().setOffline(true);
+  await bo.evaluate(() => window.dispatchEvent(new Event('offline')));
+  check('with no network it says so', await says(bo, 'This laptop is offline'));
+  await bo.context().setOffline(false);
+  check('and reconnects by itself', await says(bo, 'Ann isn’t online'));
+}
+
+async function main() {
+  if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+  if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
+  const parts = await Promise.allSettled([readiness(), yourself(), playing(), failures()]);
+  for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
+  check('no page errors', errors.length === 0, errors);
+}
+
+const started = Date.now();
+try {
+  await main();
+} catch (e) {
+  check('the check ran', false, e.message);
+} finally {
+  await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  server?.kill();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${failed ? `FAIL: ${failed} check(s)` : 'PASS'} in ${Math.round((Date.now() - started) / 1000)} s`);
+process.exit(failed ? 1 : 0);

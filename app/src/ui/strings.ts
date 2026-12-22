@@ -118,8 +118,6 @@ export const STRINGS = {
   'lobby.you': 'You',
   'lobby.hosting': 'Hosting. The movie plays from this laptop.',
   'lobby.hostingThem': 'Hosting tonight.',
-  'lobby.here': 'Here.', // not in microcopy.md: readiness comes with the lobby
-  'lobby.hereYou': 'You’re in.', // not in microcopy.md
   'lobby.notHere': 'Not here yet. This changes as soon as {name} opens the invite.',
   'themOffline.ticket': 'Not online right now.',
   'lobby.copyInvite': 'Copy invite link',
@@ -127,6 +125,153 @@ export const STRINGS = {
   'lobby.roomFull': 'This room already has two people. Close PopcornSync on the other laptop, then reload this page.', // not in microcopy.md
   'lobby.noVideo': 'The movie won’t play on this laptop. You can still talk and chat with {name}.', // not in microcopy.md
   'storage.blocked': 'This browser won’t let PopcornSync save anything, so this room is forgotten when you close or reload the page. Keep the invite link.', // not in microcopy.md
+
+  // Lobby: the movie, readiness and Start (T21)
+  'lobby.chooseTitle': 'Choose a movie from this laptop',
+  'lobby.chooseBody': 'Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.',
+  'lobby.choose': 'Choose movie',
+  'lobby.chooseFolder': 'Choose a folder', // not in microcopy.md: the picker can't see the subtitles beside a file
+  'lobby.change': 'Change movie',
+  'lobby.dropHere': 'Drop the movie to choose it',
+  'lobby.checking': 'Checking the movie…',
+  'lobby.which': 'Which movie?', // not in microcopy.md
+  'lobby.noMovie': 'No movie found there.', // not in microcopy.md
+  'lobby.choosing': '{name} is choosing',
+  'lobby.choosingBody': 'It shows up here as soon as {name} picks one, and plays straight from {name}’s laptop. You don’t need a copy.',
+  'lobby.chooseYourselfAsk': 'Have a movie on this laptop instead?',
+  'lobby.chooseYourself': 'Choose one yourself',
+  'lobby.gettingReady': 'Here, getting ready.', // changed, like the next: the app can't know about headphones
+  'lobby.readyThem': 'Here and ready.', // changed
+  'lobby.headphonesTip': 'Wear headphones so {name} doesn’t hear the movie twice.',
+  'lobby.waiting': 'Here and waiting.', // from mockup F4
+  'lobby.nothingToDo': 'Nothing to do here. This changes by itself the moment {name} opens the room.', // from mockup F4
+  'lobby.keepOpen': 'You’ll connect by yourselves as soon as {name} opens PopcornSync. Keep this tab open, or come back to the same link later.', // from mockup F4
+  'stamp.ready': 'Ready',
+  'stamp.notReady': 'Not ready',
+  'stamp.gettingReady': 'Getting ready',
+  'stamp.pickMovie': 'Pick a movie',
+  'stamp.picking': 'Picking a movie',
+  'lobby.start': 'Start the movie',
+  'lobby.ready': 'I’m ready',
+  'lobby.notReadyBtn': 'Not ready after all',
+  'lobby.startHint': 'Starts from the beginning. It goes full screen here, and on {name}’s laptop after their next key or click.', // changed: Chrome needs a press on each laptop
+  'lobby.startKey': 'Press Enter to start.',
+  'lobby.readyKey': 'Shortcut: R',
+  'lobby.whyStart': 'Start unlocks when you’ve picked a movie and {name} is here and ready.',
+  'lobby.waitFor.movieAndThem': 'Waiting for: a movie, and {name}.',
+  'lobby.waitFor.movie': 'Waiting for a movie.',
+  'lobby.waitFor.them': 'Waiting for {name} to arrive.',
+  'lobby.waitFor.ready': 'Waiting for {name} to say they’re ready.',
+  'lobby.waitFor.checking': 'Checking the movie…',
+  'lobby.waitFor.cant': 'Choose a file that plays on both laptops.', // not in microcopy.md
+  'lobby.talkNow': 'You can talk now. Your voice is on and {name} can hear you.',
+  'lobby.viewerHint': 'When you’re both ready, either of you can start. You can talk now.',
+  'lobby.countdown': 'Starting in {n}',
+  'lobby.startedBy': '{name} started the movie',
+
+  // What the checks found
+  'movie.length': '{h} h {min} min',
+  'movie.minutes': '{min} min', // not in microcopy.md: under an hour
+  'movie.picture.4khdr': '4K HDR',
+  'movie.picture.4k': '4K',
+  'movie.picture.1080': '1080p',
+  'movie.picture.other': '{height}p', // not in microcopy.md
+  'movie.sound.51': '5.1 sound',
+  'movie.sound.stereo': 'Stereo',
+  'movie.subs.found': 'Subtitles: {language} (.srt), found next to the movie',
+  'movie.subs.added': 'Subtitles: {language} (.srt)',
+  'movie.subs.unknown': 'Subtitles (.srt)', // not in microcopy.md: the file name tells no language
+  'movie.subs.none': 'No subtitles. Add a .srt file in Settings.',
+  'movie.playsThere': 'Plays on {name}’s laptop',
+  'movie.notThere': 'Won’t play on {name}’s laptop',
+  'movie.streamsFine': 'Streams fine on your connection',
+
+  // Movie checks failed. The format and sound words are narrower than microcopy.md: the engine plays
+  // MKV with HEVC and AC-3 or E-AC-3 only.
+  'fail.eyebrow': 'This file won’t play',
+  'fail.why': 'Why it won’t play',
+  'fail.checked': 'Checked',
+  'fail.chooseAnother': 'Choose another file',
+  'fail.dv.body': 'This copy is in Dolby Vision only, a kind of HDR that Chrome can’t show. Colours would come out green and purple.',
+  'fail.dv.fix': 'Look for a version of the movie labelled HDR10 or HDR. Files labelled “DV HDR10” work too.',
+  'fail.format.body': 'This isn’t a video PopcornSync can play. It needs an MKV file with HEVC (H.265) video.', // changed
+  'fail.format.fix': 'Most 4K HDR movie files are already like this. A file ending in .mp4, .avi or .iso won’t work.', // changed
+  'fail.unreadable.body': 'This file can’t be read. It may be damaged, or still downloading.',
+  'fail.unreadable.fix': 'If it’s still downloading, wait for it to finish and choose it again. Otherwise try another copy.',
+  'fail.audio.body': 'The movie’s sound is in a format PopcornSync can’t play.', // changed
+  'fail.audio.fix': 'Look for a copy with AC-3 or E-AC-3 sound.', // changed
+  'fail.cant.body': 'This laptop can’t play this kind of video.', // not in microcopy.md
+  'fail.cant.fix': 'Update Chrome, or choose a 1080p or non-HDR copy.', // not in microcopy.md
+  'fail.them.body': 'It plays here, but {name}’s laptop can’t play this kind of video.',
+  'fail.them.fix': '{name} can update Chrome, or you can choose a 1080p or non-HDR copy.',
+  'check.file': 'MKV file, readable',
+  'check.picture': '4K picture, {length}',
+  'check.pictureOther': '{height}p picture, {length}', // not in microcopy.md
+  'check.sound': 'Sound: 5.1, plays as stereo',
+  'check.soundStereo': 'Sound: stereo', // not in microcopy.md
+  'check.hdr': 'HDR type: {type}',
+  'check.dvOnly': 'Dolby Vision only',
+
+  // Slow connection (no "send it ahead" in this version)
+  'slow.speed': 'Your link to {name}: about {speed} Mbps',
+  'slow.need': 'This movie needs about {need} Mbps',
+  'slow.title': 'It may keep pausing', // not in microcopy.md
+  'slow.body': 'The connection between your laptops is slower than this movie needs, so it would keep pausing.',
+  'slow.streamAnyway': 'Stream anyway',
+  'slow.chooseSmaller': 'Choose a smaller file', // not in microcopy.md
+  'slow.smaller': 'Or pick a smaller copy of the movie, such as 1080p.',
+
+  // Couldn't connect, offline
+  'noroute.eyebrow': '{name} is online, but',
+  'noroute.title': 'Your laptops can’t\nreach each other',
+  'noroute.body': 'Some home and office networks block direct links between computers. Usually one of these fixes it:',
+  'noroute.tip1': '1. Turn off any VPN, on either laptop.',
+  'noroute.tip2': '2. Try a different Wi-Fi, or a phone hotspot, on one side.',
+  'noroute.tip3': '3. If one of you is at work or school, try from home.',
+  'noroute.retry': 'Try again',
+  'noroute.chat': 'Chat instead',
+  'noroute.stubTitle': 'Status',
+  'noroute.you': 'You’re online',
+  'noroute.them': '{name} is online',
+  'noroute.direct': 'Direct link',
+  'noroute.auto': 'Trying again by itself.', // changed: the room has its own pace
+  'offline.title': 'This laptop is offline',
+  'offline.body': 'PopcornSync needs the internet to find {name}, even though the movie itself goes straight between your laptops. Check the Wi-Fi, then come back. This page reconnects on its own.',
+  'status.testing': 'Testing your connection',
+  'status.relay': 'Connected the long way round',
+  'status.relayTip': 'Your laptops couldn’t link directly, so the connection goes through a relay. Usually fine; the bars say whether it’s fast enough.',
+  'status.noRoute': 'Can’t reach {name}',
+  'status.barsTip': 'Connection speed: {speed} Mbps. This movie needs about {need}.',
+
+  // Microphone and chat in the lobby
+  'mic.ask': 'Chrome will ask to use your microphone so you and {name} can talk.',
+  'mic.allow': 'Turn on the microphone', // not in microcopy.md
+  'mic.blockedTitle': 'Chrome is blocking your microphone',
+  'mic.stepsWindowed': '1. Click the icon at the left of the address bar. 2. Turn Microphone on.',
+  'mic.reassure': 'The movie keeps playing for both of you, and chat still works.',
+  'mic.later': 'Not now',
+  'mic.retry': 'Try again',
+  'mic.none': 'No microphone found. Plug one in, or keep chatting by text.',
+  'mic.failed': 'The microphone did not start.', // not in microcopy.md
+  'chat.open': 'Chat (T)', // not in microcopy.md
+  'chat.placeholder': 'Message {name}',
+  'chat.label': 'Message to {name}',
+  'chat.send': 'Send',
+  'chat.hint': 'Enter to send. Esc to close.', // the lobby has no movie to keep playing
+  'chat.typing': '{name} is typing',
+  'chat.tooLong': 'Messages can be up to 500 characters.',
+
+  // Watching, as far as T21 goes (T22 draws the rest)
+  'watch.fullscreenHint': 'Press any key or click to go full screen.', // not in microcopy.md
+  'watch.pressToPlay': 'Press any key or click to start the movie here.', // not in microcopy.md
+  'watch.loading': 'Getting the movie ready…', // not in microcopy.md
+  'watch.playerError': 'The movie could not start here. Trying again.', // not in microcopy.md
+  'watch.backToLobby': 'Back to the lobby', // not in microcopy.md
+  'file.title': 'Can’t find the movie',
+  'file.body': 'The file was moved, renamed or its drive unplugged. Choose it again and you’ll both carry on from {time}.',
+  'file.choose': 'Choose the file',
+  'file.wrongFile': 'That’s a different file. Choose {filename} to carry on.',
+  'file.viewer': '{name} needs to find the movie file again. Paused at {time}.',
 
   // Connection status
   'status.away': '{name} isn’t here yet',

@@ -61,13 +61,13 @@ export const SYNTH = {
 };
 
 /** Builds the file (SYNTH.windows windows of 4 s unless `windows` says otherwise). Returns its bytes. */
-export function buildSyntheticMkv(windows = SYNTH.windows): Uint8Array {
+export function buildSyntheticMkv(windows = SYNTH.windows, opts: { videoExtra?: Uint8Array; videoCodec?: string; audioCodec?: string } = {}): Uint8Array {
   const ebmlHeader = el(0x1a45dfa3, str(0x4282, 'matroska'));
   const info = el(0x1549a966, uint(0x2ad7b1, 1_000_000), float64(0x4489, windows * SYNTH.windowSec * 1000));
   const tracks = el(
     0x1654ae6b,
-    el(0xae, uint(0xd7, 1), uint(0x83, 1), str(0x86, 'V_MPEGH/ISO/HEVC'), el(0x63a2, HVCC), uint(0x23e383, 41_666_667), el(0xe0, uint(0xb0, 3840), uint(0xba, 2160))),
-    el(0xae, uint(0xd7, 2), uint(0x83, 2), str(0x86, 'A_EAC3'), uint(0x23e383, SYNTH.audioFrameMs * 1e6), el(0xe1, float64(0xb5, 48000), uint(0x9f, 6))),
+    el(0xae, uint(0xd7, 1), uint(0x83, 1), str(0x86, opts.videoCodec ?? 'V_MPEGH/ISO/HEVC'), el(0x63a2, HVCC), opts.videoExtra ?? new Uint8Array(), uint(0x23e383, 41_666_667), el(0xe0, uint(0xb0, 3840), uint(0xba, 2160))),
+    el(0xae, uint(0xd7, 2), uint(0x83, 2), str(0x86, opts.audioCodec ?? 'A_EAC3'), uint(0x23e383, SYNTH.audioFrameMs * 1e6), el(0xe1, float64(0xb5, 48000), uint(0x9f, 6))),
   );
   const segmentHeader = cat(idBytes(0x18538067), new Uint8Array([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]));
 

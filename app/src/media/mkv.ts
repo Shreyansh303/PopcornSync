@@ -19,7 +19,14 @@ export interface MkvColour {
   mastering?: MkvMastering;
 }
 
+export interface MkvDolbyVision {
+  profile: number;
+  /** What the base layer plays as without Dolby Vision: 0 = nothing usable, 1 = HDR10. */
+  compatibility: number;
+}
+
 export interface MkvTrack {
+  dolbyVision?: MkvDolbyVision;
   number: number;
   /** 1 video, 2 audio, 17 subtitle. */
   type: number;
@@ -233,6 +240,7 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
         case ID.CodecPrivate: t.codecPrivate = buf.slice(c.dataStart, c.dataStart + c.size); break;
         case ID.DefaultDuration: t.defaultDurationNs = readUint(buf, c.dataStart, c.size); break;
         case ID.ContentEncodings: t.hasContentEncoding = true; break;
+        case BLOCK_ADDITION_MAPPING: t.dolbyVision ??= parseDolbyVision(buf, c.dataStart, c.dataStart + c.size); break;
         case ID.Video: {
           const v = { width: 0, height: 0, colour: undefined as MkvColour | undefined };
           for (const vc of children(buf, c.dataStart, c.dataStart + c.size)) {
@@ -257,6 +265,22 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
     out.push(t);
   }
   return out;
+}
+
+const BLOCK_ADDITION_MAPPING = 0x41e4;
+const BLOCK_ADD_ID_TYPE = 0x41e7;
+const BLOCK_ADD_ID_EXTRA_DATA = 0x41ed;
+
+/** The Dolby Vision configuration record ('dvcC' or 'dvvC') of a block addition mapping, if it is one. */
+function parseDolbyVision(buf: Uint8Array, start: number, end: number): MkvDolbyVision | undefined {
+  let type = 0;
+  let data: Uint8Array | null = null;
+  for (const c of children(buf, start, end)) {
+    if (c.id === BLOCK_ADD_ID_TYPE) type = readUint(buf, c.dataStart, c.size);
+    else if (c.id === BLOCK_ADD_ID_EXTRA_DATA) data = buf.subarray(c.dataStart, c.dataStart + c.size);
+  }
+  if ((type !== 0x64766343 && type !== 0x64767643) || !data || data.length < 5) return undefined;
+  return { profile: data[2] >> 1, compatibility: data[4] >> 4 };
 }
 
 function parseColour(buf: Uint8Array, start: number, end: number): MkvColour {

@@ -7,6 +7,8 @@ import { withSubs } from '../subs/index.ts';
 import { withVoice } from '../voice/index.ts';
 import { WATCH_EXTENSIONS } from '../watch/index.ts';
 import { deriveRoom } from './key.ts';
+import type { Night } from './night/engine.ts';
+import { withNight } from './night/messages.ts';
 import { cleanText, MAX_NAME } from './text.ts';
 
 export interface SessionWant {
@@ -24,6 +26,8 @@ export interface SessionState {
   peerName: string;
   /** Linked to them right now. */
   present: boolean;
+  /** Linked through a relay ("the long way round"). */
+  relay?: boolean;
   /** When this side was last with someone, or joined (Date.now()). */
   aloneSince: number;
 }
@@ -50,9 +54,18 @@ export class RoomSession {
   private queue: Promise<void> = Promise.resolve();
   private takeOver = false;
 
-  /** options: tests pass a fake signaling and tabs. */
-  constructor(options: Partial<RoomOptions> = {}) {
+  private readonly makeNight: ((joined: Joined) => Night) | null;
+  private nightNow: Night | null = null;
+
+  /** options: tests pass a fake signaling and tabs. night: the movie night of each room joined. */
+  constructor(options: Partial<RoomOptions> = {}, night: ((joined: Joined) => Night) | null = null) {
     this.options = options;
+    this.makeNight = night;
+  }
+
+  /** The movie night of the room this page is in; null when in none. */
+  night(): Night | null {
+    return this.nightNow;
   }
 
   readonly subscribe = (fn: () => void): (() => void) => {
@@ -135,22 +148,27 @@ export class RoomSession {
       ...this.options,
       role,
       // All of them now: the maps cannot be added after joining.
-      extensions: withSubs(withChat(withVoice(WATCH_EXTENSIONS))),
+      extensions: withNight(withSubs(withChat(withVoice(WATCH_EXTENSIONS)))),
     });
     const joined: Joined = { room, ...names, role };
     this.joined = joined;
     this.set({ phase: room.phase, key: want.key, peerName: '', present: false, aloneSince: Date.now() });
     this.detach = this.attach(joined);
+    this.set({ ...this.state }); // the night is there now
   }
 
   /** Everything that lives as long as the room. Returns the undo. */
-  private attach({ room }: Joined): () => void {
+  private attach(joined: Joined): () => void {
+    const { room } = joined;
+    const night = this.makeNight?.(joined) ?? null; // it stops itself when another tab takes the room
+    this.nightNow = night;
     const update = () => {
       if (this.joined?.room !== room || this.state.phase === 'taken-over') return;
       const present = room.phase === 'connected';
       const peerName = cleanText(room.stats().peer?.name, MAX_NAME) || this.state.peerName;
       const aloneSince = this.state.present && !present ? Date.now() : this.state.aloneSince;
-      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince });
+      const relay = present && Boolean(room.stats().connection?.relayed);
+      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince, relay });
     };
     const offs = [
       room.events.on('status', update),
@@ -164,10 +182,11 @@ export class RoomSession {
       room.events.on('taken-over', () => {
         if (this.joined?.room === room) this.set({ ...this.state, phase: 'taken-over', present: false });
       }),
-      // T21-T23: start voice, chat, sync and subtitles here, and stop them in the undo below.
     ];
     return () => {
       for (const off of offs) off();
+      night?.dispose();
+      if (this.nightNow === night) this.nightNow = null;
     };
   }
 }

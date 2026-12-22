@@ -8,13 +8,14 @@ import { loadRecord, pageStore, RECORD_KEY, saveRecord, type RoomRecord } from '
 import { decideScreen } from './screen.ts';
 import { BrowserScreen, CodecScreen, InviteScreen, KeyScreen } from './screens/FirstRun.tsx';
 import { ElsewhereScreen } from './screens/Elsewhere.tsx';
-import { LobbyScreen } from './screens/Lobby.tsx';
+import { createNight } from './night/browser.ts';
+import { NightScreen } from './screens/NightScreen.tsx';
 import { CreatedScreen, SetupScreen, type NewRoom } from './screens/Setup.tsx';
 import { RoomSession } from './session.ts';
 import { t } from './strings.ts';
 
 // One of each for the page.
-const session = new RoomSession();
+const session = new RoomSession({}, createNight);
 const store = pageStore();
 
 /** Takes the invite (and with it the key) out of the address bar. */
@@ -156,7 +157,9 @@ export function DesignedApp() {
       {screen === 'created' && <CreatedScreen link={inviteLink} roomKey={saved!.key} name={saved!.them} onLobby={() => setCreated(null)} />}
       {screen === 'elsewhere' && <ElsewhereScreen name={room.peerName || saved!.them} onUse={() => session.useThisTab()} />}
       {screen === 'lobby' && (
-        <LobbyScreen key={saved!.key} record={saved!} session={room.key === saved!.key ? room : { ...room, phase: 'idle', peerName: '', present: false }}
+        <NightScreen key={saved!.key} record={saved!} session={room.key === saved!.key ? room : { ...room, phase: 'idle', peerName: '', present: false }}
+          night={room.key === saved!.key ? session.night() : null}
+          onRetry={() => { void session.leave().then(() => session.enter({ key: saved!.key, role: saved!.role, name: saved!.me })); }}
           inviteLink={inviteLink} noVideo={saved!.role === 'joiner' && check?.video === false} onNewLink={setLink}
           onNewRoom={() => make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.role === 'maker' ? saved!.note : '' })} /* the other's note is not this person's to send */ />
       )}

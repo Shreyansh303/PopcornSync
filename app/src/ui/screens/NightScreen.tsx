@@ -1,0 +1,69 @@
+// The room's screens once it is made or joined: the lobby, or the movie. Choosing files (by picker or
+// by dropping them anywhere) lives here, above both.
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
+import { fromDrop, fromFileList, pickFolder } from '../../views/pickFiles.ts';
+import { idleSnapshot, type Night } from '../night/engine.ts';
+import { t } from '../strings.ts';
+import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
+import type { Choose } from './Marquee.tsx';
+import { WatchScreen } from './Watch.tsx';
+
+const nothing = () => () => {};
+
+export function NightScreen({ night, ...lobby }: LobbyProps & { night: Night | null }) {
+  const seat = lobby.record.role;
+  const idle = useMemo(() => idleSnapshot(seat), [seat]);
+  const snapshot = useSyncExternalStore(night?.subscribe ?? nothing, night ? night.getSnapshot : () => idle);
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const name = lobby.session.peerName || lobby.record.them;
+
+  const choose = useMemo<Choose>(() => ({
+    files: () => input.current?.click(),
+    folder: () => void pickFolder().then((files) => files && night?.chooseFiles(files, navigator.language), () => night?.chooseFiles([])),
+    movie: (i) => void night?.chooseMovie(i, navigator.language),
+  }), [night]);
+
+  const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = fromFileList(e.target.files ?? []);
+    e.target.value = ''; // so the same choice can be made again
+    if (files.length) void night?.chooseFiles(files, navigator.language);
+  };
+
+  // A file or folder dropped anywhere. Also keeps Chrome from opening it and leaving the page.
+  useEffect(() => {
+    const files = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'));
+    const over = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      setDragging(false);
+      void fromDrop(e.dataTransfer!).then((picked) => night?.chooseFiles(picked, navigator.language), () => night?.chooseFiles([]));
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [night]);
+
+  const watching = night && (snapshot.stage === 'watching' || snapshot.stage === 'ended');
+  return (
+    <>
+      {watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} />
+        : <LobbyScreen {...lobby} night={night} snapshot={snapshot} choose={choose} />}
+      <input ref={input} className="movie-input" type="file" multiple hidden onChange={onFiles} />
+      {dragging && (snapshot.stage === 'lobby' || snapshot.needFile) && <div className="drop-over"><p className="mq">{t('lobby.dropHere')}</p></div>}
+    </>
+  );
+}

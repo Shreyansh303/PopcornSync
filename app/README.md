@@ -122,9 +122,9 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs` and `night-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
-So far it goes up to a placeholder lobby: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), who is here, another tab (F6), a new room (E7) and the old-link hint (F5).
+It goes as far as the movie playing on both, as a bare picture: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) and the movie night below (C1 to C6, C9, C10, F3, F4).
 
 - **Styles** are imported straight from `docs/design` (`tokens.css`, `components.css`, the logo and tab icon), so changing the design changes the app. `src/ui/ui.css` holds what the mockups set inline and the small-window layout.
 - **Strings** are in `src/ui/strings.ts`, with the keys of `docs/design/microcopy.md`. They are only ever rendered as text.
@@ -132,13 +132,58 @@ So far it goes up to a placeholder lobby: making a room (B1, B2), the invite and
 - **Invite link** (`link.ts`): `<site>?ui=1#k=<key>&n=<name>&t=<who it is for>&m=<note>`. All of it is after the `#`, which browsers don't send to a server. Once the room is saved the key is taken out of the address bar.
 - **Saved room** (`record.ts`): one versioned record in localStorage (`popcornsync.room`): key, both names, who made the room, the note. A broken record counts as none. If storage is blocked the app says so and keeps the link in the address bar.
 - **Which screen** (`screen.ts`) is a pure function of the browser, the saved room, the link in the address bar and the video check (the player's own rule, asked about a typical 4K HDR movie).
-- **Room session** (`session.ts`): one per page, outside React. The maker joins as host, the other as viewer, with every extension map. Voice, chat, sync and subtitles start in its `attach`. A new name means joining again, since names travel in the hello.
+- **Room session** (`session.ts`): one per page, outside React. The maker joins as host, the other as viewer, with every extension map. The movie night is made and disposed in its `attach`. A new name means joining again, since names travel in the hello.
 
 Known limits: the link with the key stays in Chrome's own history on the laptop that opened it (a page can't remove a visit), and every site on the same `github.io` address shares localStorage.
 
 The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.
 
 `npm run build`, then `node scripts/ui-check.mjs` (port 4195): headless Chrome, two profiles, no movie, under a minute. It uses the real signaling relays, and decides for itself what Chrome says about HEVC, so it also runs where headless Chrome can't decode it.
+
+### Movie night
+
+`src/ui/night/` holds everything between "both are here" and "the movie is playing".
+
+- **Seat and role.** Who made the room (`seat`: maker or joiner) never changes and is never rejoined. Who hosts tonight (`role`) is whoever chose the movie, and is what the player, streamer, sync and subtitles get.
+- **Shared state** (`messages.ts`, `share.ts`): the `night` message, four registers with a counter and an author's id each, the newer one winning: the show (who hosts, the movie's cleaned title and facts, never a path), the stage (lobby, starting, watching, ended) and each person's side (ready, can play, position, connection test). A new choice has a new id, which is what clears readiness.
+- **Engine** (`engine.ts`): one `Night` per joined room, outside React. It owns voice, chat, subtitles, the player or viewer, the streamer and `WatchTogether`, and disposes them on leaving, a new room and another tab taking over. Its browser parts are passed in (`browser.ts`), so the tests use fake ones.
+- **Reloads.** A viewer comes straight back to the movie. A host loses the file and is asked for it again; both carry on where the viewer was. In the lobby a host's reload clears the movie. If both reload at once, both are in the lobby.
+- **Files**: MKV with HEVC video and AC-3 or E-AC-3 audio. Dolby Vision without an HDR10 base layer is refused.
+- **Full screen** needs a press on that laptop: the one who pressed Start gets it at once, the other on their next key or click.
+
+#### For T22 and T23
+
+`useSyncExternalStore(night.subscribe, night.getSnapshot)` gives a `NightSnapshot` (see `engine.ts`), a new object only when something changed:
+
+| Fields | What they say |
+| --- | --- |
+| `seat`, `role`, `linked`, `synced` | who this is, and whether both show the same |
+| `stage`, `countdown`, `startedBy` | lobby, countdown, watching or ended |
+| `movie`, `checking`, `failure`, `choices`, `notice` | tonight's movie and choosing it |
+| `ready`, `canPlay`, `start`, `speed` | the lobby |
+| `needFile`, `waitingForFile`, `playerError`, `needPress` | why there is no picture |
+| `mic`, `muted`, `subs`, `parts` | voice, subtitles, and a number that goes up when `parts()` changes |
+
+Actions: `chooseFiles(files, language)`, `chooseMovie(index)`, `addSubtitles(name, bytes)`, `setReady(on)`, `start()`, `backToLobby()`, `streamAnyway()`, `askMic()`, `pressed()`.
+
+Objects: `night.voice`, `night.chat`, `night.subs`, and `night.parts()` (`together` for play, pause, seek and notes; `video`, to read only; `viewer`; `position()`).
+
+Where to plug in:
+
+- **Watching screen** (`screens/Watch.tsx`): controls, notes, subtitles and the chat lane go inside `.player`, the one full-screen element, never onto the video. The lobby's `screens/LobbyChat.tsx` shows the chat calls.
+- **Panels**: the lobby's S, H and ? keys and `onPanel('settings' | 'history' | 'shortcuts')` on `LobbyScreen`; `NightScreen` passes its props through, so hand it down from `App.tsx`. The watching screen has no keys of its own yet.
+
+#### Checks
+
+`npm run build`, then:
+
+- `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
+- `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
+- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes.
+
+The first two are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
+
+`window.popcornNight` has `state()`, `setReady()`, `start()`, `backToLobby()` and, on a local server only, `chooseTestMovie()` (the file at `/__movie`).
 
 ## Module layout (`src/`)
 
