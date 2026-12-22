@@ -11,6 +11,7 @@ import { ElsewhereScreen } from './screens/Elsewhere.tsx';
 import { createNight } from './night/browser.ts';
 import { NightScreen } from './screens/NightScreen.tsx';
 import { CreatedScreen, SetupScreen, type NewRoom } from './screens/Setup.tsx';
+import { carriedFrom, madeFrom } from './panels/carry.ts';
 import { RoomSession } from './session.ts';
 import { t } from './strings.ts';
 
@@ -104,11 +105,13 @@ export function DesignedApp() {
     save({ ...saved, them: room.peerName });
   }, [room, saved, save]);
 
-  const join = (name: string) => {
+  const join = async (name: string) => {
     if (!link?.key) return;
     const same = saved?.key === link.key;
+    // A new room by the same person: the chat history comes along (panels/carry.ts).
+    const past = same ? saved.past : await carriedFrom(saved, link);
     chosen.current = link.key;
-    const ok = save({ v: 1, key: link.key, me: name, them: link.name, role: same ? saved.role : 'joiner', note: link.note });
+    const ok = save({ v: 1, key: link.key, me: name, them: link.name, role: same ? saved.role : 'joiner', note: link.note, ...(past?.length ? { past } : {}), ...(same && saved.proofs ? { proofs: saved.proofs } : {}) });
     setCreated(null);
     // Unsaved, the address bar is all that would bring this room back after a reload.
     if (ok) {
@@ -117,10 +120,12 @@ export function DesignedApp() {
     }
   };
 
-  const make = ({ me, them, note }: NewRoom) => {
+  /** replaced: the room this one takes the place of; its chat history comes along. */
+  const make = async ({ me, them, note }: NewRoom, replaced: RoomRecord | null = null) => {
     const key = generateKey();
+    const before = await madeFrom(replaced, key);
     chosen.current = key;
-    save({ v: 1, key, me, them, role: 'maker', note });
+    save({ v: 1, key, me, them, role: 'maker', note, ...before });
     clearAddress();
     setLink(null);
     setCreated(key);
@@ -140,7 +145,7 @@ export function DesignedApp() {
   }, [screen]);
 
   const inviteLink = saved
-    ? buildInviteLink(location.origin + location.pathname, saved.key, ...(saved.role === 'maker' ? [saved.me, saved.them] as const : [saved.them, saved.me] as const), saved.note)
+    ? buildInviteLink(location.origin + location.pathname, saved.key, ...(saved.role === 'maker' ? [saved.me, saved.them] as const : [saved.them, saved.me] as const), saved.note, saved.proofs)
     : '';
   const theirName = link?.name || saved?.them || '';
 
@@ -161,7 +166,8 @@ export function DesignedApp() {
           night={room.key === saved!.key ? session.night() : null}
           onRetry={() => { void session.leave().then(() => session.enter({ key: saved!.key, role: saved!.role, name: saved!.me })); }}
           inviteLink={inviteLink} noVideo={saved!.role === 'joiner' && check?.video === false} onNewLink={setLink}
-          onNewRoom={() => make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.role === 'maker' ? saved!.note : '' })} /* the other's note is not this person's to send */ />
+          onNewRoom={() => void make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.role === 'maker' ? saved!.note : '' }, saved)} /* the other's note is not this person's to send */
+          onRename={(me) => save({ ...saved!, me })} />
       )}
       {blocked && <div className="banner blocked" role="status"><p className="banner__text">{t('storage.blocked')}</p></div>}
     </>

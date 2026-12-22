@@ -49,6 +49,8 @@ export interface HostMovie extends PlayerHandle {
 export interface ViewerMovie extends PlayerHandle {
   /** Seconds of movie ready ahead of the playhead. */
   leadSec(): number | null;
+  /** What the viewer's cache holds and may hold (Settings, "Storage"). */
+  storage?(): { bytes: number; capBytes: number };
 }
 
 export type Opened = { ok: true; movie: HostMovie } | ({ ok: false; reason: FailureReason } & FileFacts);
@@ -66,7 +68,7 @@ export interface NightDeps {
   canPlay(facts: MovieFacts): Promise<boolean>;
   measure(signal: AbortSignal): Promise<number | null>;
   voice(movieNeedsBps: () => number | null, leadSec: () => number | null): VoiceSession | null;
-  chat(position: () => number | null): ChatSession | null;
+  chat(position: () => number | null, movie?: () => string | null): ChatSession | null;
   /** Whether the microphone can start without Chrome asking. */
   micGranted(): Promise<boolean>;
   /** Watching began (checks hook in here); returns the undo. */
@@ -186,7 +188,7 @@ export class Night {
     this.subs = new SubsSession({ clock: this.clock, now: deps.now });
     this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
-    this.chat = deps.chat(() => this.watch?.port?.position() ?? null);
+    this.chat = deps.chat(() => this.watch?.port?.position() ?? null, () => this.share.state.show?.movie?.title ?? null);
     this.offs.push(
       this.subs.events.on('change', () => this.publish()),
       room.events.on('taken-over', () => this.dispose()),

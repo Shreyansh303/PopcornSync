@@ -1,6 +1,7 @@
 // The room this laptop remembers: one versioned record in localStorage, checked on every read.
 
 import { isKey } from './key.ts';
+import { isProof } from './link.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from './text.ts';
 
 export const RECORD_KEY = 'popcornsync.room';
@@ -16,7 +17,14 @@ export interface RoomRecord {
   role: 'maker' | 'joiner';
   /** The note on the invite; may be empty. */
   note: string;
+  /** Keys of the rooms this one replaced, newest first: their chat history belongs to this one. */
+  past?: string[];
+  /** For the invite: proofs that this room's maker had those rooms (panels/carry.ts). */
+  proofs?: string[];
 }
+
+/** Most earlier rooms remembered. */
+export const MAX_PAST = 4;
 
 export interface Store {
   getItem(key: string): string | null;
@@ -34,7 +42,14 @@ export function parseRecord(raw: string | null): RoomRecord | null {
     if (typeof r.them !== 'string' || typeof r.note !== 'string') return null;
     const me = cleanText(r.me, MAX_NAME);
     if (!me) return null;
-    return { v: 1, key: r.key, me, them: cleanText(r.them, MAX_NAME), role: r.role, note: cleanText(r.note, MAX_NOTE) };
+    const list = (x: unknown, ok: (s: string) => boolean) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && ok(s)).slice(0, MAX_PAST) : []);
+    const past = list(r.past, isKey);
+    const proofs = list(r.proofs, isProof);
+    return {
+      v: 1, key: r.key, me, them: cleanText(r.them, MAX_NAME), role: r.role, note: cleanText(r.note, MAX_NOTE),
+      ...(past.length ? { past } : {}),
+      ...(proofs.length ? { proofs } : {}),
+    };
   } catch {
     return null;
   }

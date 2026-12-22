@@ -1,5 +1,5 @@
 // The invite link: <site>?ui=1#k=<key>&n=<name>&t=<who it is for>&m=<note>. Everything is after the #, which browsers
-// never send to a server.
+// never send to a server. f: proofs that a new room's maker had the rooms before it (panels/carry.ts).
 
 import { readKey, type KeyError } from './key.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from './text.ts';
@@ -18,7 +18,11 @@ export interface InviteLink {
   /** What the inviter calls the one invited, to fill in their name; may be empty. */
   you: string;
   note: string;
+  /** The proofs of a new room; absent in a first room's link. */
+  from?: string[];
 }
+
+export const isProof = (s: string): boolean => /^[0-9a-f]{32}$/.test(s);
 
 /** The invite in a location.hash, or null when there is none. Never throws. */
 export function parseHash(hash: string): InviteLink | null {
@@ -26,7 +30,9 @@ export function parseHash(hash: string): InviteLink | null {
   const params = new URLSearchParams(hash.slice(0, MAX_HASH).replace(/^#/, ''));
   if (!params.has('k') && !params.has('n') && !params.has('m')) return null;
   const read = readKey(params.get('k') ?? '');
+  const from = (params.get('f') ?? '').split('.').filter(isProof).slice(0, 4);
   return {
+    ...(from.length ? { from } : {}),
     key: read.ok ? read.key : null,
     error: read.ok ? null : read.error === 'short' || read.error === 'long' ? { error: read.error, n: read.n } : { error: read.error },
     raw: cleanText(params.get('k'), 200),
@@ -54,8 +60,9 @@ export function parsePasted(input: string): InviteLink {
 }
 
 /** `site` is the page's origin and path, without query or hash. */
-export function buildInviteLink(site: string, key: string, name: string, you: string, note: string): string {
+export function buildInviteLink(site: string, key: string, name: string, you: string, note: string, from: readonly string[] = []): string {
   let link = `${site}?ui=1#k=${key}`;
+  if (from.length) link += `&f=${from.join('.')}`;
   if (name) link += `&n=${encodeURIComponent(name)}`;
   if (you) link += `&t=${encodeURIComponent(you)}`;
   if (note) link += `&m=${encodeURIComponent(note)}`;

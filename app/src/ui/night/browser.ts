@@ -11,6 +11,8 @@ import { ViewerSession } from '../../viewer/session.ts';
 import { installVoiceHook, leadSec, startBrowserVoice, upcomingBps } from '../../voice/index.ts';
 import { installSyncHook } from '../../watch/hook.ts';
 import type { Joined } from '../session.ts';
+import { carryInto } from '../panels/carry.ts';
+import { spaceBytes } from '../panels/prefs.ts';
 import { browserPermission } from '../../voice/browser.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
@@ -80,6 +82,7 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       const el = video();
       const s = await ViewerSession.start(room, el, {
         ignoreHdr: !facts.hdr || ignoreHdr(),
+        cache: { capBytes: spaceBytes() }, // Settings, "Storage"
         autoplay: () => false, // sync starts it, together with the host
         onAppend,
         onState: (st) => {
@@ -95,6 +98,7 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
           const info = s.source.info;
           return info ? leadSec(info.header.windows, s.stats().movieTimeSec, (i) => s.source.cached(i)) : null;
         },
+        storage: () => s.cache.stats(),
         dispose: () => s.leave(),
       };
       return movie;
@@ -109,8 +113,8 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       if (voice) undo.push(installVoiceHook(voice));
       return voice;
     },
-    chat(position) {
-      const chat = startBrowserChat({ room, roomName, passphrase, position });
+    chat(position, movie) {
+      const chat = startBrowserChat({ room, roomName, passphrase, position, movie, prepare: carryInto(roomName) });
       undo.push(installChatHook(chat));
       return chat;
     },

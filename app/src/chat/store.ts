@@ -6,6 +6,8 @@ import type { ChatMessage, Cleared } from './messages.ts';
 export interface StoredMessage extends ChatMessage {
   /** False while the other side has not acknowledged one of this side's messages. */
   delivered: boolean;
+  /** Carried from an earlier room: the chat identity it was with. Never sent to anyone else. Not on the wire. */
+  with?: string;
 }
 
 export interface ChatMeta {

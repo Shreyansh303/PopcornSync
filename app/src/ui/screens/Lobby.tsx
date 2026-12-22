@@ -14,6 +14,8 @@ import { t } from '../strings.ts';
 import { keyErrorText } from './FirstRun.tsx';
 import { LobbyChat } from './LobbyChat.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
+import { PanelIcon } from '../panels/icons.tsx';
+import { PanelButtons, usePanels } from './Panels.tsx';
 
 /** Alone this long, the one who came by a link is told the link may be old (F5). */
 export const OLD_LINK_AFTER_MS = 10 * 60_000;
@@ -86,9 +88,9 @@ export interface LobbyProps {
 }
 
 export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot: NightSnapshot; choose: Choose }) {
-  const { record, session, inviteLink, noVideo, onNewRoom, onNewLink, onPanel, onRetry, night, snapshot: s, choose } = props;
+  const { record, session, inviteLink, noVideo, onNewLink, onPanel, onRetry, night, snapshot: s, choose } = props;
   const online = useOnline();
-  const [confirming, setConfirming] = useState(false);
+  const panel = usePanels().open;
   const [chatOpen, setChatOpen] = useState(false);
   const [micLater, setMicLater] = useState(false);
   const maker = record.role === 'maker';
@@ -113,7 +115,13 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       if (key === 'Enter' && (e.target as Element).closest?.('button, a, input, select')) return;
       if (key === 'Enter' && night?.getSnapshot().start.allowed) night.start(); // as the line under Start says, wherever the focus is
       else if (key === 'r') night?.setReady(!night.getSnapshot().ready.you);
-      else if (key === 't' || key === 'Enter') setChatOpen(true);
+      else if (key === 't' || key === 'Enter') {
+        // With the history open, its box is the chat box (T23).
+        const history = document.querySelector<HTMLInputElement>('[data-history-input]');
+        if (history) history.focus();
+        else setChatOpen(true);
+      }
+      else if (key === 'Escape' && chatOpen) setChatOpen(false); // before the panel (T23)
       else if (key === 's') onPanel?.('settings');
       else if (key === 'h') onPanel?.('history');
       else if (key === '?') onPanel?.('shortcuts');
@@ -122,7 +130,11 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [night, onPanel]);
+  }, [night, onPanel, chatOpen]);
+
+  useEffect(() => {
+    if (panel === 'history') setChatOpen(false);
+  }, [panel]);
 
   const speed = s.speed.measured;
   const level = speed === null || s.speed.need === null ? 3 : speed >= 2 * s.speed.need ? 3 : s.speed.slow ? 1 : 2;
@@ -154,7 +166,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           </span>
         )}
         {night?.chat && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" small />{t('chat.open')}</button>}
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirming(true)}>{t('settings.newRoomBtn')}</button>
+        <PanelButtons />
       </header>
       {offline && s.stage === 'lobby' ? (
         <Offline name={name} onRetry={onRetry} />
@@ -166,6 +178,8 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           {(noVideo || (s.role === 'viewer' && s.canPlay.you === false)) && (
             <div className="banner lobby-width" role="status"><Icon name="warning" /><p className="banner__text">{t('lobby.noVideo', { name })}</p></div>
           )}
+          {/* Both wear headphones (T23). */}
+          <div className="banner headphones" role="note"><PanelIcon name="headphones" /><p className="banner__text"><strong>{t('lobby.headphonesTitle')}</strong>{t('lobby.headphonesBoth', { name })}</p></div>
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}
           <Marquee night={s} name={name} present={here} waited={waited} choose={choose} />
@@ -186,8 +200,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           )}
         </main>
       )}
-      {night?.chat && <LobbyChat chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => setChatOpen(false)} />}
-      {confirming && <NewRoomDialog name={name} onKeep={() => setConfirming(false)} onNew={() => { setConfirming(false); onNewRoom(); }} />}
+      {night?.chat && panel !== 'history' && <LobbyChat chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => setChatOpen(false)} />}
     </div>
   );
 }
@@ -222,7 +235,7 @@ function People({ record, session, snapshot: s, inviteLink }: { record: RoomReco
     const here = mine || present;
     const host = seat === hostSeat;
     const sub = mine
-      ? host ? t('lobby.hosting') : offlineView ? t('lobby.waiting') : t('lobby.headphonesTip', { name })
+      ? host ? t('lobby.hosting') : offlineView ? t('lobby.waiting') : t(s.ready.you ? 'lobby.readyThem' : 'lobby.gettingReady')
       : present ? host ? t('lobby.hostingThem') : t(s.ready.them ? 'lobby.readyThem' : 'lobby.gettingReady')
       : record.role === 'maker' ? t('lobby.notHere', { name }) : t('themOffline.ticket');
     return (
@@ -255,7 +268,7 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
 
   // C3: both ready, Start has the focus.
   useLayoutEffect(() => {
-    if (allowed && !isTextField(document.activeElement) && !document.querySelector('dialog[open]')) start.current?.focus();
+    if (allowed && !isTextField(document.activeElement) && !document.querySelector('dialog[open]') && !document.activeElement?.closest('.panel')) start.current?.focus();
   }, [allowed]);
 
   if (s.stage === 'countdown') return <div className="lobby-actions" />;
@@ -403,29 +416,5 @@ function OldLink({ name, current, onNewLink }: { name: string; current: string; 
         </form>
       )}
     </div>
-  );
-}
-
-/** E7. A modal dialog: focus stays in it, starts on the safe choice, and Esc is that choice. */
-function NewRoomDialog({ name, onKeep, onNew }: { name: string; onKeep: () => void; onNew: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const keep = useRef<HTMLButtonElement>(null);
-  // A layout effect: it closes the dialog while it is still on the page, which is what gives the focus
-  // back to the button that opened it.
-  useLayoutEffect(() => {
-    const d = dialog.current!;
-    d.showModal();
-    keep.current!.focus();
-    return () => d.close(); // gives the focus back to the button that opened it
-  }, []);
-  return (
-    <dialog ref={dialog} className="dialog" role="alertdialog" aria-labelledby="new-room-h" aria-describedby="new-room-b" onCancel={(e) => { e.preventDefault(); onKeep(); }}>
-      <h2 id="new-room-h" className="dialog__title mq">{t('confirm.newRoom.title')}</h2>
-      <p id="new-room-b" className="dialog__body">{t('confirm.newRoom.body', { name })}</p>
-      <div className="dialog__actions">
-        <button ref={keep} type="button" className="btn btn--ink-outline" onClick={onKeep}>{t('confirm.newRoom.cancel')}</button>
-        <button type="button" className="btn btn--ink" onClick={onNew}>{t('confirm.newRoom.ok')}</button>
-      </div>
-    </dialog>
   );
 }

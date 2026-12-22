@@ -172,7 +172,11 @@ async function together() {
   // A new room.
   await ann.bringToFront();
   check('both together again before the new room', (await status(ann, 'Connected to Robert')) && (await status(bo2, 'Connected to Ann')));
-  check('"Make a new room" by keyboard', (await tabTo(ann, 'Make a new room')) && (await ann.keyboard.press('Enter').then(() => shows(ann, 'connected to', 100).then(() => ann.getByRole('alertdialog').isVisible()))));
+  // It is in Settings, on the last tab.
+  await ann.keyboard.press('s');
+  await ann.keyboard.press('Tab');
+  await ann.keyboard.press('End');
+  check('"Make a new room" by keyboard', (await tabTo(ann, 'Make a new room')) && (await ann.keyboard.press('Enter').then(() => ann.getByRole('alertdialog').isVisible())));
   check('the dialog starts on the safe choice', (await focused(ann)) === 'Keep this room', await focused(ann));
   await ann.keyboard.press('Tab');
   await ann.keyboard.press('Tab');
@@ -208,8 +212,10 @@ async function together() {
   check('and it replaced the saved one', (await saved(bo2)).key === newKey);
 
   // The invited one makes a room: the other's note is not theirs to send.
+  await bo2.getByRole('button', { name: 'Settings (S)' }).click();
+  await bo2.getByRole('tab', { name: 'Room and chat' }).click();
   await bo2.getByRole('button', { name: 'Make a new room' }).click();
-  await bo2.getByRole('button', { name: 'Make a new room' }).last().click();
+  await bo2.getByRole('alertdialog').getByRole('button', { name: 'Make a new room' }).click();
   await shows(bo2, 'send Ann the link');
   keys.add((await saved(bo2)).key);
   const bosLink = await bo2.locator('#invite-link').inputValue();
