@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import { Icon } from '../icons.tsx';
+import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { Card } from '../watch/Cards.tsx';
 
@@ -23,7 +24,7 @@ export function StorageCard({ night, s, name, leave }: { night: Night; s: NightS
     <Card role="alertdialog" title={t('storage.title')}
       icon={<span className="state-card__icon"><svg className="icon icon--lg" viewBox="0 0 24 24" aria-hidden="true">{DISK}</svg></span>}
       actions={<>
-        <button type="button" className="btn btn--primary btn--sm" data-autofocus aria-disabled={s.retrying} onClick={() => !s.retrying && night.retryStorage()}><Icon name="refresh" />{t('storage.retry')}</button>
+        <button type="button" className="btn btn--primary btn--sm" data-autofocus aria-disabled={s.retrying} onClick={() => !s.retrying && night.retryStorage()}><Icon name="refresh" /><Big>{t('storage.retry')}</Big></button>
         {leave}
       </>}>
       <p className="state-card__body">{storageBody(s.full, /Mac OS X/.test(navigator.userAgent))}</p>

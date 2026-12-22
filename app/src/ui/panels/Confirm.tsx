@@ -1,11 +1,14 @@
-// E7 and E8. A modal dialog: the focus stays in it and starts on the safe choice; Esc is that choice.
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+// E7 and E8. A modal dialog: the focus stays in it and starts on the safe choice, or in its first field; Esc is the safe choice.
+import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { Big } from '../parts.tsx';
+import { PanelIcon } from './icons.tsx';
 
-export function Confirm({ title, body, keep, ok, onKeep, onOk, children }: {
+export function Confirm({ title, body, keep, ok, icon, onKeep, onOk, children }: {
   title: string;
   body: string;
   keep: string;
-  ok: ReactNode;
+  ok: string;
+  icon?: ComponentProps<typeof PanelIcon>['name'];
   onKeep: () => void;
   onOk: () => void;
   /** Fields to fill in first. Enter in one of them is the other choice, not the safe one. */
@@ -18,7 +21,7 @@ export function Confirm({ title, body, keep, ok, onKeep, onOk, children }: {
   useLayoutEffect(() => {
     const d = dialog.current!;
     d.showModal();
-    safe.current!.focus();
+    (d.querySelector('input') ?? safe.current!).focus();
     return () => d.close();
   }, []);
   return (
@@ -32,7 +35,7 @@ export function Confirm({ title, body, keep, ok, onKeep, onOk, children }: {
         {children}
         <div className="dialog__actions">
           <button ref={safe} type="button" className="btn btn--ink-outline" onClick={onKeep}>{keep}</button>
-          <button className="btn btn--ink">{ok}</button>
+          <button className="btn btn--ink">{icon && <PanelIcon name={icon} size="sm" />}<Big>{ok}</Big></button>
         </div>
       </form>
     </dialog>

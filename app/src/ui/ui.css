@@ -66,7 +66,13 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 
 /* A long name in the button is cut short, never the button. */
 .btn--named { max-width: 50%; }
-.btn--named > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.btn--named > span { overflow: hidden; text-overflow: ellipsis; text-box: trim-both cap alphabetic; padding-block: .35em; } /* the padding is for accents */
+/* Marquee letters are centred by their capitals, not by their line: their fonts keep more room below the letters
+   than above, each its own amount, so they stood higher than an icon beside them. */
+.btn__label, .stamp, .brand__sign { text-box: trim-both cap alphabetic; }
+.stamp { padding-block: 4px; }
+.brand__sign { padding-block: 6px; }
+.brand--lg .brand__sign { padding-block: 11px; }
 
 /* Narrow (200% zoom): the stub goes under the ticket. */
 @media (max-width: 760px) {
@@ -246,18 +252,25 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .panel .msg { grid-template-columns: 56px minmax(0, 1fr); }
 .panel .msg__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel .tabs, .panel .segmented, .panel .file-row { flex-wrap: wrap; }
-.headphones { width: min(var(--content-width), 100%); border: 2px solid var(--color-white); }
-.banner.headphones .icon { width: 36px; height: 36px; flex: none; color: var(--color-white); }
-.headphones strong { font-size: var(--text-lg, 20px); }
-/* A short screen (1280x720): the tip on one line and less air, so that Start stays on screen.
+.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-5); }
+.room__head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.room__name { font-size: 26px; overflow-wrap: anywhere; min-width: 0; }
+.room__spot { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; min-width: 0; }
+.room__spot .icon { margin-top: 2px; flex: none; color: var(--color-rose); }
+.room__actions { flex-wrap: wrap; gap: 4px var(--space-2); }
+.room__actions .btn--ghost:first-child { margin-left: calc(-1 * var(--space-3)); }
+.headphones { display: flex; gap: 6px; align-items: center; }
+.lobby-actions .start { display: flex; flex-wrap: wrap; gap: 12px; }
+.lobby-actions .start .btn--primary { flex: 1 1 auto; width: auto; }
+.lobby-actions .start .btn--secondary { height: var(--control-height-lg); padding: 0 var(--space-4); font-size: var(--text-sm); }
+/* The bar is short with a panel beside it: the icon says enough. */
+.beside.has-panel .rooms-btn__text { display: none; }
+/* A short screen (1280x720): less air, so that Start stays on screen.
    What still doesn't fit (a panel open, a second card) scrolls. */
 .screen > .screen__main.lobby { min-height: 0; overflow-y: auto; justify-content: safe center; }
 @media (max-height: 800px) {
   .screen:has(> .lobby) { padding-top: 16px; padding-bottom: 16px; }
   .screen > .screen__main.lobby { gap: 14px; padding: var(--space-2) 0; }
-  .banner.headphones { padding-top: 6px; padding-bottom: 6px; align-items: center; }
-  .banner.headphones .icon { width: 24px; height: 24px; }
-  .headphones strong { display: inline; margin-right: 10px; }
 }
 /* Too narrow to push aside (200% zoom): the panel takes the window. */
 @media (max-width: 900px) {
@@ -266,3 +279,72 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .beside.has-panel .lobby-chat { display: none; }
   .player:has(> .panel) .player__stage { right: 0; }
 }
+/* The first screen with rooms: a corridor of doors (screens/Home.tsx) */
+/* Air above: with many rooms the doors start right under the bar. */
+.hall { padding: 28px 0; --door-height: clamp(210px, 100vh - 528px, 372px); --door-gap: 40px; }
+.hall__doors { list-style: none; margin: 0; padding: 0; width: min(1240px, 100%); display: flex; flex-wrap: wrap; justify-content: center; gap: 28px var(--door-gap); }
+.door { position: relative; width: min(280px, calc((100% - 3 * var(--door-gap)) / 4)); display: flex; flex-direction: column; }
+.door__go { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--color-white); text-align: center; }
+.door__go:focus-visible { outline: none; }
+.door__go:focus-visible .door__sign { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 5px; }
+.door__sign { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 62px; margin-bottom: 30px; padding: 0 12px; border-radius: 3px; background: var(--color-burgundy); color: var(--color-on-marquee-muted); transition: box-shadow 300ms, color 300ms; }
+.door__name { flex: 1; min-width: 0; font-size: 40px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.door__pair { position: relative; display: flex; gap: 4px; height: var(--door-height); padding: 8px 8px 0; border-radius: 4px 4px 0 0; background: #1a1a1a; perspective: 900px; }
+/* The light behind the doors, and on the floor in front of them */
+.door__pair::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); opacity: 0; transition: opacity 300ms; }
+.door__pair::after { content: ""; position: absolute; left: -26px; right: -26px; top: calc(100% + 6px); height: 190px; background: linear-gradient(180deg, rgba(255,240,222,.34), transparent 85%); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); opacity: 0; transition: opacity 300ms; pointer-events: none; }
+.leaf {
+  position: relative; z-index: 1; flex: 1; background-color: #4a0000; box-shadow: inset 0 0 0 3px #2a0000; transition: transform 420ms cubic-bezier(.3,.7,.3,1);
+  background-image: radial-gradient(circle, #1d0000 0 2.5px, transparent 3px), linear-gradient(135deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%), linear-gradient(45deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%);
+  background-size: 32px 32px;
+}
+.leaf:first-of-type { transform-origin: left; }
+.leaf:last-of-type { transform-origin: right; }
+.leaf::before { content: ""; position: absolute; left: 50%; top: 16%; width: 47%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: #0d0d0d; box-shadow: 0 0 0 5px #b9a6a6, 0 0 0 7px #2a0000; transition: background 300ms; }
+.leaf::after { content: ""; position: absolute; top: 47%; height: 26%; width: 15px; border-radius: 2px; background: #b9a6a6; }
+.leaf:first-of-type::after { right: 12px; }
+.leaf:last-of-type::after { left: 12px; }
+.door__text { position: relative; z-index: 1; display: block; margin-top: 30px; }
+.door__what { display: block; min-height: 42px; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.door__title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.door__when { display: block; min-height: 19px; margin-top: 4px; font-size: 13px; color: var(--color-text-subtle); }
+.door__tools { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: 4px; visibility: hidden; }
+.door__failed { position: relative; z-index: 1; font-size: 13px; text-align: center; color: var(--color-rose); }
+.door[data-on] { z-index: 1; }
+.door[data-on] .door__sign { color: var(--color-white); box-shadow: 0 0 44px rgba(232,160,166,.55), 0 0 0 2px var(--color-white); }
+.door[data-on] .door__pair::before, .door[data-on] .door__pair::after { opacity: 1; }
+.door[data-on] .leaf:first-of-type { transform: rotateY(-54deg); }
+.door[data-on] .leaf:last-of-type { transform: rotateY(54deg); }
+.door[data-on] .leaf::before { background: #fff3e2; }
+.door[data-on] .door__when { color: #d8d0c8; }
+.door[data-on] .door__tools { visibility: visible; }
+.door--new .door__sign { background: none; box-shadow: inset 0 0 0 2px var(--color-line-strong); color: var(--color-white); }
+.door--new .door__pair { align-items: center; justify-content: center; padding: 0; border: 2px dashed var(--color-line-strong); border-bottom: 0; background: none; }
+.door--new .door__pair::before, .door--new .door__pair::after { content: none; }
+.door--new .icon { width: 54px; height: 54px; color: var(--color-text-muted); }
+.door--new[data-on] .door__sign { box-shadow: inset 0 0 0 2px var(--color-white); }
+.door--new[data-on] .door__pair { border-color: var(--color-white); }
+.door--new[data-on] .icon { color: var(--color-white); }
+/* From the fourth room on: smaller doors, six beside each other, so that eleven rooms are on the screen at once. */
+.hall:has([data-many]) { --door-height: clamp(150px, 50vh - 266px, 230px); --door-gap: 32px; padding-bottom: 0; }
+.hall__doors[data-many] { justify-content: flex-start; row-gap: 16px; }
+[data-many] .door { width: min(180px, calc((100% - 5 * var(--door-gap)) / 6)); }
+[data-many] .door__sign { height: 46px; margin-bottom: 20px; padding: 0 8px; }
+[data-many] .door__name { font-size: 28px; }
+[data-many] .door__pair { padding: 5px 5px 0; gap: 3px; perspective: 600px; }
+[data-many] .leaf { background-size: 22px 22px; }
+[data-many] .leaf::before { box-shadow: 0 0 0 3px #b9a6a6, 0 0 0 5px #2a0000; }
+[data-many] .leaf::after { width: 9px; }
+[data-many] .leaf:first-of-type::after { right: 7px; }
+[data-many] .leaf:last-of-type::after { left: 7px; }
+[data-many] .door__pair::after { left: -16px; right: -16px; height: 130px; }
+[data-many] .door__text { margin-top: 20px; }
+[data-many] .door__what { min-height: 40px; font-size: 14px; }
+/* Only the icons fit; the words stay for screen readers and as tooltips. */
+[data-many] .door__tools .btn { padding: 0 10px; }
+[data-many] .door__tools .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-many] .door--new .icon { width: 36px; height: 36px; }
+@media (max-width: 900px) { [data-many] .door { width: min(180px, calc((100% - 2 * var(--door-gap)) / 3)); } }
+@media (max-width: 900px) { .door { width: min(280px, calc((100% - var(--door-gap)) / 2)); } }
+@media (max-width: 480px) { .door { width: min(280px, 100%); } }
+@media (prefers-reduced-motion: reduce) { .leaf, .leaf::before, .door__sign, .door__pair::before, .door__pair::after { transition: none; } }

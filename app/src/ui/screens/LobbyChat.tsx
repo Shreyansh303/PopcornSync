@@ -5,6 +5,7 @@ import { MAX_CHAT_CHARS, textLength } from '../../chat/messages.ts';
 import { POPUP_MAX, PopupLane, type Popup } from '../../chat/popups.ts';
 import type { ChatSession } from '../../chat/session.ts';
 import { realClock } from '../../net/channel.ts';
+import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { Icon } from '../icons.tsx';
 import type { Seat } from '../night/messages.ts';
@@ -173,7 +174,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
         <form onSubmit={send}>
           <div className="chat-input">
             {field}
-            <button className="btn btn--primary btn--sm" disabled={long}>{t('chat.send')}</button>
+            <button className="btn btn--primary btn--sm" disabled={long}><Big>{t('chat.send')}</Big></button>
           </div>
           <p className="chat-input__hint">{t(long ? 'chat.tooLong' : 'chat.hint')}</p>
         </form>

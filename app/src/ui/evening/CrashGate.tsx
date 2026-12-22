@@ -2,7 +2,7 @@
 // (errors.ts), puts up one screen with "Reload" and "Copy details". The room is left first, so that
 // nothing plays on unseen and the other laptop is told at once and carries on.
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Brand } from '../parts.tsx';
+import { Big, Brand } from '../parts.tsx';
 import { Icon } from '../icons.tsx';
 import type { RoomSession } from '../session.ts';
 import { t, type StringKey } from '../strings.ts';
@@ -48,7 +48,7 @@ export function CrashScreen({ crash, reload }: { crash: Crash; reload: () => voi
           <h1 className="empty__title mq">{t('crash.title')}</h1>
           <p className="empty__body">{t(crash.body, { name: crash.name })}</p>
           <div className="empty__actions evening-actions">
-            <button ref={first} type="button" className="btn btn--primary" onClick={reload}><Icon name="refresh" />{t('crash.reload')}</button>
+            <button ref={first} type="button" className="btn btn--primary" onClick={reload}><Icon name="refresh" /><Big>{t('crash.reload')}</Big></button>
             <CopyDetails details={() => crash.details} />
           </div>
         </div>

@@ -25,9 +25,10 @@ export const STRINGS = {
   'invite.noName': 'Someone saved\nyou a seat',
 
   // Not in microcopy.md: a link to another room than the saved one
-  'invite.replaces': 'You already have a room with {name}. Joining this one replaces it on this laptop.',
-  'invite.replacesOwn': 'You already have a room. Joining this one replaces it on this laptop.',
-  'invite.keep': 'Keep my room',
+  'invite.beside': 'Your room with {name} stays in your list of rooms.',
+  'invite.besideOwn': 'The room you have stays in your list of rooms.',
+  'invite.renews': 'This is the new link to your room with {name}. It takes the old one’s place, and your chat comes along.',
+  'invite.keep': 'Not now',
 
   // Key missing or wrong
   'key.eyebrow': 'Almost there',
@@ -106,7 +107,7 @@ export const STRINGS = {
   'created.linkHint': 'Send it in a private message, like a text. {name} opens it in Chrome and is in.',
   'created.keyLabel': 'Room key',
   'created.warnTitle': 'The key is the only lock on this room.',
-  'created.warnBody': 'Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, make a new room in Settings.',
+  'created.warnBody': 'Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, get a new link in Settings.',
   'created.nextTitle': 'Next',
   'created.nextBody': 'Head to the lobby and pick a movie while you wait for {name}.',
   'created.next': 'To the lobby',
@@ -156,6 +157,15 @@ export const STRINGS = {
   'lobby.notReadyBtn': 'Not ready after all',
   'lobby.startHint': 'Starts from the beginning. It goes full screen here, and on {name}’s laptop after their next key or click.', // changed: Chrome needs a press on each laptop
   'lobby.startKey': 'Press Enter to start.',
+  // A movie they left unfinished
+  'lobby.carryOn': 'Carry on from {time}',
+  'lobby.fromStart': 'From the beginning',
+  'lobby.carryHint': 'It goes full screen here, and on {name}’s laptop after their next key or click.',
+  'lobby.carryKey': 'Press Enter to carry on.',
+  'lobby.left': 'You two stopped at {time} last time.',
+  'lobby.last': 'Last time you stopped at {time} in {title}.',
+  'lobby.lastMine': 'Choose the same file to carry on.',
+  'lobby.lastTheirs': 'The file is on {name}’s laptop.',
   'lobby.readyKey': 'Shortcut: R. It goes full screen, ready for the movie.',
   'lobby.whyStart': 'Start unlocks when you’ve picked a movie and {name} is here and ready.',
   'lobby.waitFor.movieAndThem': 'Waiting for: a movie, and {name}.',
@@ -275,7 +285,8 @@ export const STRINGS = {
   'jump.them': '{name}’s laptop is loading {time}',
   'exit.button': 'Exit to the lobby',
   'exit.title': 'Exit the movie?',
-  'exit.body': 'It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now.',
+  'exit.body': 'It stops for {name} too, and you both go back to the lobby. You can carry on from {time} whenever you like.',
+  'exit.bodyPlain': 'It stops for {name} too, and you both go back to the lobby.', // the first minute, and the credits
   'exit.keep': 'Keep watching',
   'exit.ok': 'Exit for both',
   'file.title': 'Can’t find the movie',
@@ -299,7 +310,7 @@ export const STRINGS = {
   'oldLink.title': '{name} says they’re online but you can’t see each other?',
   'oldLink.body': 'The link may be from an old room. Ask {name} to copy the invite link from Settings and send it again.',
   'oldLink.paste': 'Paste a new link',
-  'oldLink.label': 'New invite link', // not in microcopy.md
+  'oldLink.label': 'Invite link', // not in microcopy.md
   'oldLink.same': 'That’s the link to the room you’re already in. Ask {name} for the newest one.', // not in microcopy.md
 
   // Another tab (F6)
@@ -308,19 +319,51 @@ export const STRINGS = {
   'tabs.body': 'Only one tab can talk to {name} at once. Switch to the other tab, or use this one instead and the other one stops.',
   'tabs.use': 'Use this tab',
 
-  // New room (E7)
+  // New room (E7), new link
   'settings.newRoomBtn': 'Make a new room',
-  'confirm.newRoom.title': 'Make a new room?',
-  'confirm.newRoom.body': '{name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays.',
-  'confirm.newRoom.cancel': 'Keep this room',
-  'confirm.newRoom.ok': 'Make a new room',
+  'confirm.newRoom.title': 'Make a new room',
+  'confirm.newRoom.body': 'It gets its own link and its own chat. The rooms you have stay in your list.',
+  'confirm.newRoom.cancel': 'Not now',
+  'confirm.newRoom.ok': 'Make the room',
+  'settings.newLinkBtn': 'Get a new link',
+  'confirm.newLink.title': 'Get a new link?',
+  'confirm.newLink.body': '{name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays.',
+  'confirm.newLink.keep': 'Keep this link',
+  'confirm.newLink.ok': 'Get a new link',
+
+  // The list of rooms. Not in the mockups.
+  'rooms.button': 'Rooms',
+  'rooms.title': 'Your rooms',
+  'rooms.close': 'Close your rooms (Esc)',
+  'rooms.name': '{name}',
+  'rooms.here': 'You’re in this one',
+  'rooms.last': 'Last opened {day}',
+  'rooms.spot': 'Stopped at {time} in {title}',
+  'rooms.open': 'Open',
+  'rooms.openLabel': 'Open the room with {name}',
+  'rooms.copy': 'Copy link',
+  'rooms.copyLabel': 'Copy the link to the room with {name}',
+  'rooms.copyFailed': 'Couldn’t copy. Open this room, then look under Room and chat in Settings.',
+  'rooms.remove': 'Remove',
+  'rooms.removeLabel': 'Remove the room with {name}',
+  'home.enter': 'Go into the room with {name}',
+  'home.stopped': 'Stopped at {time}',
+  'home.nothing': 'Nothing left unfinished',
+  'home.new': 'New room',
+  'home.newHint': 'Make a room and send the link',
+  'home.join': 'Join with a link',
+  'home.joinBody': 'Paste the link you were sent. The room key alone works too.',
+  'home.joinOk': 'Open the link',
+  'rooms.saved': 'This list is only on this laptop.',
+  'confirm.remove.title': 'Remove the room with {name}?',
+  'confirm.remove.body': 'Its chat history and the places where you stopped are deleted from this laptop. {name} keeps theirs. To get back in you’d need the link again.',
+  'confirm.remove.keep': 'Keep it',
+  'confirm.remove.ok': 'Remove it',
 
   // ---- Chat history and settings (T23) ----
   'ctl.history': 'Chat history (H)',
   'ctl.settings': 'Settings (S)',
   'lobby.headphonesTip': 'Wear headphones so {name} doesn’t hear the movie twice.',
-  'lobby.headphonesTitle': 'Wear headphones tonight', // not in microcopy.md
-  'lobby.headphonesBoth': 'Both of you, so {name} doesn’t hear the movie twice.', // not in microcopy.md
   'history.title': 'Chat',
   'history.close': 'Close chat history (Esc)',
   'history.messages': 'Messages', // not in microcopy.md
@@ -398,8 +441,10 @@ export const STRINGS = {
   'settings.chat': 'Chat history',
   'settings.chatCount': '{count} messages, saved on this laptop and {name}’s.',
   'settings.chatDelete': 'Delete chat history',
-  'settings.newRoom': 'New room',
-  'settings.newRoomHint': 'Makes a new key. The old link stops working, so you’ll need to send {name} a new one.',
+  'settings.newLink': 'New link',
+  'settings.newLinkHint': 'For when the link got out. The old one stops working, so you’ll need to send {name} the new one.',
+  'settings.newRoom': 'Another room',
+  'settings.newRoomHint': 'For watching with someone else. This one stays in your list.',
   'confirm.chat.title': 'Delete all {count} messages?',
   'confirm.chat.body': 'They’re deleted from this laptop and from {name}’s. This can’t be undone.',
   'confirm.chat.cancel': 'Keep them',

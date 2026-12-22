@@ -10,6 +10,7 @@ import { Confirm } from '../panels/Confirm.tsx';
 import { usePanels } from '../panels/context.ts';
 import { useSubsPrefs } from '../panels/prefs.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
+import { worthKeeping } from '../spots.ts';
 import { t } from '../strings.ts';
 import { cardFor } from '../watch/Cards.tsx';
 import { Controls, type Control } from '../watch/Controls.tsx';
@@ -430,7 +431,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
         )}
         {help && <Help onClose={() => setHelp(false)} />}
         {exitAt !== null && (
-          <Confirm title={t('exit.title')} body={t('exit.body', { name, time: formatTime(exitAt) })} keep={t('exit.keep')} ok={t('exit.ok')}
+          <Confirm title={t('exit.title')} body={worthKeeping(exitAt, s.movie?.durationSec ?? 0) ? t('exit.body', { name, time: formatTime(exitAt) }) : t('exit.bodyPlain', { name })} keep={t('exit.keep')} ok={t('exit.ok')}
             onKeep={() => setExitAt(null)}
             onOk={() => night.backToLobby()} />
         )}

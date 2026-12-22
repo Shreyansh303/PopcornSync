@@ -9,7 +9,8 @@
 // movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). With
 // `close`: the viewer's tab is closed in the middle, and what it stored has to go by itself (a minute). With
 // `jump`: paused, a jump far ahead by either person, and what each laptop loads before anyone presses play
-// (a minute). With `line`: a minute of the movie over a pretend internet line (LINE, default 5g; see
+// (a minute). With `carry`: left in the middle and carried on, in the same lobby and after both reloaded (a
+// minute). With `line`: a minute of the movie over a pretend internet line (LINE, default 5g; see
 // net-emu.mjs), every stall and how far ahead the viewer has loaded. With `skip`: over the same line, big
 // skips while it plays, by either person; it has to carry on by itself. With `cut`: the line goes dead
 // while it plays, for each of CUTS seconds (default 3,12,40), and it has to come back by itself. These three
@@ -30,6 +31,7 @@ const hosting = process.argv[2] === 'joiner' ? 'joiner' : 'maker';
 const toTheEnd = process.argv.includes('end');
 const closing = process.argv.includes('close');
 const jumping = process.argv.includes('jump');
+const carrying = process.argv.includes('carry');
 const lineMode = process.argv.includes('line');
 const skipping = process.argv.includes('skip');
 const cutting = process.argv.includes('cut');
@@ -233,6 +235,48 @@ async function jumps(host, viewer) {
     await until('play starts on both', async () => (await moving(host)) && (await moving(viewer)), 20_000);
     check('at once', Date.now() - pressed < 1500, Date.now() - pressed);
     await sleep(3000);
+  }
+}
+
+/** Left in the middle and carried on, twice: once by a press in the same lobby, once after both reloaded there. */
+async function carryOn(host, viewer) {
+  const length = (await night(host)).movie.durationSec;
+  await viewer.bringToFront();
+  await viewer.mouse.move(400, 300);
+  const bar = await viewer.locator('.seek').boundingBox();
+  await viewer.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await until('it plays on from the middle', async () => (await loaded(viewer)).at > length * 0.4 && (await moving(host)) && (await moving(viewer)), 40_000);
+  await sleep(8000); // the spot is saved every 5 s
+  for (const how of ['in the same lobby', 'after both reloaded']) {
+    const before = (await loaded(host)).at;
+    if (how === 'in the same lobby') {
+      await viewer.mouse.move(420, 320);
+      await viewer.locator('.player-exit').click();
+      await viewer.getByRole('button', { name: 'Exit for both', exact: true }).click();
+      await is('back in the lobby', host, (s) => s.stage === 'lobby');
+    } else {
+      await Promise.all([host.reload(), viewer.reload()]);
+      await is('both back in the lobby', host, (s) => s?.synced && s.stage === 'lobby', 60_000);
+      await is('the viewer too', viewer, (s) => s?.synced, 60_000);
+      await host.evaluate(() => window.popcornNight.chooseTestMovie());
+      await is('the same file is chosen again', viewer, (s) => s.movie !== null && s.canPlay.you === true, 40_000);
+    }
+    await is(`${how}: the spot is offered`, viewer, (s) => Math.abs(s.resume - before) < 12, 20_000);
+    await viewer.bringToFront();
+    await viewer.keyboard.press('r');
+    await is('ready', host, (s) => s.start.allowed, 40_000);
+    await host.bringToFront();
+    const spot = (await night(host)).resume;
+    const pressed = Date.now();
+    const anyway = host.getByRole('button', { name: 'Stream anyway', exact: true });
+    if (await anyway.isVisible()) await anyway.click();
+    await host.getByRole('button', { name: /^Carry on from/ }).click();
+    await until(`${how}: both play again`, async () => (await moving(host)) && (await moving(viewer)), 60_000);
+    const [h, v] = [await loaded(host), await loaded(viewer)];
+    check('from the spot, not from the beginning', Math.abs(h.at - spot) < 8 && Math.abs(v.at - spot) < 8, { spot, host: h.at, viewer: v.at, afterMs: Date.now() - pressed });
+    await sleep(10_000);
+    const [h2, v2] = [await loaded(host), await loaded(viewer)];
+    check('and they stay together for the next 10 s', Math.abs(h2.at - v2.at) < 1 && v2.at - v.at > 7, { host: h2, viewer: v2 });
   }
 }
 
@@ -578,6 +622,11 @@ async function main() {
   if (closing) {
     await closeTab(viewer);
     check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    return;
+  }
+  if (carrying) {
+    await carryOn(host, viewer);
+    await finish(host, viewer);
     return;
   }
   if (jumping) {

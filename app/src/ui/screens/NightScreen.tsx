@@ -6,14 +6,16 @@ import { idleSnapshot, type Night } from '../night/engine.ts';
 import { t } from '../strings.ts';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
-import { PanelsContext, SidePanel, usePanelStore } from './Panels.tsx';
+import { PanelsContext, SidePanel, usePanelStore, type PanelData } from './Panels.tsx';
 import { WatchScreen } from './Watch.tsx';
 import { EndScreen } from '../evening/EndScreen.tsx';
 import { useCare } from '../evening/useCare.ts';
 
 const nothing = () => () => {};
 
-export function NightScreen({ night, onRename, ...lobby }: LobbyProps & { night: Night | null; onRename: (name: string) => void }) {
+type RoomActions = Pick<PanelData, 'rooms' | 'linkOf' | 'onOpenRoom' | 'onRemoveRoom' | 'onNewRoom' | 'onRenewLink' | 'onRename'>;
+
+export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, onNewRoom, onRenewLink, onRename, ...lobby }: LobbyProps & RoomActions & { night: Night | null }) {
   const seat = lobby.record.role;
   const idle = useMemo(() => idleSnapshot(seat), [seat]);
   const snapshot = useSyncExternalStore(night?.subscribe ?? nothing, night ? night.getSnapshot : () => idle);
@@ -85,7 +87,13 @@ export function NightScreen({ night, onRename, ...lobby }: LobbyProps & { night:
   const panels = usePanelStore();
   // ---- Warnings and the screen kept awake (T24) ----
   const care = useCare(night, snapshot, name);
-  const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, onNewRoom: lobby.onNewRoom, onRename };
+  const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, rooms, linkOf, onOpenRoom, onRemoveRoom, onNewRoom, onRenewLink, onRename };
+  // The list of rooms is the lobby's: nobody leaves a movie by it.
+  const { open, close } = panels;
+  const inLobby = snapshot.stage === 'lobby';
+  useEffect(() => {
+    if (open === 'rooms' && !inLobby) close();
+  }, [open, inLobby, close]);
   return (
     <PanelsContext.Provider value={{ ...panels, ...data }}>
       {night && snapshot.stage === 'ended' && !snapshot.needFile ? <EndScreen night={night} snapshot={snapshot} name={name} record={lobby.record} session={lobby.session} />

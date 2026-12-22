@@ -2,12 +2,13 @@
 // in which it can't do its job (offline, no route).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isTextField } from '../../chat/keys.ts';
+import { formatTime } from '../../sync/notes.ts';
 import { Icon } from '../icons.tsx';
 import { parsePasted, type InviteLink } from '../link.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
-import { Brand, FieldError, TicketName, useCopy } from '../parts.tsx';
+import { Big, Brand, FieldError, TicketName, useCopy } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
@@ -16,8 +17,7 @@ import { LobbyChat } from './LobbyChat.tsx';
 import { MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
-import { PanelButtons, usePanels } from './Panels.tsx';
-import type { NewRoom } from './Setup.tsx';
+import { PanelButtons, RoomsButton, usePanels } from './Panels.tsx';
 
 /** Alone this long, the one who came by a link is told the link may be old (F5). */
 export const OLD_LINK_AFTER_MS = 10 * 60_000;
@@ -81,7 +81,6 @@ export interface LobbyProps {
   inviteLink: string;
   /** This laptop can't play the movie (the viewer's side only). */
   noVideo: boolean;
-  onNewRoom: (room: NewRoom) => void;
   onNewLink: (link: InviteLink) => void;
   /** S, H and ?. */
   onPanel?: (panel: PanelName) => void;
@@ -164,6 +163,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       <p className="sr-only" role="status">{news}</p>
       <header className="topbar">
         <Brand />
+        <RoomsButton />
         <span className="topbar__spacer" />
         {!full && (
           <span className="status" data-state={state} role="status" title={tip}>
@@ -175,7 +175,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           </span>
         )}
         <MicButton night={night} mic={s.mic} muted={s.muted} />
-        {night?.chat && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" small />{t('chat.open')}</button>}
+        {night?.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" /></button>}
         <PanelButtons />
       </header>
       {offline && s.stage === 'lobby' ? (
@@ -188,8 +188,6 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           {(noVideo || (s.role === 'viewer' && s.canPlay.you === false)) && (
             <div className="banner lobby-width" role="status"><Icon name="warning" /><p className="banner__text">{t('lobby.noVideo', { name })}</p></div>
           )}
-          {/* Both wear headphones (T23). */}
-          <div className="banner headphones" role="note"><PanelIcon name="headphones" /><p className="banner__text"><strong>{t('lobby.headphonesTitle')}</strong>{t('lobby.headphonesBoth', { name })}</p></div>
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}
           <Marquee night={s} name={name} present={here} waited={waited} choose={choose} />
@@ -275,10 +273,10 @@ const goFull = () => {
 };
 
 /** Whoever presses it, also when both press at once and the other one's counts. */
-function start(night: Night | null): void {
+function start(night: Night | null, fromBeginning = false): void {
   if (!night?.getSnapshot().start.allowed) return;
   goFull();
-  night.start();
+  night.start(fromBeginning);
 }
 
 /**
@@ -294,7 +292,7 @@ function setReady(night: Night | null, ready: boolean): void {
   else if (!ready && !now.ready.you && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 }
 
-/** Why, the one button, and what it waits for. */
+/** Why, the one button, and what it waits for. A movie they left unfinished has a second one: from the beginning. */
 function Actions({ night, snapshot: s, name, present }: { night: Night | null; snapshot: NightSnapshot; name: string; present: boolean }) {
   const startButton = useRef<HTMLButtonElement>(null);
   const readyButton = useRef<HTMLButtonElement>(null);
@@ -307,9 +305,11 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
   }, [allowed]);
 
   if (s.stage === 'countdown') return <div className="lobby-actions" />;
+  // Both wear headphones (T23).
+  const headphones = <p className="fine headphones"><PanelIcon name="headphones" size="sm" />{t('lobby.headphonesTip', { name })}</p>;
   // F4: nothing to press.
   if (s.seat === 'joiner' && s.role === 'viewer' && !present) {
-    return <div className="lobby-actions lobby-actions--centred"><p className="why">{t('lobby.nothingToDo', { name })}</p></div>;
+    return <div className="lobby-actions lobby-actions--centred"><p className="why">{t('lobby.nothingToDo', { name })}</p>{headphones}</div>;
   }
   const waiting = s.start.waiting;
   const waitingText = waiting === null ? '' : t(`lobby.waitFor.${waiting}`, { name });
@@ -319,27 +319,32 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
       <div className="lobby-actions">
         <p className="why">{present && s.mic === 'on' && s.muted ? t('lobby.muted', { name }) : t('lobby.viewerHint')}</p>
         <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => setReady(night, true)}>
-          <Icon name="check" />{t('lobby.ready')}
+          <Icon name="check" /><Big>{t('lobby.ready')}</Big>
         </button>
         <p className="fine">{can ? t('lobby.readyKey') : waitingText}</p>
+        {headphones}
       </div>
     );
   }
   const why = present && s.mic === 'on' && s.muted ? t('lobby.muted', { name })
-    : allowed ? t('lobby.startHint', { name })
+    : allowed ? t(s.resume === null ? 'lobby.startHint' : 'lobby.carryHint', { name })
     : present && s.mic === 'on' && s.role === 'host' ? t('lobby.talkNow', { name })
     : s.role === 'viewer' ? t('lobby.viewerHint')
     : t('lobby.whyStart', { name });
   return (
     <div className="lobby-actions">
       <p className="why">{why}</p>
-      <button ref={startButton} type="button" className="btn btn--primary btn--lg" disabled={!allowed} aria-describedby="start-why" onClick={() => start(night)}>
-        {t('lobby.start')}
-      </button>
+      <div className="start">
+        <button ref={startButton} type="button" className="btn btn--primary btn--lg" disabled={!allowed} aria-describedby="start-why" onClick={() => start(night)}>
+          <Big>{s.resume === null ? t('lobby.start') : t('lobby.carryOn', { time: formatTime(s.resume) })}</Big>
+        </button>
+        {s.resume !== null && <button type="button" className="btn btn--secondary" disabled={!allowed} onClick={() => start(night, true)}>{t('lobby.fromStart')}</button>}
+      </div>
       <p id="start-why" className="fine">
-        {allowed ? t('lobby.startKey') : waitingText}
+        {allowed ? t(s.resume === null ? 'lobby.startKey' : 'lobby.carryKey') : waitingText}
         {s.role === 'viewer' && <> <button type="button" className="link-btn" onClick={() => setReady(night, false)}>{t('lobby.notReadyBtn')}</button></>}
       </p>
+      {headphones}
     </div>
   );
 }
@@ -370,7 +375,7 @@ function Slow({ onStream, onSmaller }: { onStream: () => void; onSmaller: () => 
         <p>{t('slow.body')}</p>
       </div>
       <div className="check-card__actions">
-        <button type="button" className="btn btn--primary" onClick={onStream}>{t('slow.streamAnyway')}</button>
+        <button type="button" className="btn btn--primary" onClick={onStream}><Big>{t('slow.streamAnyway')}</Big></button>
         <button type="button" className="btn btn--secondary" onClick={onSmaller}>{t('slow.chooseSmaller')}</button>
         <p className="fine">{t('slow.smaller')}</p>
       </div>
@@ -386,7 +391,7 @@ function Offline({ name, onRetry }: { name: string; onRetry: () => void }) {
         <Icon name="wifiOff" />
         <h1 id="lobby-h" className="empty__title mq">{t('offline.title')}</h1>
         <p className="empty__body">{t('offline.body', { name })}</p>
-        <div className="empty__actions"><button type="button" className="btn btn--primary" onClick={onRetry}><Icon name="refresh" />{t('noroute.retry')}</button></div>
+        <div className="empty__actions"><button type="button" className="btn btn--primary" onClick={onRetry}><Icon name="refresh" /><Big>{t('noroute.retry')}</Big></button></div>
       </div>
     </main>
   );
@@ -403,7 +408,7 @@ function NoRoute({ name, onRetry, onChat }: { name: string; onRetry: () => void;
           <p className="ticket__body">{t('noroute.body')}</p>
           <ol className="ticket__list ticket__list--steps"><li>{t('noroute.tip1')}</li><li>{t('noroute.tip2')}</li><li>{t('noroute.tip3')}</li></ol>
           <div className="actions">
-            <button type="button" className="btn btn--ink" onClick={onRetry}><Icon name="refresh" />{t('noroute.retry')}</button>
+            <button type="button" className="btn btn--ink" onClick={onRetry}><Icon name="refresh" /><Big>{t('noroute.retry')}</Big></button>
             <button type="button" className="btn btn--ink-outline" onClick={onChat}>{t('noroute.chat')}</button>
           </div>
         </div>

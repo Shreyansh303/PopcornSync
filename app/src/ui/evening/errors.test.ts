@@ -78,7 +78,7 @@ describe('the error screen', () => {
     const html = renderToStaticMarkup(createElement(CrashScreen, { crash: { body: 'crash.body', name: 'Alex', details: '' }, reload: () => {} }));
     expect(html).toContain('PopcornSync stopped working');
     expect(html).toContain('back to Alex and the movie');
-    expect(html).toContain('>Reload</button>');
+    expect(html).toContain('>Reload</span></button>');
     expect(html).toContain('Copy details</button>');
   });
 });

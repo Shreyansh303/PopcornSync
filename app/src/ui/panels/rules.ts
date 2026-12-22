@@ -1,7 +1,8 @@
 // What the panels do with keys and focus (docs/design/screens.md, "Keyboard rules"). Pure.
 import { isTextField } from '../../chat/keys.ts';
 
-export type PanelName = 'history' | 'settings';
+/** 'rooms' opens from the lobby only. */
+export type PanelName = 'history' | 'settings' | 'rooms';
 export const TABS = ['you', 'subs', 'storage', 'room'] as const;
 export type Tab = (typeof TABS)[number];
 

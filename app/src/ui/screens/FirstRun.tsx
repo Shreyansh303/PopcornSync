@@ -4,7 +4,7 @@ import { chromeVersion, type LaptopCheck } from '../browser.ts';
 import { Icon } from '../icons.tsx';
 import type { KeyError } from '../key.ts';
 import { parsePasted, type InviteLink } from '../link.ts';
-import { Centred, FieldError, LinkField } from '../parts.tsx';
+import { Big, Centred, FieldError, LinkField } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { cleanText, MAX_NAME } from '../text.ts';
 
@@ -18,11 +18,13 @@ export function keyErrorText(e: KeyError, name: string): string {
  * A1/A2 in one. Whether the other person is here can't be asked without joining (which would show
  * this person as arriving and take the seat), so the screen says neither.
  */
-export function InviteScreen({ link, savedName, current, onJoin, onKeep }: {
+export function InviteScreen({ link, savedName, current, renews, onJoin, onKeep }: {
   link: InviteLink;
   savedName: string;
-  /** The room this laptop has already, which joining would replace: the other person's name (may be empty), or null. */
+  /** The room this laptop is in already: the other person's name (may be empty), or null. */
   current: string | null;
+  /** This is a new link to a room this laptop has, and takes its place: the name in that room. Null: another room; undefined: not known yet. */
+  renews: string | null | undefined;
   onJoin: (name: string) => void;
   onKeep: () => void;
 }) {
@@ -46,13 +48,14 @@ export function InviteScreen({ link, savedName, current, onJoin, onKeep }: {
             <label className="field__label" htmlFor="invite-name">{t('invite.nameLabel')}</label>
             <div className="input-row">
               <input id="invite-name" className="input input--ticket" value={name} maxLength={MAX_NAME} autoFocus autoComplete="nickname"
-                aria-invalid={empty} aria-describedby={[empty && 'invite-empty', current !== null && 'invite-replaces', 'invite-hint'].filter(Boolean).join(' ')} onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
+                aria-invalid={empty} aria-describedby={[empty && 'invite-empty', current !== null && 'invite-other', 'invite-hint'].filter(Boolean).join(' ')} onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
               <button className="btn btn--ink btn--named"><span>{t('invite.join', { name: them })}</span></button>
             </div>
             {empty && <FieldError id="invite-empty">{t('invite.nameEmpty', { name: them })}</FieldError>}
             {current !== null && (
-              <p id="invite-replaces" className="replaces">
-                {current ? t('invite.replaces', { name: current }) : t('invite.replacesOwn')}{' '}
+              <p id="invite-other" className="replaces">
+                {typeof renews === 'string' ? t('invite.renews', { name: renews })
+                  : renews === null && (current ? t('invite.beside', { name: current }) : t('invite.besideOwn'))}{' '}
                 <button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button>
               </p>
             )}
@@ -98,7 +101,7 @@ export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (l
             <div className="input-row">
               <input id="key-input" className="input input--ticket key key--input" value={value} autoFocus autoComplete="off" spellCheck={false}
                 aria-invalid={error !== null} aria-describedby={error ? 'key-error' : undefined} onChange={(e) => { setValue(e.target.value); setError(null); }} />
-              <button className="btn btn--ink">{t('key.submit')}</button>
+              <button className="btn btn--ink"><Big>{t('key.submit')}</Big></button>
             </div>
             {error && <FieldError id="key-error">{keyErrorText(error, them)}</FieldError>}
             {onKeep && <p className="replaces"><button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button></p>}
@@ -151,7 +154,7 @@ export function CodecScreen({ name, check, retried, onRetry, onJoinAnyway }: { n
           <h1 id="codec-h" className="ticket__title ticket__title--codec mq">{t('codec.title')}</h1>
           <p className="ticket__body">{t('codec.body', { name })}</p>
           <div className="actions">
-            <button type="button" className="btn btn--ink" autoFocus onClick={onRetry}><Icon name="refresh" />{t('codec.retry')}</button>
+            <button type="button" className="btn btn--ink" autoFocus onClick={onRetry}><Icon name="refresh" /><Big>{t('codec.retry')}</Big></button>
             <button type="button" className="btn btn--ink-outline" onClick={onJoinAnyway}>{t('codec.continue')}</button>
           </div>
           <p className="field__hint" aria-live="polite">{retried ? t('codec.stillNo') : t('codec.continueHint', { name })}</p>

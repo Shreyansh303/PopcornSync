@@ -13,6 +13,11 @@ export function Brand({ large }: { large?: boolean }) {
   );
 }
 
+/** The words on a button with marquee letters: centred by their capitals (ui.css, .btn__label). live: said when they change. */
+export function Big({ children, live }: { children: ReactNode; live?: boolean }) {
+  return <span className="btn__label" aria-live={live ? 'polite' : undefined}>{children}</span>;
+}
+
 /** A screen with the brand on top and one thing in the middle. */
 export function Centred({ children, foot }: { children: ReactNode; foot?: string }) {
   return (
@@ -28,10 +33,10 @@ export function Centred({ children, foot }: { children: ReactNode; foot?: string
 const SMALLEST_NAME = 26;
 
 /**
- * The name on an "Admit one" ticket: on one line, in smaller letters when it is too wide. Measured, since the
+ * The name on an "Admit one" ticket, or over a door (screens/Home.tsx): on one line, in smaller letters when it is too wide. Measured, since the
  * marquee font is another one on macOS than on Windows, and wider.
  */
-export function TicketName({ name }: { name: string }) {
+export function TicketName({ name, className = 'person__name' }: { name: string; className?: string }) {
   const el = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const span = el.current;
@@ -56,7 +61,7 @@ export function TicketName({ name }: { name: string }) {
     watch.observe(ticket);
     return () => watch.disconnect();
   }, [name]);
-  return <span ref={el} className="person__name mq">{name}</span>;
+  return <span ref={el} className={`${className} mq`}>{name}</span>;
 }
 
 /** The clipboard, with "Copied" for 2 s. `failed`: the browser refused. */
@@ -89,7 +94,7 @@ export function LinkField({ link, label, hint, copyLabel, copiedLabel }: { link:
         <input id="invite-link" className="input input--ticket" readOnly value={link} onFocus={(e) => e.target.select()} />
         <button type="button" className="btn btn--ink" autoFocus onClick={() => copy(link)}>
           <Icon name={copied ? 'check' : 'copy'} />
-          <span aria-live="polite">{copied ? copiedLabel : copyLabel}</span>
+          <Big live>{copied ? copiedLabel : copyLabel}</Big>
         </button>
       </div>
       {failed && <p className="field__error" role="alert"><Icon name="warning" small />{t('created.copyFailed')}</p>}

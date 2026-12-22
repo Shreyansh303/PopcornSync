@@ -287,10 +287,10 @@ function Storage() {
 // ---- Room and chat ----------------------------------------------------------------------------
 
 function Room() {
-  const { night, name, record, inviteLink, onNewRoom, close } = usePanels();
+  const { night, name, record, inviteLink, onNewRoom, onRenewLink, close } = usePanels();
   const { copied, failed, copy } = useCopy();
   const [shown, setShown] = useState(false);
-  const [asking, setAsking] = useState<'chat' | 'room' | null>(null);
+  const [asking, setAsking] = useState<'chat' | 'link' | 'room' | null>(null);
   const chat = night?.chat ?? null;
   useChat(chat);
   const count = chat?.stats().count ?? 0;
@@ -323,9 +323,14 @@ function Room() {
         <div><button type="button" className="btn btn--danger btn--sm" disabled={count === 0} onClick={() => setAsking('chat')}><PanelIcon name="trash" size="sm" />{t('settings.chatDelete')}</button></div>
       </div>
       <div className="setting">
+        <span className="setting__title">{t('settings.newLink')}</span>
+        <p className="setting__desc">{t('settings.newLinkHint', { name })}</p>
+        <div><button type="button" className="btn btn--danger btn--sm" onClick={() => setAsking('link')}><PanelIcon name="key" size="sm" />{t('settings.newLinkBtn')}</button></div>
+      </div>
+      <div className="setting">
         <span className="setting__title">{t('settings.newRoom')}</span>
         <p className="setting__desc">{t('settings.newRoomHint', { name })}</p>
-        <div><button type="button" className="btn btn--danger btn--sm" onClick={() => setAsking('room')}><PanelIcon name="key" size="sm" />{t('settings.newRoomBtn')}</button></div>
+        <div><button type="button" className="btn btn--secondary btn--sm" onClick={() => setAsking('room')}><PanelIcon name="plus" size="sm" />{t('settings.newRoomBtn')}</button></div>
       </div>
       {/* T24: for when something is wrong. */}
       <div className="setting">
@@ -335,7 +340,7 @@ function Room() {
       </div>
       {asking === 'chat' && (
         <Confirm title={t('confirm.chat.title', { count })} body={t('confirm.chat.body', { name })} keep={t('confirm.chat.cancel')}
-          ok={<><PanelIcon name="trash" size="sm" />{t('confirm.chat.ok')}</>}
+          ok={t('confirm.chat.ok')} icon="trash"
           onKeep={() => setAsking(null)}
           onOk={() => {
             chat?.deleteAll();
@@ -343,8 +348,17 @@ function Room() {
             document.querySelector<HTMLElement>('.panel__close')?.focus(); // the button that asked is off now
           }} />
       )}
+      {asking === 'link' && (
+        <Confirm title={t('confirm.newLink.title')} body={t('confirm.newLink.body', { name })} keep={t('confirm.newLink.keep')} ok={t('confirm.newLink.ok')}
+          onKeep={() => setAsking(null)}
+          onOk={() => {
+            setAsking(null);
+            close();
+            onRenewLink(name);
+          }} />
+      )}
       {asking === 'room' && (
-        <NewRoomDialog record={record} name={name} onKeep={() => setAsking(null)}
+        <NewRoomDialog me={record.me} onKeep={() => setAsking(null)}
           onMake={(room) => {
             setAsking(null);
             close();

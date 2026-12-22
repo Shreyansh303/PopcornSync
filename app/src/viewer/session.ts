@@ -15,6 +15,8 @@ export interface ViewerSessionOptions {
   ignoreHdr?: boolean;
   /** Start playing by itself once the first window is in (default true; false under sync). */
   autoplay?: () => boolean;
+  /** Where the movie will start, seconds: what loads first (default: the beginning). */
+  startSec?: number;
   /** Window `index` is being appended ('start': it has arrived) or was appended ('end'). For seek timing. */
   onAppend?: (index: number, phase: 'start' | 'end') => void;
   onState?: (s: PlayerStateInfo) => void;
@@ -99,9 +101,11 @@ export class ViewerSession {
   static async start(room: ViewerRoom, video: HTMLVideoElement, opts: ViewerSessionOptions = {}): Promise<ViewerSession> {
     const cache = await ViewerCache.open(opts.cache);
     const s = new ViewerSession(room, video, cache, opts);
+    const at = opts.startSec ?? 0;
     try {
+      if (at > 0) s.seekTo(at); // done as soon as the player can, before it asks for its first window
       await s.player.start();
-      s.prefetch.update(0, true);
+      s.prefetch.update(at, true);
     } catch (e) {
       await s.leave();
       throw e;

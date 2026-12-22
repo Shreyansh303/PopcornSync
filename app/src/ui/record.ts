@@ -1,4 +1,4 @@
-// The room this laptop remembers: one versioned record in localStorage, checked on every read.
+// The room this laptop is in: one versioned record in localStorage, checked on every read. All its rooms: rooms.ts.
 
 import { isKey } from './key.ts';
 import { isProof } from './link.ts';
@@ -32,24 +32,29 @@ export interface Store {
   removeItem(key: string): void;
 }
 
+/** What was stored, as a record; null when anything about it is wrong. */
+export function toRecord(x: unknown): RoomRecord | null {
+  const r = x as Partial<Record<keyof RoomRecord, unknown>> | null | undefined;
+  if (!r || r.v !== 1 || typeof r.key !== 'string' || !isKey(r.key)) return null;
+  if (r.role !== 'maker' && r.role !== 'joiner') return null;
+  if (typeof r.them !== 'string' || typeof r.note !== 'string') return null;
+  const me = cleanText(r.me, MAX_NAME);
+  if (!me) return null;
+  const list = (l: unknown, ok: (s: string) => boolean) => (Array.isArray(l) ? l.filter((s): s is string => typeof s === 'string' && ok(s)).slice(0, MAX_PAST) : []);
+  const past = list(r.past, isKey);
+  const proofs = list(r.proofs, isProof);
+  return {
+    v: 1, key: r.key, me, them: cleanText(r.them, MAX_NAME), role: r.role, note: cleanText(r.note, MAX_NOTE),
+    ...(past.length ? { past } : {}),
+    ...(proofs.length ? { proofs } : {}),
+  };
+}
+
 /** A broken record counts as none. */
 export function parseRecord(raw: string | null): RoomRecord | null {
   if (!raw) return null;
   try {
-    const r = JSON.parse(raw) as Partial<Record<keyof RoomRecord, unknown>> | null;
-    if (!r || r.v !== 1 || typeof r.key !== 'string' || !isKey(r.key)) return null;
-    if (r.role !== 'maker' && r.role !== 'joiner') return null;
-    if (typeof r.them !== 'string' || typeof r.note !== 'string') return null;
-    const me = cleanText(r.me, MAX_NAME);
-    if (!me) return null;
-    const list = (x: unknown, ok: (s: string) => boolean) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && ok(s)).slice(0, MAX_PAST) : []);
-    const past = list(r.past, isKey);
-    const proofs = list(r.proofs, isProof);
-    return {
-      v: 1, key: r.key, me, them: cleanText(r.them, MAX_NAME), role: r.role, note: cleanText(r.note, MAX_NOTE),
-      ...(past.length ? { past } : {}),
-      ...(proofs.length ? { proofs } : {}),
-    };
+    return toRecord(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -71,6 +76,33 @@ export function loadRecord(store: Store | null): RoomRecord | null {
     return parseRecord(store?.getItem(RECORD_KEY) ?? null);
   } catch {
     return null;
+  }
+}
+
+export function dropRecord(store: Store | null): void {
+  try {
+    store?.removeItem(RECORD_KEY);
+  } catch {
+    // Blocked: nothing was saved either.
+  }
+}
+
+const INSIDE_KEY = 'popcornsync.inside';
+
+/** Whether this tab is in its room. Kept for the tab only, so that a reload stays there and a new tab starts with the rooms. */
+export function tabInside(): boolean {
+  try {
+    return window.sessionStorage.getItem(INSIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setTabInside(): void {
+  try {
+    window.sessionStorage.setItem(INSIDE_KEY, '1');
+  } catch {
+    // Blocked: a reload shows the rooms, or the link in the address bar.
   }
 }
 

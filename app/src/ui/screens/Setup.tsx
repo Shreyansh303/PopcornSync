@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { Icon } from '../icons.tsx';
 import { formatKey } from '../key.ts';
-import { Centred, FieldError, LinkField } from '../parts.tsx';
+import { Big, Centred, FieldError, LinkField } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from '../text.ts';
 
@@ -44,7 +44,7 @@ export function SetupScreen({ onMake }: { onMake: (room: NewRoom) => void }) {
             <label className="field__label" htmlFor="setup-note">{t('setup.noteLabel')} {optional}</label>
             <input id="setup-note" className="input input--ticket" value={note} maxLength={MAX_NOTE} autoComplete="off" placeholder={t('setup.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <div><button className="btn btn--ink btn--lg">{t('setup.submit')}</button></div>
+          <div><button className="btn btn--ink btn--lg"><Big>{t('setup.submit')}</Big></button></div>
         </form>
         <aside className="ticket__stub" aria-label={t('setup.stubTitle')}>
           <p className="ticket__stub-title mq">{t('setup.stubTitle')}</p>
@@ -81,7 +81,7 @@ export function CreatedScreen({ link, roomKey, name, onLobby }: { link: string; 
         <aside className="ticket__stub" aria-label={t('created.nextTitle')}>
           <p className="ticket__stub-title mq">{t('created.nextTitle')}</p>
           <p className="stub-body">{t('created.nextBody', { name })}</p>
-          <button type="button" className="btn btn--ink stub-action" onClick={onLobby}>{t('created.next')}</button>
+          <button type="button" className="btn btn--ink stub-action" onClick={onLobby}><Big>{t('created.next')}</Big></button>
         </aside>
       </section>
     </Centred>

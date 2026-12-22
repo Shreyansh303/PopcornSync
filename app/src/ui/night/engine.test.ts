@@ -400,6 +400,139 @@ describe('Start and watching', () => {
     await w.watching(again, b);
   });
 
+  describe('a movie left unfinished', () => {
+    /** Both watching, at `sec`. */
+    async function at(sec: number) {
+      const w = nightWorld();
+      const a = w.open('maker');
+      const b = w.open('joiner');
+      await w.watching(a, b);
+      a.night.parts().together!.session.seek(sec);
+      await w.until('there', () => playing(a) && playing(b) && position(b) > sec, 10_000);
+      await w.clock.run(6000);
+      return { w, a, b };
+    }
+    const again = async (w: ReturnType<typeof nightWorld>, a: ReturnType<ReturnType<typeof nightWorld>['open']>, b: typeof a) => {
+      b.night.setReady(true);
+      await w.until('ready again', () => a.s.start.allowed && b.s.start.allowed);
+    };
+
+    it('goes on from where they left it, whoever leaves and whoever starts it', async () => {
+      const { w, a, b } = await at(300);
+      const left = position(b);
+      b.night.backToLobby();
+      await w.until('lobby', () => a.s.stage === 'lobby' && b.s.stage === 'lobby');
+      expect(a.s.resume).toBeCloseTo(left, 0);
+      expect(b.s.resume).toBe(a.s.resume);
+      await again(w, a, b);
+      b.night.start();
+      await w.until('playing', () => playing(a) && playing(b), 20_000);
+      expect(position(a)).toBeGreaterThan(left - 0.5);
+      expect(position(a)).toBeLessThan(left + 2);
+      expect(Math.abs(position(a) - position(b))).toBeLessThan(0.25);
+      expect(b.stand.startsAt!.at(-1)).toBeCloseTo(left, 0); // what the viewer's player loads first
+    });
+
+    it('or from the beginning, and a wrong press there does not lose the place', async () => {
+      const { w, a, b } = await at(300);
+      a.night.backToLobby();
+      await w.until('lobby', () => b.s.stage === 'lobby');
+      const place = a.s.resume!;
+      await again(w, a, b);
+      a.night.start(true);
+      await w.until('playing', () => playing(a) && playing(b), 20_000);
+      expect([position(a) < 2, position(b) < 2]).toEqual([true, true]);
+      expect(b.stand.startsAt!.at(-1)).toBe(0);
+      await w.clock.run(20_000);
+      a.night.backToLobby();
+      await w.until('lobby again', () => b.s.stage === 'lobby');
+      expect([a.s.resume, b.s.resume]).toEqual([place, place]);
+      // Leaving during the countdown neither.
+      await again(w, a, b);
+      a.night.start();
+      await w.clock.run(1000);
+      b.night.backToLobby();
+      await w.until('back once more', () => a.s.stage === 'lobby' && b.s.stage === 'lobby');
+      expect(a.s.resume).toBe(place);
+    });
+
+    it('is offered another evening, whichever of them has the file, and said before it is chosen', async () => {
+      const { w, a, b } = await at(300);
+      a.close();
+      b.close();
+      const [c, d] = [w.open('maker', 0, a.stand), w.open('joiner', 0, b.stand)];
+      expect(c.s.last).toMatchObject({ title: 'A Film', mine: true });
+      expect(c.s.last!.sec).toBeGreaterThan(300);
+      await w.together(c, d);
+      expect(d.s.last).toMatchObject({ title: 'A Film', mine: false });
+      await c.night.open(movieFile('Another.mkv', 5));
+      await w.until('another', () => d.s.movie?.title === 'Another');
+      expect([c.s.resume, c.s.last, d.s.resume]).toEqual([null, null, null]);
+      await d.night.open(movieFile());
+      await w.until('the same', () => c.s.movie?.title === 'A Film' && c.s.canPlay.you === true);
+      expect(c.s.resume).toBeGreaterThan(300);
+      await again(w, d, c);
+      c.night.start();
+      await w.until('playing', () => playing(c) && playing(d), 20_000);
+      expect(position(d)).toBeGreaterThan(300);
+    });
+
+    it('is seen once it reaches the credits, and starts from the beginning again', async () => {
+      const { w, a, b } = await at(300);
+      expect([a.stand.spots!.length, b.stand.spots!.length]).toEqual([1, 1]);
+      a.night.parts().together!.session.seek(575);
+      await w.clock.run(10_000);
+      expect([a.stand.spots, b.stand.spots]).toEqual([[], []]);
+      a.night.backToLobby();
+      await w.until('lobby', () => b.s.stage === 'lobby');
+      expect([a.s.resume, b.s.resume]).toEqual([null, null]);
+    });
+
+    it('is forgotten on both laptops at the end', async () => {
+      const { w, a, b } = await at(300);
+      expect([a.stand.spots!.length, b.stand.spots!.length]).toEqual([1, 1]);
+      a.night.parts().together!.session.seek(590);
+      await w.until('the end', () => a.s.stage === 'ended' && b.s.stage === 'ended', 60_000);
+      expect([a.stand.spots, b.stand.spots]).toEqual([[], []]);
+      a.night.leaveEnd();
+      await w.until('lobby', () => b.s.stage === 'lobby');
+      expect([a.s.resume, b.s.resume]).toEqual([null, null]);
+    });
+
+    it('counts the evening before for "watched together"', async () => {
+      const w = nightWorld();
+      const a = w.open('maker');
+      const b = w.open('joiner');
+      await w.watching(a, b);
+      await w.clock.run(250_000);
+      a.night.backToLobby();
+      await w.until('lobby', () => b.s.stage === 'lobby');
+      await again(w, a, b);
+      a.night.start();
+      await w.until('playing', () => playing(a) && playing(b), 20_000);
+      await w.clock.run(70_000);
+      a.night.parts().together!.session.seek(590);
+      await w.until('the end', () => a.s.stage === 'ended', 60_000);
+      expect(a.s.summary!.together).toBe(true); // 250 + 70 of 600 seconds
+    });
+
+    it('a host who reloads right after carrying on is not sent to the beginning', async () => {
+      const { w, a, b } = await at(300);
+      a.night.backToLobby();
+      await w.until('lobby', () => b.s.stage === 'lobby');
+      await again(w, a, b);
+      a.night.start();
+      await w.clock.run(1500); // still counting down
+      a.close();
+      const c = w.open('maker', 0, a.stand);
+      await w.until('asked', () => c.s.needFile !== null);
+      expect(c.s.needFile!.resumeSec).toBeGreaterThan(300);
+      await c.night.open(movieFile());
+      await w.until('playing', () => playing(c) && playing(b), 30_000);
+      expect(position(c)).toBeGreaterThan(300);
+    });
+  });
+
   it('goes back to the lobby and starts again from the beginning', async () => {
     const w = nightWorld();
     const a = w.open('maker');

@@ -59,7 +59,8 @@ Three directions were mocked up first (Velvet curtain, Marquee ticket, Two windo
 ## Decided
 
 - **The inviter's name travels in the link.** The invite (A1) says "Alex saved you a seat" and can show a note before any connection exists, so the name and note go in the link after the `#`. That part of a link is never sent to GitHub's servers. The link is a little longer, and anyone who sees it sees the name, but anyone who has the link already has the key, which matters far more. With no name in the link, A1 says "Someone saved you a seat".
-- **Old links get a hint, not a "this room moved" message.** A cut-off or mistyped key is caught at once by its checksum (A3). A well-formed key from an old room (after "Make a new room") looks exactly like "Alex is offline", so after 10 minutes of waiting the lobby suggests asking for a new link (F5). The host's laptop doesn't keep watching old rooms; making a new room should be rare.
+- **Old links get a hint, not a "this room moved" message.** A cut-off or mistyped key is caught at once by its checksum (A3). A well-formed key from an old room (after "Get a new link") looks exactly like "Alex is offline", so after 10 minutes of waiting the lobby suggests asking for a new link (F5). The host's laptop doesn't keep watching old rooms; a new link should be rare.
+- **The rooms are doors.** Going back to someone is going into their screening room, so the first screen is a corridor: one door stands open with the light on. Tickets and a letterboard were drawn too; the user chose the doors.
 - **Chrome only.** The screens name only Chrome. Edge uses the same engine and would probably work, and it isn't blocked, but version 1 is tested in Chrome only, so that's all the copy promises.
 
 ## Open questions

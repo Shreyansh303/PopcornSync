@@ -100,6 +100,9 @@ describe('shared state', () => {
     const good = share.state as NightState;
     const full = { t: 'night', k: 'state', need: false, ...good };
     expect(parseNightWire(full)).not.toBeNull();
+    const started = { rev: 1, by: id(2), stage: 'starting', of: id(1), starter: 'maker', from: 3792.5 };
+    expect(parseNightWire({ ...full, show: { ...good.show, resume: 3792.5 }, stage: started })).toMatchObject({ show: { resume: 3792.5 }, stage: { from: 3792.5 } });
+    expect(parseNightWire({ ...full, stage: { ...started, from: undefined } })!.stage).not.toHaveProperty('from');
     const show = good.show!;
     const side = { rev: 9e15, by: id(2), of: id(1), ready: true, can: true, pos: 0, playing: true, testing: false, speed: 0 };
     const bad: unknown[] = [
@@ -112,6 +115,8 @@ describe('shared state', () => {
       { ...full, show: { ...show, movie: { ...show.movie, width: -1 } } },
       { ...full, show: { ...show, movie: { ...show.movie, key: 'C:\\film.mkv' } } },
       { ...full, stage: { rev: 1, by: id(2), stage: 'gone', of: id(1), starter: 'maker' } },
+      { ...full, show: { ...show, resume: -1 } }, { ...full, show: { ...show, resume: '60' } }, { ...full, show: { ...show, resume: null } },
+      { ...full, stage: { ...started, from: 1e7 } }, { ...full, stage: { ...started, from: null } },
       { ...full, maker: side }, { ...full, maker: { ...side, rev: 5, pos: -1 } }, { ...full, joiner: { ...side, rev: 5, ready: 'yes' } },
     ];
     for (const m of bad) {

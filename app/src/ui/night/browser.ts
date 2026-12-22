@@ -15,6 +15,8 @@ import type { Joined } from '../session.ts';
 import type { LogEntry } from '../../net/log.ts';
 import { carryInto } from '../panels/carry.ts';
 import { spaceBytes } from '../panels/prefs.ts';
+import { pageStore } from '../record.ts';
+import { dropSpot, saveSpot, spotsOf } from '../spots.ts';
 import { browserPermission } from '../../voice/browser.ts';
 import { mergeRanges } from '../watch/model.ts';
 import { cacheDisk, needBytes, nothingStored } from '../evening/disk.ts';
@@ -43,8 +45,9 @@ interface LocalHost extends HostMovie {
   player: LocalPlayer;
 }
 
-export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
+export function browserDeps({ room, roomName, passphrase, key }: Joined): NightDeps {
   const undo: (() => void)[] = [];
+  const store = pageStore();
   return {
     async openMovie(file, onError) {
       const p = await probe(file.src, file.name);
@@ -93,7 +96,7 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       const streamer = new HostStreamer(room, (movie as LocalHost).player.provider!);
       return () => streamer.stop();
     },
-    async openViewer(facts, onError, onAppend) {
+    async openViewer(facts, onError, onAppend, startSec) {
       const el = video();
       void prepareCleaner();
       const s = await ViewerSession.start(room, el, {
@@ -102,6 +105,7 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
         cache: { capBytes: spaceBytes() }, // Settings, "Storage"
         autoplay: () => false, // sync starts it, together with the host
         onAppend,
+        startSec,
         onState: (st) => {
           if (st.state === 'error') onError(st.reason ?? 'The movie stopped.');
         },
@@ -145,6 +149,11 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       const link = room.link?.stats();
       return { in: link?.recvBps ?? 0, out: link?.sendBps ?? 0 };
     },
+    spots: {
+      all: () => spotsOf(store, key),
+      save: (spot) => saveSpot(store, key, spot),
+      drop: (movie) => dropSpot(store, key, movie),
+    },
     failed(error, source, stopped) {
       if (stopped) pageErrors.stop(error, source);
       else pageErrors.note(error, source);
@@ -170,7 +179,8 @@ export interface NightHook {
   /** Only on a dev or preview server: the movie it serves at /__movie (MOVIE_PATH), as if picked here. */
   chooseTestMovie(): Promise<void>;
   setReady(ready: boolean): void;
-  start(): void;
+  /** From where the movie was left, if it was, unless told otherwise. */
+  start(fromBeginning?: boolean): void;
   backToLobby(): void;
   /** The room's connection log (no names or keys in it). */
   netLog(): readonly LogEntry[];
@@ -207,7 +217,7 @@ export function createNight(joined: Joined): Night {
     state: () => night.getSnapshot(),
     chooseTestMovie: () => chooseTestMovie(night),
     setReady: (ready) => night.setReady(ready),
-    start: () => night.start(),
+    start: (fromBeginning) => night.start(fromBeginning),
     backToLobby: () => night.backToLobby(),
     netLog: () => joined.room.log.entries(),
     connection: () => night.connection(),

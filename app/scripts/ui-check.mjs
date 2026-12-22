@@ -41,6 +41,9 @@ const shows = (page, title, ms) => until(async () => (await heading(page)).inclu
 const says = (page, text, ms) => until(async () => (await page.locator('body').innerText()).toLowerCase().includes(text.toLowerCase()), ms);
 const status = (page, text, ms = 60_000) => until(async () => (await page.locator('.status').innerText()).trim() === text, ms);
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('popcornsync.room') ?? 'null'));
+/** The keys of the rooms in this laptop's list, the last one used first. */
+const listed = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('popcornsync.rooms') ?? '{}').rooms?.map((r) => r.key) ?? []);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const focused = (page) => page.evaluate(() => (document.activeElement?.tagName === 'INPUT' ? `input#${document.activeElement.id}` : document.activeElement?.textContent ?? ''));
 /** Tab until the control with this text has the focus. */
 async function tabTo(page, text) {
@@ -155,11 +158,16 @@ async function together() {
   await bo.close();
   check('Ann sees Robert go', await status(ann, 'Robert isn’t here yet'));
   const bo2 = await open(bosLaptop);
-  check('opening the site without the link is enough', await status(bo2, 'Connected to Ann'));
+  check('the site without the link starts with the rooms', (await shows(bo2, 'your rooms')) && (await bo2.locator('.door').count()) === 2);
+  check('the last one used stands open and has the focus', (await until(async () => (await bo2.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Go into the room with Ann', 3000)) && (await bo2.locator('.door[data-on]').getAttribute('data-room')) === key);
+  await sleep(1500);
+  check('looking at the rooms does not show up over there', await status(ann, 'Robert isn’t here yet', 500));
+  await bo2.keyboard.press('Enter');
+  check('Enter goes in', await status(bo2, 'Connected to Ann'));
   await bo2.goto(link);
   check('the link to the saved room goes to the lobby', (await status(bo2, 'Connected to Ann')) && (await address(bo2)) === app);
 
-  const second = await open(bosLaptop);
+  const second = await open(bosLaptop, link);
   check('a second tab says the app is open elsewhere', await shows(second, 'open in another tab'));
   check('"Use this tab" has the focus', (await focused(second)).includes('Use this tab'));
   await second.getByRole('button', { name: 'Use this tab' }).dblclick();
@@ -169,52 +177,142 @@ async function together() {
   check('and can take it back', (await status(bo2, 'Connected to Ann')) && (await shows(second, 'open in another tab')));
   await second.close();
 
-  // A new room.
+  // A new link for the same room, in the place of the old one. It is in Settings, on the last tab.
   await ann.bringToFront();
-  check('both together again before the new room', (await status(ann, 'Connected to Robert')) && (await status(bo2, 'Connected to Ann')));
-  // It is in Settings, on the last tab.
+  check('both together again before the new link', (await status(ann, 'Connected to Robert')) && (await status(bo2, 'Connected to Ann')));
   await ann.keyboard.press('s');
   await ann.keyboard.press('Tab');
   await ann.keyboard.press('End');
-  check('"Make a new room" by keyboard', (await tabTo(ann, 'Make a new room')) && (await ann.keyboard.press('Enter').then(() => ann.getByRole('alertdialog').isVisible())));
-  check('the dialog starts on the safe choice', (await focused(ann)) === 'Keep this room', await focused(ann));
+  check('"Get a new link" by keyboard', (await tabTo(ann, 'Get a new link')) && (await ann.keyboard.press('Enter').then(() => ann.getByRole('alertdialog').isVisible())));
+  check('the dialog starts on the safe choice', (await focused(ann)) === 'Keep this link', await focused(ann));
   await ann.keyboard.press('Tab');
   await ann.keyboard.press('Tab');
   await ann.keyboard.press('Tab');
   const inside = await ann.evaluate(() => Boolean(document.activeElement?.closest('dialog')) || document.activeElement === document.body);
   check('focus does not leave the dialog for the page behind', inside, await focused(ann));
   await ann.keyboard.press('Escape');
-  check('Esc keeps the room, and the focus returns', (await ann.getByRole('alertdialog').count()) === 0 && (await saved(ann)).key === key && (await focused(ann)) === 'Make a new room', await focused(ann));
+  check('Esc keeps the link, and the focus returns', (await ann.getByRole('alertdialog').count()) === 0 && (await saved(ann)).key === key && (await focused(ann)) === 'Get a new link', await focused(ann));
   await ann.keyboard.press('Enter');
   await ann.keyboard.press('Enter');
   check('Enter on the safe choice keeps it too', (await saved(ann)).key === key && (await ann.getByRole('alertdialog').count()) === 0);
   await ann.keyboard.press('Enter');
-  const field = (id) => ann.locator(`#new-${id}`);
-  check('it asks for the names and the note, as they are now', (await field('you').inputValue()) === 'Ann' && (await field('them').inputValue()) === 'Robert');
-  await field('you').fill('  ');
-  await field('you').press('Enter');
-  check('not without a name', (await ann.locator('#new-empty').count()) === 1 && (await saved(ann)).key === key && (await ann.evaluate(() => document.activeElement?.id)) === 'new-you');
-  await field('you').fill('Annie');
-  await field('note').fill('Saturday then');
-  await field('note').press('Enter');
-  check('a new room shows its new link', await shows(ann, 'send Robert the link'));
+  await ann.getByRole('alertdialog').getByRole('button', { name: 'Get a new link' }).press('Enter');
+  check('a new link is shown', await shows(ann, 'send Robert the link'));
   const newKey = (await saved(ann)).key;
   keys.add(newKey);
   const newLink = await ann.locator('#invite-link').inputValue();
-  check('with a different key, the new name and the new note', newKey !== key && newLink.includes(newKey) && (await saved(ann)).them === 'Robert' && (await saved(ann)).me === 'Annie' && (await saved(ann)).note === 'Saturday then', newLink.slice(newLink.indexOf('&')));
+  check('with a different key, and the names and the note as they were', newKey !== key && newLink.includes(newKey) && !newLink.includes(key) && newLink.endsWith(`&n=Ann&t=Robert&m=${encodeURIComponent(note)}`) && (await saved(ann)).them === 'Robert', newLink.slice(newLink.indexOf('&')));
+  check('the old room is gone from the list', same(await listed(ann), [newKey]));
   check('the friend who was connected finds nobody there', await status(bo2, 'Ann isn’t online'), await bo2.locator('body').innerText().then((t) => t.slice(0, 120)));
 
   // Bo opens the new link in the tab that shows the old room: only the hash changes.
   await bo2.evaluate((hash) => (location.hash = hash), newLink.slice(newLink.indexOf('#')));
-  check('another room’s link shows the invite in an open tab', await shows(bo2, 'Annie saved you a seat'));
+  check('the new link shows the invite in an open tab', await shows(bo2, 'Ann saved you a seat'));
   check('the saved room is kept until Join', (await saved(bo2)).key === key && (await bo2.locator('#invite-name').inputValue()) === 'Robert');
-  check('it says that joining replaces the room', await says(bo2, 'You already have a room with Ann. Joining this one replaces it', 2000));
-  await bo2.getByRole('button', { name: 'Keep my room' }).press('Enter');
-  check('Keep my room keeps the old room', (await status(bo2, 'Ann isn’t online')) && (await saved(bo2)).key === key);
+  check('it says that this is a new link to the same room', await says(bo2, 'This is the new link to your room with Ann', 2000));
+  await bo2.getByRole('button', { name: 'Not now' }).press('Enter');
+  check('Not now keeps the old room', (await status(bo2, 'Ann isn’t online')) && (await saved(bo2)).key === key);
   await bo2.goto(newLink);
-  await shows(bo2, 'Annie saved you a seat');
+  await shows(bo2, 'Ann saved you a seat');
   await bo2.keyboard.press('Enter');
-  check('after Join both are in the new room', (await status(bo2, 'Connected to Annie')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
+  check('after Join both are in the new room', (await status(bo2, 'Connected to Ann')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
+  check('and it replaced the saved one', (await saved(bo2)).key === newKey && same(await listed(bo2), [newKey]), (await listed(bo2)).length);
+
+  check('the address bars hold no key', noKeyIn(await address(ann)) && noKeyIn(await address(bo2)));
+}
+
+/** Several rooms: the list in the lobby, the first screen with its doors, links into rooms, removing. */
+async function several() {
+  const browser = await chrome();
+  const [annsLaptop, bosLaptop] = [await laptop(browser, 'Ann'), await laptop(browser, 'Bo')];
+  const { page: ann, link: newLink, key: newKey } = await makeRoom(annsLaptop, 'Ann', 'Robert', '');
+  await ann.getByRole('button', { name: 'To the lobby' }).press('Enter');
+  const bo2 = await open(bosLaptop, newLink);
+  await shows(bo2, 'Ann saved you a seat');
+  await bo2.keyboard.press('Enter');
+  check('Ann and Robert are together', (await status(bo2, 'Connected to Ann')) && (await status(ann, 'Connected to Robert')));
+
+  // Another room beside this one, from the list.
+  const chats = (page) => page.evaluate(async () => (await indexedDB.databases()).filter((d) => d.name.startsWith('popcornsync-chat-')).length);
+  const row = (page, name) => page.locator('.room').filter({ hasText: new RegExp(name, 'i') });
+  await ann.getByRole('button', { name: 'Rooms', exact: true }).press('Enter');
+  check('the list says which room you are in', await until(async () => (await ann.locator('.room').count()) === 1 && (await row(ann, 'Robert').innerText()).includes('You’re in this one'), 3000));
+  await ann.getByRole('button', { name: 'Make a new room' }).press('Enter');
+  const field = (id) => ann.locator(`#new-${id}`);
+  check('it asks who it is for, with your own name filled in', (await field('you').inputValue()) === 'Ann' && (await field('them').inputValue()) === '' && (await field('note').inputValue()) === '');
+  await field('you').fill('  ');
+  await field('you').press('Enter');
+  check('not without a name', (await ann.locator('#new-empty').count()) === 1 && (await saved(ann)).key === newKey && (await ann.evaluate(() => document.activeElement?.id)) === 'new-you');
+  await field('you').fill('Annie');
+  await field('them').fill('Cyrus');
+  await field('note').fill('Saturday then');
+  await field('note').press('Enter');
+  check('another room shows its link', await shows(ann, 'send Cyrus the link'));
+  const thirdKey = (await saved(ann)).key;
+  keys.add(thirdKey);
+  const thirdLink = await ann.locator('#invite-link').inputValue();
+  check('made with what was typed, and nothing of the first room', thirdLink.endsWith(`#k=${thirdKey}&n=Annie&t=Cyrus&m=Saturday%20then`), thirdLink.slice(thirdLink.indexOf('&')));
+  check('the first room stays in the list', same(await listed(ann), [thirdKey, newKey]));
+  await ann.getByRole('button', { name: 'To the lobby' }).press('Enter');
+  await status(ann, 'Cyrus isn’t here yet');
+  await ann.getByRole('button', { name: 'Rooms', exact: true }).press('Enter');
+  await ann.evaluate(() => navigator.clipboard.writeText(''));
+  await ann.getByRole('button', { name: 'Copy the link to the room with Robert' }).press('Enter');
+  check('the other room’s link is copied from the list', await until(async () => (await ann.evaluate(() => navigator.clipboard.readText())) === newLink, 3000));
+  await ann.getByRole('button', { name: 'Open the room with Robert' }).press('Enter');
+  check('one press goes back into the other room', (await status(ann, 'Connected to Robert')) && (await status(bo2, 'Connected to Ann')) && (await saved(ann)).key === newKey);
+  check('and the panel is closed', (await ann.locator('aside.panel').count()) === 0);
+
+  // A link into a room of this laptop, and one into a room it doesn't have.
+  await ann.goto(thirdLink);
+  check('a link to a room in the list opens at once', (await status(ann, 'Cyrus isn’t here yet')) && (await address(ann)) === app && (await saved(ann)).role === 'maker');
+  await bo2.evaluate((hash) => (location.hash = hash), thirdLink.slice(thirdLink.indexOf('#')));
+  check('another room’s link shows its invite', (await shows(bo2, 'Annie saved you a seat')) && (await says(bo2, 'Your room with Ann stays in your list of rooms.', 2000)));
+  await bo2.locator('#invite-name').fill('Robert');
+  await bo2.keyboard.press('Enter');
+  check('both are in that one', (await status(bo2, 'Connected to Annie')) && (await status(ann, 'Connected to Robert')));
+  check('and the first room stays in both lists', same(await listed(bo2), [thirdKey, newKey]) && same(await listed(ann), [thirdKey, newKey]));
+
+  // Removing one.
+  await until(async () => (await chats(ann)) === 2, 5000);
+  const before = await chats(ann);
+  await ann.getByRole('button', { name: 'Rooms', exact: true }).press('Enter');
+  check('the room you are in cannot be removed', (await ann.getByRole('button', { name: /^Remove the room/ }).count()) === 1);
+  await ann.getByRole('button', { name: /^Remove the room/ }).press('Enter');
+  check('removing asks first, on the safe choice', (await focused(ann)) === 'Keep it', await focused(ann));
+  await ann.keyboard.press('Enter');
+  check('which keeps it', (await listed(ann)).length === 2);
+  await ann.getByRole('button', { name: /^Remove the room/ }).press('Enter');
+  await ann.getByRole('button', { name: 'Remove it' }).press('Enter');
+  check('then it is gone, with its chat history', (await until(async () => (await ann.locator('.room').count()) === 1 && (await chats(ann)) === before - 1, 5000)) && same(await listed(ann), [thirdKey]), { before, after: await chats(ann) });
+  await ann.reload();
+  check('and stays gone', (await status(ann, 'Connected to Robert')) && same(await listed(ann), [thirdKey]));
+
+  // The first screen, with two rooms in the list.
+  const hall = await open(bosLaptop);
+  await shows(hall, 'your rooms');
+  const isOpen = () => hall.locator('.door[data-on]').getAttribute('data-room');
+  check('both rooms are there, the last one used first', same(await hall.locator('.door').evaluateAll((all) => all.map((d) => d.dataset.room)), [thirdKey, newKey, 'new']) && (await isOpen()) === thirdKey);
+  await hall.mouse.move(5, 5);
+  await hall.getByRole('button', { name: 'Go into the room with Ann', exact: true }).hover();
+  check('the door pointed at opens, only that one', (await until(async () => (await isOpen()) === newKey, 2000)) && (await hall.locator('.door[data-on]').count()) === 1);
+  await hall.mouse.move(5, 5);
+  check('and closes again', await until(async () => (await isOpen()) === thirdKey, 2000));
+  await hall.getByRole('button', { name: 'Join with a link' }).click();
+  await hall.locator('#home-link').fill('nonsense');
+  await hall.keyboard.press('Enter');
+  check('a wrong link is refused', (await until(async () => (await hall.locator('#home-link-error').count()) === 1, 2000)) && (await hall.locator('#home-link').count()) === 1);
+  await hall.keyboard.press('Escape');
+  await hall.getByRole('button', { name: 'Make a new room' }).click();
+  check('the last door asks who the room is for', (await hall.locator('#new-you').inputValue()) === 'Robert' && (await hall.locator('#new-them').inputValue()) === '');
+  await hall.keyboard.press('Escape');
+  check('Esc closes it, and the focus returns', (await hall.getByRole('alertdialog').count()) === 0 && (await hall.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Make a new room');
+  await hall.getByRole('button', { name: 'Go into the room with Ann', exact: true }).focus();
+  await hall.getByRole('button', { name: 'Remove the room with Ann', exact: true }).press('Enter');
+  await hall.getByRole('button', { name: 'Remove it' }).press('Enter');
+  check('a room can be removed here too, and the focus stays on a door', (await until(async () => same(await listed(hall), [thirdKey]) && (await hall.locator('.door').count()) === 2, 3000)) && (await until(() => hall.evaluate(() => document.activeElement?.classList.contains('door__go')), 2000)));
+  check('the other tab stays in its room', await status(bo2, 'Connected to Annie', 2000));
+  await hall.close();
   // macOS has a wider marquee font than Windows, so the letters are measured. Here the ticket is made narrower.
   await bo2.addStyleTag({ content: '.person { width: 118px !important; }' });
   const onTicket = () => bo2.evaluate(() => {
@@ -224,17 +322,16 @@ async function together() {
     return { px: parseFloat(getComputedStyle(name).fontSize), lines: new Set([...line.getClientRects()].map((r) => Math.round(r.top))).size };
   });
   check('a name too wide for its ticket gets smaller letters, on one line', await until(async () => ((n) => n.px < 44 && n.px >= 26 && n.lines === 1)(await onTicket()), 3000), await onTicket());
-  check('and it replaced the saved one', (await saved(bo2)).key === newKey);
 
-  // The invited one makes a room: the other's note is not theirs to send.
+  // The invited one gets a new link: the other's note is not theirs to send.
   await bo2.getByRole('button', { name: 'Settings (S)' }).click();
   await bo2.getByRole('tab', { name: 'Room and chat' }).click();
-  await bo2.getByRole('button', { name: 'Make a new room' }).click();
-  await bo2.getByRole('alertdialog').getByRole('button', { name: 'Make a new room' }).click();
+  await bo2.getByRole('button', { name: 'Get a new link' }).click();
+  await bo2.getByRole('alertdialog').getByRole('button', { name: 'Get a new link' }).click();
   await shows(bo2, 'send Annie the link');
   keys.add((await saved(bo2)).key);
   const bosLink = await bo2.locator('#invite-link').inputValue();
-  check('a new room by the invited one has their name and no note', bosLink.endsWith('&n=Robert&t=Annie'), bosLink.slice(bosLink.indexOf('&')));
+  check('a new link by the invited one has their name and no note', bosLink.endsWith('&n=Robert&t=Annie'), bosLink.slice(bosLink.indexOf('&')));
   check('the address bars hold no key', noKeyIn(await address(ann)) && noKeyIn(await address(bo2)));
 }
 
@@ -270,7 +367,7 @@ async function links() {
   check('a hostile name is shown as text', (await shows(page, '<img src=x onerror=alert(1)> saved')) && (await page.locator('.ticket img').count()) === 0);
   await page.goto(`${app}#k=${key}`);
   check('a link with no name says someone saved a seat', await shows(page, 'someone saved you a seat'));
-  check('with no room saved there is nothing to keep', (await page.getByRole('button', { name: 'Keep my room' }).count()) === 0);
+  check('with no room saved there is nothing to go back to', (await page.getByRole('button', { name: 'Not now' }).count()) === 0);
   await page.keyboard.type('Cy');
   await page.keyboard.press('Enter');
   check('joining alone waits', await status(page, 'Your friend isn’t online'));
@@ -282,7 +379,13 @@ async function links() {
 
   await page.evaluate(() => localStorage.setItem('popcornsync.room', '{"v":1,"key":"nope"}'));
   await page.reload();
-  check('a broken saved record counts as none', await shows(page, 'a room for two'));
+  check('with a broken saved record the list still has the room', (await shows(page, 'your rooms')) && (await page.locator('.door').count()) === 2);
+  await page.getByRole('button', { name: /^Remove the room/ }).click();
+  await page.getByRole('button', { name: 'Remove it' }).click();
+  check('with the last room removed it starts anew', await shows(page, 'a room for two'));
+  await page.evaluate(() => localStorage.setItem('popcornsync.rooms', '{"v":1,"rooms":[{"key":"nope"}]}'));
+  await page.reload();
+  check('a broken list counts as none', await shows(page, 'a room for two'));
 
   // Blocked storage.
   const blocked = await laptop(browser, 'Eve');
@@ -375,8 +478,8 @@ async function twoTabs() {
     if (page === one) await shows(one, 'send Jo the link');
     if (page === one) {
       keys.add((await saved(one)).key);
-      check('a tab that was still asking goes to the room just made', await shows(two, 'open in another tab'));
-      await two.evaluate(() => localStorage.removeItem('popcornsync.room'));
+      check('a tab that was still asking shows the room just made', (await shows(two, 'your rooms')) && (await two.getByRole('button', { name: 'Go into the room with Jo' }).count()) === 1);
+      await two.evaluate(() => localStorage.clear());
       await two.reload();
       await shows(two, 'a room for two');
     }
@@ -406,7 +509,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const parts = await Promise.allSettled([together(), links(), troubles(), twoTabs(), panels()]);
+  const parts = await Promise.allSettled([together(), several(), links(), troubles(), twoTabs(), panels()]);
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   const leaks = outward.filter((line) => !noKeyIn(line));
   check(`no key in any request, socket message or console line (${outward.length} looked at)`, outward.length > 0 && leaks.length === 0, leaks.slice(0, 3).map((l) => l.slice(0, 60)));

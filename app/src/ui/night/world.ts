@@ -10,6 +10,7 @@ import { withSubs } from '../../subs/index.ts';
 import { WATCH_EXTENSIONS } from '../../watch/messages.ts';
 import type { MediaLike } from '../../watch/mediaPort.ts';
 import { Night, type HostMovie, type MovieFile, type NightDeps, type ViewerMovie } from './engine.ts';
+import type { Spot } from '../spots.ts';
 import { withNight, type Seat } from './messages.ts';
 
 export const HOUR = 3_600_000;
@@ -91,6 +92,10 @@ export interface Stand {
   closeMs?: number;
   /** The viewer's player fails to start. */
   noViewer?: boolean;
+  /** Where the viewer's players were told the movie starts. */
+  startsAt?: number[];
+  /** What this laptop keeps about its movies (spots.ts). */
+  spots?: Spot[];
   /** The viewer's disk: `short` is what "Try again" finds; the fn says it is full now. */
   disk?: { short: DiskShort | null; retries: number; fill?: () => void };
   /** Players that failed; true when the page was given up. */
@@ -145,7 +150,8 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
         stand.live.add(id);
         return () => void stand.live.delete(id);
       },
-      openViewer: async () => {
+      openViewer: async (_facts, _onError, _onAppend, startSec) => {
+        (stand.startsAt ??= []).push(startSec);
         if (stand.noViewer) throw new Error('no player');
         const p = player('viewer');
         const close = p.dispose;
@@ -174,6 +180,11 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
         return stand.speed;
       },
       limit: (bps) => void (stand.limits ??= []).push(bps),
+      spots: {
+        all: () => stand.spots ?? [],
+        save: (spot) => void (stand.spots = [spot, ...(stand.spots ?? []).filter((s) => s.movie !== spot.movie)]),
+        drop: (movie) => void (stand.spots = stand.spots?.filter((s) => s.movie !== movie)),
+      },
       voice: () => null,
       chat: () => stand.chat ?? null,
       micGranted: async () => false,

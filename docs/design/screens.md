@@ -21,6 +21,15 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | Make the room | B1 | Your name, who it's for (optional), a note on the invite (optional). |
 | Room made | B2 | Invite link with copy, key in groups of four, warning that the key is the only lock. |
 
+### 2b. Your rooms (everyone who has been in a room) — [rooms.html](mockups/rooms.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| Several rooms | H1 | The first screen when the site is opened without a link. Every room is a pair of doors under the other person's name, with the movie that was left unfinished. The one pointed at or focused opens and shows Copy link and Remove; at first that is the last one used, so Enter goes in. From the fourth room on the doors are smaller, six beside each other, so that eleven rooms and "New room" are on the screen at once; past that it scrolls. |
+| One room | H2 | |
+
+A link goes to its own room, never here. A reload stays in the room the tab is in. "Join with a link" asks for the link, "New room" opens E7.
+
 ### 3. Lobby — [lobby.html](mockups/lobby.html)
 
 | State | Frame | Notes |
@@ -78,8 +87,9 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | You and sound | E3 | Name, microphone choice and level, output device, movie volume, voice volume. |
 | Subtitles | E4 | Shared file, shared timing, size (just for you), dark box. |
 | Storage | E5 | Space while streaming (default 1 GB), sent-ahead movies, keep after the movie, slow-connection default. |
-| Room and chat | E6 | Copy invite link, show the key, delete chat history, make a new room. |
-| Confirm new room | E7 | |
+| Room and chat | E6 | Copy invite link, show the key, delete chat history, get a new link (the old one stops working), make another room. |
+| New room | E7 | Your name, theirs, a note. The rooms there are stay. |
+| Your rooms | | The same list as the first screen (H1), for someone who is already in a room. From the lobby's top bar, not in the mockups: every room of this laptop with the other person's name, where the movie was stopped, Open, Copy link and Remove. |
 | Confirm delete chat | E8 | |
 
 ### 7. End of movie — [end-and-errors.html](mockups/end-and-errors.html)

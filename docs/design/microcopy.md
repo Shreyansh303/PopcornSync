@@ -116,7 +116,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | created.linkHint | Send it in a private message, like a text. {name} opens it in Chrome and is in. |
 | created.keyLabel | Room key |
 | created.warnTitle | The key is the only lock on this room. |
-| created.warnBody | Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, make a new room in Settings. |
+| created.warnBody | Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, get a new link in Settings. |
 | created.nextTitle | Next |
 | created.nextBody | Head to the lobby and pick a movie while you wait for {name}. |
 | created.next | To the lobby |
@@ -156,6 +156,14 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.notReadyBtn | Not ready after all |
 | lobby.startHint | Starts from the beginning. It goes full screen on both laptops. |
 | lobby.startKey | Press Enter to start. |
+| lobby.carryOn | Carry on from {time} (instead of lobby.start, for a movie they left unfinished) |
+| lobby.fromStart | From the beginning (the second button then) |
+| lobby.carryHint | It goes full screen here, and on {name}’s laptop after their next key or click. |
+| lobby.carryKey | Press Enter to carry on. |
+| lobby.left | You two stopped at {time} last time. |
+| lobby.last | Last time you stopped at {time} in {title}. (before a movie is chosen) |
+| lobby.lastMine | Choose the same file to carry on. |
+| lobby.lastTheirs | The file is on {name}’s laptop. |
 | lobby.readyKey | Shortcut: R. It goes full screen, ready for the movie. |
 | lobby.whyStart | Start unlocks when you’ve picked a movie and {name} is here and ready. |
 | lobby.waitFor.movieAndThem | Waiting for: a movie, and {name}. |
@@ -293,7 +301,8 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | jump.them | {name}’s laptop is loading {time} |
 | exit.button | Exit to the lobby (the label of an icon button) |
 | exit.title | Exit the movie? |
-| exit.body | It stops for {name} too, and you both go back to the lobby. Next time it starts from the beginning. You’re at {time} now. |
+| exit.body | It stops for {name} too, and you both go back to the lobby. You can carry on from {time} whenever you like. |
+| exit.bodyPlain | It stops for {name} too, and you both go back to the lobby. (in the first minute, and in the credits) |
 | exit.keep | Keep watching |
 | exit.ok | Exit for both |
 | ctl.mute | Mute your voice (M) |
@@ -528,14 +537,47 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.chat | Chat history |
 | settings.chatCount | {count} messages, saved on this laptop and {name}’s. |
 | settings.chatDelete | Delete chat history |
-| settings.newRoom | New room |
-| settings.newRoomHint | Makes a new key. The old link stops working, so you’ll need to send {name} a new one. |
+| settings.newLink | New link |
+| settings.newLinkHint | For when the link got out. The old one stops working, so you’ll need to send {name} the new one. |
+| settings.newLinkBtn | Get a new link |
+| confirm.newLink.title | Get a new link? |
+| confirm.newLink.body | {name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays. |
+| confirm.newLink.keep | Keep this link |
+| confirm.newLink.ok | Get a new link |
+| settings.newRoom | Another room |
+| settings.newRoomHint | For watching with someone else. This one stays in your list. |
 | settings.newRoomBtn | Make a new room |
-| confirm.newRoom.title | Make a new room? |
-| confirm.newRoom.body | {name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays. |
-| (fields) | The first room's three, filled in as they are now: setup.youLabel, setup.themLabel, setup.noteLabel |
-| confirm.newRoom.cancel | Keep this room |
-| confirm.newRoom.ok | Make a new room |
+| confirm.newRoom.title | Make a new room |
+| confirm.newRoom.body | It gets its own link and its own chat. The rooms you have stay in your list. |
+| (fields) | The first room's three, with your own name filled in: setup.youLabel, setup.themLabel, setup.noteLabel |
+| confirm.newRoom.cancel | Not now |
+| confirm.newRoom.ok | Make the room |
+| rooms.button | Rooms (in the lobby, beside the name of the site) |
+| rooms.title | Your rooms |
+| rooms.close | Close your rooms (Esc) |
+| rooms.here | You’re in this one |
+| rooms.last | Last opened {day} (today, yesterday, 18 December) |
+| rooms.spot | Stopped at {time} in {title} |
+| rooms.open | Open |
+| rooms.copy | Copy link |
+| rooms.copyFailed | Couldn’t copy. Open this room, then look under Room and chat in Settings. |
+| rooms.remove | Remove |
+| home.enter | Go into the room with {name} (for screen readers) |
+| home.stopped | Stopped at {time} |
+| home.nothing | Nothing left unfinished |
+| home.new | New room |
+| home.newHint | Make a room and send the link |
+| home.join | Join with a link |
+| home.joinBody | Paste the link you were sent. The room key alone works too. |
+| home.joinOk | Open the link |
+| rooms.saved | This list is only on this laptop. |
+| confirm.remove.title | Remove the room with {name}? |
+| confirm.remove.body | Its chat history and the places where you stopped are deleted from this laptop. {name} keeps theirs. To get back in you’d need the link again. |
+| confirm.remove.keep | Keep it |
+| confirm.remove.ok | Remove it |
+| invite.beside | Your room with {name} stays in your list of rooms. (a link into another room than the ones on this laptop) |
+| invite.renews | This is the new link to your room with {name}. It takes the old one’s place, and your chat comes along. |
+| invite.keep | Not now |
 | confirm.chat.title | Delete all {count} messages? |
 | confirm.chat.body | They’re deleted from this laptop and from {name}’s. This can’t be undone. |
 | confirm.chat.cancel | Keep them |

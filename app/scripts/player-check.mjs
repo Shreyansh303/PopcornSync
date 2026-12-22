@@ -753,6 +753,7 @@ async function drops() {
   let friend = await bo.context().newPage();
   watchErrors(friend, 'Bo');
   await friend.goto(app);
+  await friend.locator('.door__go').first().click(); // in through the door
   await is(friend, (s) => s.canPlay.you === true, 40_000);
   await friend.locator('.lobby').click({ position: { x: 5, y: 5 } });
   await friend.keyboard.press('r');
@@ -800,6 +801,7 @@ async function drops() {
   friend = await friend.context().newPage();
   watchErrors(friend, 'Bo again');
   await friend.goto(app);
+  await friend.locator('.door__go').first().click(); // in through the door
   check('the friend comes back to where the host is', (await is(friend, (s) => s.stage === 'watching', 40_000)) && (await moving(friend)) && (await until(async () => Math.abs((await sync(friend)).pos - (await sync(ann)).pos) < 1.5, 8000)));
   check('and the host is told', await note(ann, 'is back', 8000), await text(ann));
 

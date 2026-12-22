@@ -42,6 +42,8 @@ export interface ShowReg extends Stamp {
   movie: MovieFacts | null;
   /** Changes each time the host opens the file; '' while the host has no file open. */
   open: string;
+  /** Movie seconds where the two left it: they can carry on from there. */
+  resume?: number;
 }
 
 export type Stage = 'lobby' | 'starting' | 'watching' | 'ended';
@@ -60,6 +62,8 @@ export interface StageReg extends Stamp {
   of: string;
   /** Who pressed Start. */
   starter: Seat;
+  /** Movie seconds it starts from; absent: the beginning. */
+  from?: number;
   /** With 'ended'. */
   sum?: Summary;
 }
@@ -120,19 +124,22 @@ function parseMovie(x: unknown): MovieFacts | null {
 
 function parseShow(x: unknown): ShowReg | null {
   if (!isObj(x) || !stamped(x)) return null;
-  const { rev, by, id, host, open } = x as unknown as ShowReg;
+  const { rev, by, id, host, open, resume } = x as unknown as ShowReg;
   const movie = x.movie === null ? null : parseMovie(x.movie);
   if (!text(id, ID_RE) || !seat(host) || (x.movie !== null && !movie) || (open !== '' && !text(open, ID_RE))) return null;
-  return { rev, by, id, host, movie, open };
+  if (resume !== undefined && !num(resume, 0, 1e6)) return null;
+  return { rev, by, id, host, movie, open, ...(resume === undefined ? {} : { resume }) };
 }
 
 function parseStage(x: unknown): StageReg | null {
   if (!isObj(x) || !stamped(x)) return null;
-  const { rev, by, stage, of, starter, sum } = x as unknown as StageReg;
+  const { rev, by, stage, of, starter, from, sum } = x as unknown as StageReg;
   if (!['lobby', 'starting', 'watching', 'ended'].includes(stage) || !text(of, ID_RE) || !seat(starter)) return null;
-  if (sum === undefined) return { rev, by, stage, of, starter };
+  if (from !== undefined && !num(from, 0, 1e6)) return null;
+  const reg: StageReg = { rev, by, stage, of, starter, ...(from === undefined ? {} : { from }) };
+  if (sum === undefined) return reg;
   if (!isObj(sum) || typeof sum.together !== 'boolean' || (sum.messages !== null && !int(sum.messages, 0, 1e7))) return null;
-  return { rev, by, stage, of, starter, sum: { together: sum.together, messages: sum.messages } };
+  return { ...reg, sum: { together: sum.together, messages: sum.messages } };
 }
 
 function parseSide(x: unknown): SideReg | null {

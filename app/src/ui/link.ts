@@ -2,6 +2,7 @@
 // never send to a server. f: proofs that a new room's maker had the rooms before it (panels/carry.ts).
 
 import { readKey, type KeyError } from './key.ts';
+import type { RoomRecord } from './record.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from './text.ts';
 
 /** A link longer than this was not made here; the rest is ignored. */
@@ -57,6 +58,12 @@ export function parsePasted(input: string): InviteLink {
     you: link?.you ?? '',
     note: link?.note ?? '',
   };
+}
+
+/** The link into a saved room, for the other person: it always names the one who made the room as the inviter. */
+export function linkInto(site: string, r: RoomRecord): string {
+  const [inviter, invited] = r.role === 'maker' ? [r.me, r.them] : [r.them, r.me];
+  return buildInviteLink(site, r.key, inviter, invited, r.note, r.proofs);
 }
 
 /** `site` is the page's origin and path, without query or hash. */

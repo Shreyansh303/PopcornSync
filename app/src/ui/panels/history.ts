@@ -12,6 +12,15 @@ export interface DayGroup {
   messages: StoredMessage[];
 }
 
+/** The calendar day of `at`, inside a sentence: "today", "yesterday", "18 December". timeZone: as below. */
+export function dayOf(at: number, now: number, timeZone?: string): string {
+  const day = (ms: number, year: boolean) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone }).format(ms);
+  const full = day(at, true);
+  if (full === day(now, true)) return 'today';
+  if (full === day(now - 86_400_000, true)) return 'yesterday';
+  return full.slice(-4) === day(now, true).slice(-4) ? day(at, false) : full;
+}
+
 /** timeZone: tests; this laptop's when absent. */
 export function groupByDay(messages: readonly StoredMessage[], now: number, timeZone?: string): DayGroup[] {
   const format = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone });

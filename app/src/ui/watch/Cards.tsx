@@ -5,6 +5,7 @@ import { formatTime } from '../../sync/notes.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import { Icon } from '../icons.tsx';
 import type { Choose } from '../screens/Marquee.tsx';
+import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { StorageCard } from '../evening/StorageCard.tsx';
 import type { SyncNow } from './hooks.ts';
@@ -64,7 +65,7 @@ export function cardFor({ night, s, now, name, choose, hasVideo }: CardsProps): 
     return card('file', (
       <Card role="alertdialog" title={t('file.title')} icon={<span className="state-card__icon"><Icon name="folder" /></span>}
         actions={<>
-          <button type="button" className="btn btn--primary btn--sm" data-autofocus aria-disabled={s.checking} onClick={() => !s.checking && choose.files()}><Icon name="folder" />{t('file.choose')}</button>
+          <button type="button" className="btn btn--primary btn--sm" data-autofocus aria-disabled={s.checking} onClick={() => !s.checking && choose.files()}><Icon name="folder" /><Big>{t('file.choose')}</Big></button>
           {leave}
         </>}>
         {body(t('file.body', { time: formatTime(s.needFile.resumeSec) }))}
@@ -87,7 +88,7 @@ export function cardFor({ night, s, now, name, choose, hasVideo }: CardsProps): 
     return card('lost', (
       <Card role="alertdialog" title={t(now.waitChosen ? 'lost.waiting' : 'lost.title', { name })} icon={<span className="state-card__icon"><Icon name="wifiOff" /></span>}
         actions={!host ? leave : <>
-          {!now.waitChosen && <button type="button" className="btn btn--primary btn--sm" data-autofocus onClick={() => session()?.chooseWait()}>{t('lost.wait', { name })}</button>}
+          {!now.waitChosen && <button type="button" className="btn btn--primary btn--sm" data-autofocus onClick={() => session()?.chooseWait()}><Big>{t('lost.wait', { name })}</Big></button>}
           <button type="button" className="btn btn--secondary btn--sm" onClick={() => session()?.chooseAlone()}>{t('lost.alone')}</button>
           {now.waitChosen && leave}
         </>}>

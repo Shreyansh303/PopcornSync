@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { RoomRecord } from '../record.ts';
+import type { KnownRoom } from '../rooms.ts';
 import type { NewRoom } from '../screens/Setup.tsx';
 import { panelKey, returnTarget, toggled, type PanelName, type Tab } from './rules.ts';
 
@@ -13,7 +14,15 @@ export interface PanelData {
   name: string;
   record: RoomRecord;
   inviteLink: string;
+  /** Every room of this laptop, the last used first. */
+  rooms: readonly KnownRoom[];
+  linkOf: (room: RoomRecord) => string;
+  onOpenRoom: (room: KnownRoom) => void;
+  onRemoveRoom: (key: string) => void;
+  /** Another room, beside the others. */
   onNewRoom: (room: NewRoom) => void;
+  /** A new room in the place of this one, for the person of this name: the old link stops working. */
+  onRenewLink: (name: string) => void;
   onRename: (name: string) => void;
 }
 

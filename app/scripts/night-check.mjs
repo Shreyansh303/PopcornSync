@@ -76,10 +76,10 @@ async function chrome() {
 }
 
 /** A browser profile of its own, with one page. speed: what its connection test reports, bytes a second. */
-async function laptop(browser, who, { playable = true, speed = 10e6 } = {}) {
+async function laptop(browser, who, { playable = true, speed = 10e6, duration = 600 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript(videoSupport, playable);
-  await context.addInitScript((s) => (window.popcornStandIn = { speed: s }), speed);
+  await context.addInitScript((s) => (window.popcornStandIn = s), { speed, duration });
   const page = await context.newPage();
   // From the start: asked for only at the press, a slow machine opens the window before anyone listens.
   page.on('filechooser', () => {});
@@ -262,6 +262,70 @@ async function playing() {
   check('without the file, either can take both back to the lobby', (await is(ann, (s) => s.stage === 'lobby')) && (await is(bo, (s) => s.stage === 'lobby')));
 }
 
+/** A movie left in the middle: both go on from there, after a trip to the lobby and on another evening. */
+async function unfinished() {
+  const film = { duration: 7200 };
+  const { ann, bo } = await room(film, film);
+  const at = (p) => p.evaluate(() => window.popcornSync.stats().positionSec);
+  const moving = (p) => until(() => p.evaluate(() => window.popcornSync?.stats().moving === true), 30_000);
+  const ready = async () => {
+    await is(bo, (s) => s.movie && s.canPlay.you === true);
+    await bo.keyboard.press('r');
+    return (await is(ann, (s) => s.start.allowed)) && (await is(bo, (s) => s.start.allowed));
+  };
+  const near = (sec, spot) => sec > spot - 3 && sec < spot + 15;
+  const leave = async (p) => {
+    await p.mouse.move(400, 400);
+    await p.locator('.player-exit').click();
+    await button(p, 'Exit for both').click();
+    return (await is(ann, (s) => s.stage === 'lobby')) && (await is(bo, (s) => s.stage === 'lobby'));
+  };
+  await choose(ann, films.one);
+  await ready();
+  check('a movie not seen before just starts', !(await text(ann)).includes('carry on from'));
+  await button(ann, 'Start the movie').click();
+  check('it plays on both', (await moving(ann)) && (await moving(bo)));
+  await bo.mouse.move(400, 400);
+  const bar = await bo.locator('[role=slider], input[type=range]').first().boundingBox();
+  await bo.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  check('after a jump to the middle', (await until(async () => (await at(ann)) > 3000 && (await at(bo)) > 3000, 15_000)) && (await moving(ann)) && (await moving(bo)));
+  check('the viewer exits for both', await leave(bo));
+  const spot = (await night(ann)).resume;
+  check('both know where it was left', spot > 3000 && (await night(bo)).resume === spot, [spot, (await night(bo)).resume]);
+  await bothSay('and the board says so', ann, bo, 'You two stopped at');
+  await ready();
+  await button(bo, /^Carry on from/).click();
+  check('either of them carries on, and both are there', (await moving(ann)) && (await moving(bo)) && near(await at(ann), spot) && near(await at(bo), spot), [spot, await at(ann), await at(bo)]);
+  await leave(ann);
+  await ready();
+  await button(ann, 'From the beginning').click();
+  check('or it starts over', (await moving(ann)) && (await moving(bo)) && (await at(ann)) < 30 && (await at(bo)) < 30, [await at(ann), await at(bo)]);
+  await sleep(1000);
+  await leave(ann);
+  check('the first minute is no spot to keep: the last one stays or none', ((s) => s === undefined || s === null || s > 3000)((await night(ann)).resume), (await night(ann)).resume);
+
+  // Another evening: the movie is far in when both laptops close the page, and the other one has the file.
+  await ready();
+  await ann.keyboard.press('Enter');
+  await moving(bo);
+  await bo.mouse.move(400, 400);
+  const again = await bo.locator('[role=slider], input[type=range]').first().boundingBox();
+  await bo.mouse.click(again.x + again.width / 4, again.y + again.height / 2);
+  await until(async () => (await at(ann)) > 1500 && (await at(bo)) > 1500, 15_000);
+  await sleep(6500);
+  const left = await at(ann);
+  await Promise.all([ann.goto('about:blank'), bo.goto('about:blank')]);
+  await Promise.all([ann.goto(app), bo.goto(app)]);
+  check('the next time the lobby says what was left', await says(ann, 'in The Long Road. Choose the same file to carry on.', 40_000));
+  await is(bo, (s) => s.synced, 40_000);
+  await is(ann, (s) => s.synced, 40_000);
+  await choose(ann, films.two);
+  await bothSay('another movie', ann, bo, 'Second Film');
+  check('has no spot', !(await night(ann)).resume);
+  await choose(bo, films.one);
+  check('the same file does, on either laptop', (await is(ann, (s) => s.resume > 1500)) && Math.abs((await night(bo)).resume - left) < 10, [left, (await night(bo)).resume]);
+}
+
 async function failures() {
   const { ann, bo } = await room({}, { speed: 1e6 });
   await choose(ann, films.mp4);
@@ -298,7 +362,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const parts = await Promise.allSettled([readiness(), yourself(), playing(), failures()]);
+  const parts = await Promise.allSettled([readiness(), yourself(), playing(), failures(), unfinished()]);
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   check('no page errors', errors.length === 0, errors);
 }

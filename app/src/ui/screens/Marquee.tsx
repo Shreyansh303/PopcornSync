@@ -1,10 +1,12 @@
 // The lobby's marquee board: tonight's movie, choosing one, the checks and the countdown.
 import type { ReactNode } from 'react';
 import { languageName } from '../../subs/files.ts';
+import { formatTime } from '../../sync/notes.ts';
 import type { NightSnapshot } from '../night/engine.ts';
 import { is4k, lengthWords, mbps, type Failure } from '../night/movie.ts';
 import { canPickFolder } from '../../views/pickFiles.ts';
 import { Icon } from '../icons.tsx';
+import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 
 export interface Choose {
@@ -52,7 +54,7 @@ function Buttons({ choose, label, primary }: { choose: Choose; label: string; pr
   return (
     <div className="movie-row__actions">
       <button type="button" className={primary ? 'btn btn--primary' : 'btn btn--secondary btn--sm'} onClick={choose.files}>
-        {primary && <Icon name="folder" />}{label}
+        {primary && <Icon name="folder" />}{primary ? <Big>{label}</Big> : label}
       </button>
       {canPickFolder() && <button type="button" className="btn btn--ghost btn--sm" onClick={choose.folder}>{t('lobby.chooseFolder')}</button>}
     </div>
@@ -117,6 +119,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
         </div>
         {s.speed.warn ? <SpeedBar measured={s.speed.measured!} need={s.speed.need!} name={name} />
           : <ul className="chips">{chips(s, name).map((c) => <li key={c} className="chip">{c}</li>)}</ul>}
+        {s.resume !== null && <p className="marquee__text">{t('lobby.left', { time: formatTime(s.resume) })}</p>}
         {s.role === 'viewer' && <ChooseYourself choose={choose} />}
         {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
         {s.subs.problem && <p className="marquee__text" role="alert">{s.subs.problem}</p>}
@@ -128,6 +131,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
       <Board dim eyebrow={t('lobby.tonight')}>
         <Plain>{t('lobby.choosing', { name })}</Plain>
         <p className="marquee__text">{t('lobby.choosingBody', { name })}</p>
+        <Last last={s.last} />
         <ChooseYourself choose={choose} />
         {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
       </Board>
@@ -136,6 +140,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
   return (
     <Board dim eyebrow={t('lobby.tonight')}>
       <Quiet>{t('lobby.notChosen')}</Quiet>
+      <Last last={s.last}>{s.last && ` ${s.last.mine ? t('lobby.lastMine') : t('lobby.lastTheirs', { name })}`}</Last>
       <div className="drop">
         <Icon name="film" />
         <p className="drop__text"><strong>{t('lobby.chooseTitle')}</strong>{t('lobby.chooseBody')}</p>
@@ -144,6 +149,11 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
       {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
     </Board>
   );
+}
+
+/** The movie the two have not finished. */
+function Last({ last, children }: { last: NightSnapshot['last']; children?: ReactNode }) {
+  return last && <p className="marquee__text">{t('lobby.last', { time: formatTime(last.sec), title: last.title })}{children}</p>;
 }
 
 function ChooseYourself({ choose }: { choose: Choose }) {
@@ -196,7 +206,7 @@ function FailureBoard({ failure: f, choose }: { failure: Failure; choose: Choose
             {f.reason === 'dv' && <li className="chip">{t('check.dvOnly')}</li>}
           </ul>
           <div className="movie-row__actions">
-            <button type="button" className="btn btn--primary btn--sm" onClick={choose.files}><Icon name="folder" />{t('fail.chooseAnother')}</button>
+            <button type="button" className="btn btn--primary btn--sm" onClick={choose.files}><Icon name="folder" /><Big>{t('fail.chooseAnother')}</Big></button>
           </div>
         </div>
       </Board>

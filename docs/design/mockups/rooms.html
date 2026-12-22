@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: your rooms, the first screen</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+<style>
+/* Shared */
+.home { width: var(--content-width); margin: 0 auto; display: flex; flex-direction: column; }
+.home__h { font-size: var(--text-2xl); }
+.quiet { display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; border: 0; background: none; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.quiet .icon { width: 16px; height: 16px; }
+
+/* The corridor. Every room is a pair of padded doors with a lit sign; behind the last one the film is still on. */
+.hall { width: 1240px; gap: 0; align-items: stretch; }
+.hall__h { font-size: var(--text-2xl); margin-bottom: 38px; }
+.hall__doors { display: flex; gap: 40px; align-items: flex-start; }
+.door { flex: 1; min-width: 0; border: 0; padding: 0; background: none; text-align: center; color: var(--color-white); position: relative; }
+.door__sign { display: block; margin: 0 auto 30px; padding: 13px 8px 11px; background: var(--color-burgundy); border-radius: 3px; font-size: 40px; color: #e6c8c8; }
+.door__pair { position: relative; display: flex; gap: 4px; height: 372px; padding: 8px 8px 0; background: #1a1a1a; border-radius: 4px 4px 0 0; perspective: 900px; }
+.leaf { flex: 1; position: relative; background-color: #4a0000; background-image: radial-gradient(circle at 50% 50%, #1d0000 0 2.5px, transparent 3px), linear-gradient(135deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%), linear-gradient(45deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%); background-size: 32px 32px; box-shadow: inset 0 0 0 3px #2a0000; }
+.leaf::before { content: ""; position: absolute; left: 50%; top: 62px; width: 62px; height: 62px; margin-left: -31px; border-radius: 50%; background: #0d0d0d; box-shadow: 0 0 0 5px #b9a6a6, 0 0 0 7px #2a0000; }
+.leaf::after { content: ""; position: absolute; bottom: 104px; width: 15px; height: 96px; border-radius: 2px; background: #b9a6a6; }
+.leaf:first-child::after { right: 12px; } .leaf:last-child::after { left: 12px; }
+.door__what { display: block; margin-top: 30px; font-size: 15px; font-weight: 600; line-height: 1.4; min-height: 42px; }
+.door__when { display: block; font-size: 13px; color: var(--color-text-subtle); margin-top: 4px; }
+.hall__floor { height: 3px; background: #2a2a2a; margin: 0 -100px; }
+.door.is-on .door__sign { color: #fff; box-shadow: 0 0 44px rgba(232,160,166,.55), 0 0 0 2px #fff; }
+.door.is-on .door__pair { background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); }
+.door.is-on .leaf:first-of-type { transform-origin: left; transform: rotateY(-54deg); }
+.door.is-on .leaf:last-of-type { transform-origin: right; transform: rotateY(54deg); }
+.door.is-on .leaf::before { background: #fff3e2; }
+.door.is-on::after { content: ""; position: absolute; left: -26px; right: -26px; top: 470px; height: 205px; background: linear-gradient(180deg, rgba(255,240,222,.34), transparent 85%); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); z-index: 0; }
+.door.is-on > * { position: relative; z-index: 1; }
+.door__tools { display: flex; justify-content: center; gap: 22px; margin-top: 12px; color: var(--color-white); visibility: hidden; }
+.door.is-on .door__tools { visibility: visible; }
+.hall--one { width: 600px; }
+.door--new .door__sign { background: none; box-shadow: inset 0 0 0 2px var(--color-line-strong); color: var(--color-white); }
+.door--new .door__pair { background: none; border: 2px dashed var(--color-line-strong); border-bottom: 0; align-items: center; justify-content: center; }
+.door--new .icon { width: 54px; height: 54px; color: var(--color-text-muted); }
+</style>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="rooms.html" aria-current="page">Your rooms</a><a href="lobby.html">Lobby</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+<div class="gallery-intro">
+  <h1 class="mq">Your rooms</h1>
+  <p>The first screen for anyone who has made or joined a room on this laptop. A link still opens its own room straight away, and a reload stays in the room you are in.</p>
+</div>
+
+<!-- H1 -->
+<section class="mock" id="H1">
+  <div class="mock__caption"><span class="mock__id">H1</span><h2 class="mock__title">The corridor</h2><p class="mock__note">Each room is a pair of padded cinema doors under a lit sign. The one you point at opens, and light falls out on the floor. The last room used is open from the start, so Enter goes straight in. From the fourth room on the doors are smaller, six in a row.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><span class="topbar__spacer"></span><button class="btn btn--ghost btn--sm">Join with a link</button></header>
+    <main class="screen__main"><div class="home hall">
+      <div class="hall__doors">
+        <button class="door is-on"><span class="door__sign mq">Alex</span><span class="door__pair"><i class="leaf"></i><i class="leaf"></i></span><span class="door__what">The Quiet Orchard<br>Stopped at 1:03:17</span><span class="door__when" style="color: #d8d0c8">Last opened yesterday</span><span class="door__tools"><span class="quiet" data-icon="copy">Copy link</span><span class="quiet" data-icon="trash">Remove</span></span></button>
+        <button class="door"><span class="door__sign mq">Noor</span><span class="door__pair"><i class="leaf"></i><i class="leaf"></i></span><span class="door__what">Night Ferry<br>Stopped at 0:41:08</span><span class="door__when">Last opened 12 December</span></button>
+        <button class="door"><span class="door__sign mq">Jules</span><span class="door__pair"><i class="leaf"></i><i class="leaf"></i></span><span class="door__what">Nothing left unfinished</span><span class="door__when">Last opened 30 November</span></button>
+        <button class="door door--new"><span class="door__sign mq">New room</span><span class="door__pair"><span data-icon="plus"></span></span><span class="door__what">Make a room and send the link</span><span class="door__when">&nbsp;</span></button>
+      </div>
+    </div></main>
+  </div></div></div>
+</section>
+
+<!-- H2 -->
+<section class="mock" id="H2">
+  <div class="mock__caption"><span class="mock__id">H2</span><h2 class="mock__title">The corridor, with one room</h2><p class="mock__note">What it looks like for most people, most of the time.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen">
+    <header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><span class="topbar__spacer"></span><button class="btn btn--ghost btn--sm">Join with a link</button></header>
+    <main class="screen__main"><div class="home hall hall--one">
+      <div class="hall__doors">
+        <button class="door is-on"><span class="door__sign mq">Alex</span><span class="door__pair"><i class="leaf"></i><i class="leaf"></i></span><span class="door__what">The Quiet Orchard<br>Stopped at 1:03:17</span><span class="door__when" style="color: #d8d0c8">Last opened yesterday</span><span class="door__tools"><span class="quiet" data-icon="copy">Copy link</span><span class="quiet" data-icon="trash">Remove</span></span></button>
+        <button class="door door--new"><span class="door__sign mq">New room</span><span class="door__pair"><span data-icon="plus"></span></span><span class="door__what">Make a room and send the link</span><span class="door__when">&nbsp;</span><span class="door__tools"><span class="quiet">&nbsp;</span></span></button>
+      </div>
+    </div></main>
+  </div></div></div>
+</section>
+
+</body>
+</html>

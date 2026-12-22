@@ -38,6 +38,8 @@ export interface Joined {
   room: Room;
   roomName: string;
   passphrase: string;
+  /** The room's key, which is what this laptop keeps things about the room under. */
+  key: string;
   role: 'host' | 'viewer';
 }
 
@@ -154,7 +156,7 @@ export class RoomSession {
       // All of them now: the maps cannot be added after joining.
       extensions: withNight(withSubs(withChat(withVoice(WATCH_EXTENSIONS)))),
     });
-    const joined: Joined = { room, ...names, role };
+    const joined: Joined = { room, ...names, key: want.key, role };
     this.joined = joined;
     this.set({ phase: room.phase, key: want.key, peerName: '', present: false, aloneSince: Date.now() });
     this.detach = this.attach(joined);

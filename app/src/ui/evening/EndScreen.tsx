@@ -6,7 +6,7 @@ import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { PanelIcon } from '../panels/icons.tsx';
-import { Brand, TicketName } from '../parts.tsx';
+import { Big, Brand, TicketName } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
 import { MicButton, pressMic } from '../screens/MicButton.tsx';
@@ -93,7 +93,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
             {status}
           </span>
           <MicButton night={night} mic={s.mic} muted={s.muted} />
-          {night.chat && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={chatOpen} onClick={openChat}><Icon name="chat" small />{t('chat.open')}</button>}
+          {night.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={openChat}><Icon name="chat" /></button>}
           <PanelButtons />
         </header>
         <main className="screen__main lobby">
@@ -111,12 +111,12 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
               <div className="wrap-actions">
                 {host ? (
                   <>
-                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={() => night.leaveEnd()}>{t('end.another')}</button>
+                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={() => night.leaveEnd()}><Big>{t('end.another')}</Big></button>
                     <button type="button" className="btn btn--secondary btn--lg" disabled={!s.canWatchAgain} onClick={() => night.watchAgain()}><Icon name="refresh" />{t('end.again')}</button>
                   </>
                 ) : (
                   <>
-                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={openChat}>{t('end.stay')}</button>
+                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={openChat}><Big>{t('end.stay')}</Big></button>
                     <button type="button" className="btn btn--secondary btn--lg" onClick={() => night.leaveEnd()}>{t('watch.backToLobby')}</button>
                   </>
                 )}

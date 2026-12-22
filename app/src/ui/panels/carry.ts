@@ -1,4 +1,4 @@
-// The chat history after "Make a new room". A history is stored under its room's name and passphrase,
+// The chat history after "Get a new link", which makes a new room in the place of one. A history is stored under its room's name and passphrase,
 // so the new room starts empty unless it is moved over. The laptop that makes the room moves its own.
 // The other one moves theirs only when the new link proves that its maker had the room saved here: a
 // hash of that room's key and the new one. Messages moved are marked with the person they were with,
@@ -34,6 +34,24 @@ export async function carriedFrom(saved: RoomRecord | null, link: InviteLink): P
   const proofs = await Promise.all(known.map((key) => carryProof(key, link.key!)));
   if (!proofs.some((p) => link.from!.includes(p))) return [];
   return [saved.key, ...(saved.past ?? [])].slice(0, MAX_PAST);
+}
+
+/**
+ * The saved room that `link` is a new link to (see carriedFrom), and the rooms whose history comes along.
+ * Null when it is just another room, which goes beside the ones this laptop has.
+ */
+export async function renewedBy(rooms: readonly RoomRecord[], link: InviteLink): Promise<{ room: RoomRecord; past: string[] } | null> {
+  for (const room of rooms) {
+    const past = await carriedFrom(room, link);
+    if (past.length) return { room, past };
+  }
+  return null;
+}
+
+/** Deletes the chat history of a room this laptop is not in. */
+export async function dropHistory(key: string): Promise<void> {
+  const room = await deriveRoom(key);
+  indexedDB.deleteDatabase(await chatDbName(room.roomName, room.passphrase));
 }
 
 function mergeCleared(a: Cleared, b: Cleared | undefined): Cleared {

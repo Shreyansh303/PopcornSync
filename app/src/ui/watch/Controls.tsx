@@ -5,6 +5,7 @@ import type { SubsSession } from '../../subs/session.ts';
 import { formatTime } from '../../sync/notes.ts';
 import { Icon } from '../icons.tsx';
 import { PanelButtons } from '../screens/Panels.tsx';
+import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { Connection } from './Connection.tsx';
 import { mergeRanges, type ConnectionNow } from './model.ts';
@@ -138,7 +139,7 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
           )}
           <div className="controls__spacer" />
           {c.offsetMs !== null && <span className="timing-row__shared"><Icon name="users" small />{t('timing.shared', { name })}</span>}
-          <button type="button" className="btn btn--primary btn--sm" onClick={(e) => c.closeTiming(e.detail === 0)}>{t('timing.done')}</button>
+          <button type="button" className="btn btn--primary btn--sm" onClick={(e) => c.closeTiming(e.detail === 0)}><Big>{t('timing.done')}</Big></button>
         </div>
       ) : (
         <div className="controls__row">

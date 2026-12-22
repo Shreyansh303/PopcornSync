@@ -21,6 +21,7 @@ import { easyBps } from '../../watch/easy.ts';
 import { WatchTogether } from '../../watch/together.ts';
 import type { ConnectionNow } from '../watch/model.ts';
 import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage, type Summary } from './messages.ts';
+import { MIN_SPOT_SEC, worthKeeping, type Spot } from '../spots.ts';
 import { cleanTitle, type Failure, type FileFacts, type FailureReason } from './movie.ts';
 import { NightShare, type NightRoom } from './share.ts';
 
@@ -30,6 +31,10 @@ export const SPEED_MARGIN = 1.15;
 const TICK_MS = 250;
 const POS_EVERY_MS = 2000;
 const VIEWER_RETRY_MS = 3000;
+/** How often the place in the movie is saved on this laptop. */
+const SPOT_EVERY_MS = 5000;
+/** After a reload, a place saved longer ago than this is another evening's. */
+const SPOT_FRESH_MS = 10 * 60_000;
 /** A viewer's player that fails this often within FAILS_MS is not going to work on this page; a host's, one less. */
 export const VIEWER_FAILS = 5;
 export const HOST_FAILS = 3;
@@ -83,7 +88,8 @@ export interface NightDeps {
   openMovie(file: MovieFile, onError: () => void): Promise<Opened>;
   /** Serves the viewer from this movie; returns the stop. */
   stream(movie: HostMovie): () => void;
-  openViewer(facts: MovieFacts, onError: (message: string) => void, onAppend: (index: number, phase: 'start' | 'end') => void): Promise<ViewerMovie>;
+  /** startSec: where it will start, so that this is what loads first. */
+  openViewer(facts: MovieFacts, onError: (message: string) => void, onAppend: (index: number, phase: 'start' | 'end') => void, startSec: number): Promise<ViewerMovie>;
   canPlay(facts: MovieFacts): Promise<boolean>;
   measure(signal: AbortSignal): Promise<number | null>;
   voice(movieNeedsBps: () => number | null, leadSec: () => number | null): VoiceSession | null;
@@ -100,6 +106,8 @@ export interface NightDeps {
   speeds?(): { in: number; out: number };
   /** The most the movie may take of the line, bytes per second (null: no limit). */
   limit?(bps: number | null): void;
+  /** Where this room's movies were left, on this laptop (spots.ts), the last watched first. */
+  spots?: { all(): Spot[]; save(spot: Spot): void; drop(movie: string): void };
   /** A player failed (`stopped`: again and again, the page can't go on). */
   failed?(error: unknown, source: ErrorSource, stopped: boolean): void;
   dispose?(): void;
@@ -119,6 +127,10 @@ export interface NightSnapshot {
   countdown: number | null;
   startedBy: 'you' | 'them' | null;
   movie: MovieFacts | null;
+  /** In the lobby: where the two left this movie; null when it starts from the beginning. */
+  resume: number | null;
+  /** In the lobby without a movie: the one last left unfinished. mine: its file was on this laptop. */
+  last: { title: string; sec: number; mine: boolean } | null;
   /** This laptop is checking a file. */
   checking: boolean;
   failure: Failure | null;
@@ -225,8 +237,10 @@ export class Night {
   private retryAt = 0;
   private needPress = false;
   private posAt = 0;
+  private spots: readonly Spot[];
+  private spotAt = 0;
   private micChecked = false;
-  /** Host: how long both have been watching since Start. */
+  /** How long both have been watching this movie, other evenings included. */
   private togetherMs = 0;
   private tickedAt = 0;
   /** The chat messages there were at Start; null when this page didn't see the start, or chat was deleted. */
@@ -247,6 +261,7 @@ export class Night {
     this.seat = seat;
     this.deps = deps;
     this.clock = deps.clock ?? realClock;
+    this.spots = deps.spots?.all() ?? [];
     this.subs = new SubsSession({ clock: this.clock, now: deps.now });
     this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (theirs) => this.onFirstState(theirs) });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
@@ -386,7 +401,7 @@ export class Night {
     }
     const open = newId();
     this.local = { key, name: file.name, open, movie: player, srt, stopStream: this.deps.stream(player) };
-    if (!this.carryOn()) this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts }, open });
+    if (!this.carryOn()) this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts }, open, resume: this.spotOf(key)?.sec });
     this.subs.setMovie(key);
     if (srt) await this.subs.found(srt.name, srt.bytes, key);
   }
@@ -402,17 +417,22 @@ export class Night {
     this.putSide({ ready });
   }
 
-  /** Either person, once both are ready. Pressing at the same time starts once. */
-  start(): void {
+  /** Either person, once both are ready: from where they left the movie, if they did. Pressing at the same time starts once. */
+  start(fromBeginning = false): void {
     if (this.disposed || !this.snapshot.start.allowed) return;
-    this.share.put('stage', { stage: 'starting', of: this.share.state.show!.id, starter: this.seat });
+    this.share.put('stage', { stage: 'starting', of: this.share.state.show!.id, starter: this.seat, from: fromBeginning ? undefined : (this.snapshot.resume ?? undefined) });
   }
 
-  /** Both go back to the lobby with the same movie; readiness is asked again. */
+  /** Both go back to the lobby with the same movie; readiness is asked again. The place they were at stays. */
   backToLobby(): void {
     const show = this.share.state.show;
     if (this.disposed || !show) return;
-    this.share.put('show', { id: newId(), host: show.host, movie: show.movie, open: show.open });
+    const at = this.place();
+    const resume = this.sharedStage() === 'ended' ? undefined
+      // Not started yet, or only just: the place from before, if there was one, is still the better offer.
+      : at === null || at < MIN_SPOT_SEC ? show.resume
+      : worthKeeping(at, show.movie?.durationSec ?? 0) ? at : undefined;
+    this.share.put('show', { id: newId(), host: show.host, movie: show.movie, open: show.open, resume });
   }
 
   /** The end screen's way back: only from there, so that a late press never takes back a new choice. */
@@ -561,7 +581,7 @@ export class Night {
     // Not if the other person has moved on meanwhile, back to the lobby for example.
     const now = this.share.state.show;
     if (show.movie!.key !== this.local.key || !now || (now.id !== show.id && now.by !== this.share.self)) return false;
-    this.share.put('show', { id: show.id, host: this.seat, movie: show.movie, open: this.local.open });
+    this.share.put('show', { ...show, open: this.local.open });
     return true;
   }
 
@@ -621,14 +641,14 @@ export class Night {
     // A show from before a reload, counted higher (a clock that was ahead), won over this file's: the
     // same movie, but this is the file that is open.
     if (this.local && show?.movie && show.open !== this.local.open) {
-      this.share.put('show', { id: show.id, host: show.host, movie: show.movie, open: this.local.open });
+      this.share.put('show', { ...show, open: this.local.open });
     }
     if (!this.local && !this.checking) this.before = null;
     // Hosting without the file (after a reload): say so.
     if (role === 'host' && !this.local && !this.checking && show?.movie && this.share.synced) {
       // At the end the screen stays through a reload: nothing needs the file until the lobby.
       if (shared === 'lobby') this.share.put('show', { id: newId(), host: this.seat, movie: null, open: '' });
-      else if (show.open) this.share.put('show', { id: show.id, host: show.host, movie: show.movie, open: '' });
+      else if (show.open) this.share.put('show', { ...show, open: '' });
     }
 
     if (show) {
@@ -729,17 +749,73 @@ export class Night {
       this.stopWatch();
       this.stage = 'countdown';
       this.countdownEnd = this.clock.now() + COUNTDOWN_MS;
-      this.togetherMs = 0;
+      this.togetherMs = this.startSec() > 0 ? (this.spotOf()?.togetherSec ?? 0) * 1000 : 0;
       this.chatAtStart = this.chat ? new Set(this.chat.messages().map((m) => m.id)) : null;
     } else if (shared === 'watching') {
       // A reload or a late join comes straight to the movie.
       if (idle) {
         this.stopWatch();
         this.stage = 'watching';
+        const spot = this.spotOf();
+        this.togetherMs = spot && this.wallNow() - spot.at < SPOT_FRESH_MS ? spot.togetherSec * 1000 : 0;
       }
       // Start came late here: the movie is about to move, and would do so behind the countdown.
       if (this.stage === 'countdown') this.stage = 'watching';
-    } else this.stage = 'ended';
+    } else {
+      this.stage = 'ended';
+      this.dropSpot();
+    }
+  }
+
+  // ---- the place in the movie, for another evening ---------------------------------------------
+
+  private wallNow(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  /** Where this laptop has the movie saved: tonight's, unless told which. */
+  private spotOf(key = this.share.state.show?.movie?.key): Spot | null {
+    return this.spots.find((s) => s.movie === key) ?? null;
+  }
+
+  /** Where tonight's movie starts, movie seconds. */
+  private startSec(): number {
+    const { show, stage } = this.share.state;
+    const from = stage?.of === show?.id ? (stage?.from ?? 0) : 0;
+    return worthKeeping(from, show?.movie?.durationSec ?? 0) ? from : 0;
+  }
+
+  /** Where the movie is, to a tenth of a second; null until the two have agreed on it. */
+  private place(): number | null {
+    const w = this.watch;
+    if (this.stage !== 'watching' || !w?.together || !w.port) return null;
+    const { session } = w.together;
+    const pos = Math.round(w.port.position() * 10) / 10;
+    // 0 is a spot only once the two have agreed on it; before, it is a player that has not started.
+    return session.state.ver > 0 && (pos > 0 || session.positionNow() < 1) ? pos : null;
+  }
+
+  /** Both laptops keep it, so that either can have the file next time. */
+  private keepSpot(): void {
+    const movie = this.share.state.show?.movie;
+    const sec = this.place();
+    if (!this.deps.spots || !movie || sec === null || sec < MIN_SPOT_SEC) return;
+    this.spotAt = this.clock.now();
+    const had = this.spotOf();
+    if (!worthKeeping(sec, movie.durationSec)) return this.dropSpot(); // the credits: seen
+    if (had && Math.abs(had.sec - sec) < 1) return;
+    this.deps.spots.save({
+      movie: movie.key, title: movie.title, sec, durationSec: movie.durationSec, at: this.wallNow(),
+      mine: this.watch!.role === 'host' || Boolean(had?.mine), togetherSec: Math.round(this.togetherMs / 1000),
+    });
+    this.spots = this.deps.spots.all();
+  }
+
+  private dropSpot(): void {
+    const spot = this.spotOf();
+    if (!spot || !this.deps.spots) return;
+    this.deps.spots.drop(spot.movie);
+    this.spots = this.deps.spots.all();
   }
 
   private syncWatch(role: Role): void {
@@ -760,7 +836,7 @@ export class Night {
     if (role === 'host') {
       // Carrying on after the file was chosen again: from where the other person was.
       const theirs = this.stage === 'watching' ? this.side(otherSeat(this.seat)) : null;
-      const resume = theirs?.pos ?? 0;
+      const resume = theirs?.pos ?? this.startSec();
       if (theirs?.playing === false) watch.autoPlay = false; // it was paused: it stays paused
       this.attachSync(watch, this.local!.movie, resume);
       return;
@@ -770,6 +846,7 @@ export class Night {
       show!.movie!,
       (message) => this.viewerFailed(watch, message),
       (i, phase) => early?.noteAppend(i, phase),
+      this.startSec(),
     ).then(
       (movie) => {
         if (this.watch !== watch) return movie.dispose();
@@ -815,6 +892,7 @@ export class Night {
   }
 
   private stopWatch(): void {
+    this.keepSpot();
     const w = this.watch;
     this.watch = null;
     this.needPress = false;
@@ -892,7 +970,7 @@ export class Night {
     const since = Math.min(2000, now - this.tickedAt);
     this.tickedAt = now;
     this.ease();
-    if (this.stage === 'watching' && w?.role === 'host' && w.port?.moving && w.together) {
+    if (this.stage === 'watching' && w?.port?.moving && w.together) {
       const age = w.together.peerAgeMs;
       if (age !== null && age < PEER_SEEN_MS) this.togetherMs += since;
     }
@@ -900,7 +978,7 @@ export class Night {
       this.stage = 'watching';
       const show = this.share.state.show;
       if (show && this.role() === 'host' && this.sharedStage() === 'starting') {
-        this.share.put('stage', { stage: 'watching', of: show.id, starter: this.share.state.stage!.starter });
+        this.share.put('stage', { ...this.share.state.stage!, stage: 'watching' });
       }
     }
     if (this.stage === 'watching' && w?.together) {
@@ -918,16 +996,15 @@ export class Night {
       // Where the viewer is, so a host who reloads can carry on from there.
       if (w.role === 'viewer' && t.syncLinked && t.stats().clockReady) {
         const { state } = t.session;
-        const pos = Math.round(w.port!.position() * 10) / 10;
+        const pos = this.place();
         const had = this.side(this.seat);
-        // 0 is a spot only once the two have agreed on it; before, it is a player that has not started.
-        const known = state.ver > 0 && (pos > 0 || t.session.positionNow() < 1);
         const turned = had?.playing !== state.playing;
-        if (known && (turned || now - this.posAt >= POS_EVERY_MS)) {
+        if (pos !== null && (turned || now - this.posAt >= POS_EVERY_MS)) {
           this.posAt = now;
           if (turned || had?.pos == null || Math.abs(had.pos - pos) >= 1) this.putSide({ pos, playing: state.playing });
         }
       }
+      if (now - this.spotAt >= SPOT_EVERY_MS) this.keepSpot();
     }
     this.reconcile();
   }
@@ -957,7 +1034,9 @@ export class Night {
     const speed = viewer?.speed ?? null;
     const need = movie && movie.bitrate > 0 ? movie.bitrate / 8 : null;
     const slow = speed !== null && need !== null && speed < need * SPEED_MARGIN;
-    const resumeSec = (host ? theirs : mine)?.pos ?? 0;
+    const resumeSec = (host ? theirs : mine)?.pos ?? this.startSec();
+    const lobby = this.stage === 'lobby';
+    const last = lobby && !movie ? this.spots[0] : undefined;
     const lost = (shared === 'watching' || shared === 'starting') && movie !== null;
     const voice = this.voice?.stats();
     const stageReg = this.share.state.stage;
@@ -971,6 +1050,8 @@ export class Night {
       countdown: this.stage === 'countdown' ? Math.max(1, Math.ceil((this.countdownEnd - this.clock.now()) / 1000)) : null,
       startedBy: this.stage === 'lobby' || !stageReg ? null : stageReg.starter === this.seat ? 'you' : 'them',
       movie,
+      resume: lobby && movie && show!.resume !== undefined && worthKeeping(show!.resume, movie.durationSec) ? show!.resume : null,
+      last: last ? { title: last.title, sec: last.sec, mine: last.mine } : null,
       checking: this.checking,
       failure: this.failure,
       choices: this.choices?.map((c) => c.movie.name) ?? null,
@@ -1010,6 +1091,8 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   countdown: null,
   startedBy: null,
   movie: null,
+  resume: null,
+  last: null,
   checking: false,
   failure: null,
   choices: null,

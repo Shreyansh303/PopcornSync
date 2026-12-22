@@ -166,7 +166,7 @@ const pushed = (page) => page.evaluate(() => {
 
 async function keyboard() {
   const { ann, bo } = await room();
-  for (const p of [ann, bo]) check('the headphones tip is on both lobbies', await says(p, 'Wear headphones tonight', 3000));
+  for (const p of [ann, bo]) check('the headphones tip is on both lobbies', await says(p, 'Wear headphones so', 3000));
   check('the lobby bar has no "new room" any more', (await ann.getByRole('button', { name: 'Make a new room' }).count()) === 0);
   await press(ann, 'Chat history (H)');
   check('a button opens its panel, and the focus goes in', (await panelTitle(ann)) === 'Chat' && (await focused(ann)) === 'Close chat history (Esc)', await focused(ann));
@@ -311,6 +311,7 @@ async function chat() {
   check('deleted here while the other is away', await has(ann, []));
   const back = await context.newPage();
   await back.goto(app);
+  await back.locator('.door__go').first().click(); // in through the door
   await is(back, (s) => s?.synced, 40_000);
   await sleep(1000);
   check('and there when they come back', (await has(back, [])) && (await has(ann, [])), await messages(back));
@@ -341,9 +342,9 @@ async function rooms() {
   await ann.keyboard.press('Enter');
   check('"Hide" hides it', !(await written(key)));
 
-  await press(ann, 'Make a new room');
-  check('asks first, on the safe choice', (await focused(ann)) === 'Keep this room', await focused(ann));
-  await press(ann, 'Make a new room');
+  await press(ann, 'Get a new link');
+  check('asks first, on the safe choice', (await focused(ann)) === 'Keep this link', await focused(ann));
+  await press(ann, 'Get a new link');
   await ann.locator('#invite-link').waitFor();
   const next = await ann.locator('#invite-link').inputValue();
   const newKey = (await saved(ann)).key;
@@ -360,10 +361,10 @@ async function rooms() {
   await say(bo, 'in the new room');
   check('and carries on', await has(ann, [...both, 'in the new room']));
 
-  // Another new room, and the link goes to someone who never had one with Ann.
+  // Another new link, and it goes to someone who never had a room with Ann.
   await settings(ann, 'Room and chat');
-  await press(ann, 'Make a new room');
-  await press(ann, 'Make a new room');
+  await press(ann, 'Get a new link');
+  await press(ann, 'Get a new link');
   await ann.locator('#invite-link').waitFor();
   const third = await ann.locator('#invite-link').inputValue();
   keys.add((await saved(ann)).key);

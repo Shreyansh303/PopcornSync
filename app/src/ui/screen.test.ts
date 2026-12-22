@@ -29,7 +29,7 @@ describe('which screen', () => {
     [true, 'broken', null, 'key'], [true, 'broken', true, 'key'], [true, 'broken', false, 'key'],
   ];
   const input = (hasSaved: boolean, link: keyof typeof LINKS, playable: boolean | null): ScreenInput =>
-    ({ browserOk: true, saved: hasSaved ? saved : null, link: LINKS[link], playable, joinAnyway: false, created: false, elsewhere: false });
+    ({ browserOk: true, saved: hasSaved ? saved : null, link: LINKS[link], playable, joinAnyway: false, rooms: hasSaved, inside: true, known: false, created: false, elsewhere: false });
 
   it.each(rows)('saved %s, link %s, playable %s: %s', (hasSaved, link, playable, screen) => {
     expect(decideScreen(input(hasSaved, link, playable))).toBe(screen);
@@ -39,6 +39,20 @@ describe('which screen', () => {
 
   it('lets a laptop that cannot play join anyway', () => {
     expect(decideScreen({ ...input(false, 'other', false), joinAnyway: true })).toBe('invite');
+  });
+
+  it('starts with the rooms, unless this tab was in one or there is a link', () => {
+    const outside = (link: keyof typeof LINKS) => decideScreen({ ...input(true, link, true), inside: false });
+    expect([outside('none'), outside('same'), outside('other'), outside('broken')]).toEqual(['home', 'lobby', 'invite', 'key']);
+    // The room in use was removed, or its record is broken: the others are still there.
+    for (const inside of [true, false]) expect(decideScreen({ ...input(false, 'none', true), rooms: true, inside })).toBe('home');
+    expect(decideScreen({ ...input(false, 'none', true), inside: false })).toBe('setup');
+    expect(decideScreen({ ...input(true, 'none', true), inside: false, browserOk: false })).toBe('browser');
+  });
+
+  it('asks nothing for a link into another room of this laptop', () => {
+    for (const playable of [null, true, false]) expect(decideScreen({ ...input(true, 'other', playable), known: true })).toBe('checking');
+    expect(decideScreen({ ...input(true, 'other', true), known: true, browserOk: false })).toBe('browser');
   });
 
   it('shows the new room, and the other tab, only for a saved room', () => {
