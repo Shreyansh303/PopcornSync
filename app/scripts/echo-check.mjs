@@ -16,6 +16,8 @@
 //
 // Environment: ECHO_SEC (20, each stretch), ECHO_AT_SEC (60, where the loud scene starts), ECHO_COUNTDOWN
 // (10), E2E_PORT (4189).
+// ECHO_MODE=browser measures the echo cancellation a Mac gets (true: what Chrome plays) instead of this
+// laptop's own ('all': everything the system plays).
 // Without the real microphone or any sound (to try the script itself): ECHO_FAKE=mic (Chrome's fake
 // microphone, everything else as above) or ECHO_FAKE=-60,-57,-25 (tones of these levels in dB instead of
 // the microphone in the three stretches, to check the measuring and the verdict).
@@ -36,6 +38,7 @@ const COUNTDOWN = num('ECHO_COUNTDOWN', 10);
 const PORT = num('E2E_PORT', 4189);
 const BASE = `http://localhost:${PORT}/`;
 const FAKE = env.ECHO_FAKE ?? '';
+const AS_MAC = env.ECHO_MODE === 'browser';
 const TONES = FAKE && FAKE !== 'mic' ? FAKE.split(',').map(Number) : null;
 /** Time for the canceller to adapt to the scene before measuring. */
 const WARMUP_MS = 6000;
@@ -191,6 +194,8 @@ async function main() {
   browsers.push(viewerBrowser);
   const hostContext = await hostBrowser.newContext();
   await hostContext.addInitScript(HOST_SCRIPT);
+  // The app tells a Mac by this (voice/browser.ts, systemEchoWorks).
+  if (AS_MAC) await hostContext.addInitScript(() => Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: 'macOS' }) }));
   const host = await hostContext.newPage();
   const viewer = await (await viewerBrowser.newContext()).newPage();
   const room = `echo-${crypto.randomBytes(6).toString('hex')}`;
@@ -226,6 +231,7 @@ async function main() {
 
   const shipped = await host.evaluate(() => window.popcornVoice.stats().processing);
   console.log(`Microphone processing as shipped: echo cancellation ${shipped?.echoCancellation}, noise suppression ${shipped?.noiseSuppression}, auto gain ${shipped?.autoGainControl}.`);
+  if (AS_MAC && String(shipped?.echoCancellation) !== 'true') throw new Error(`asked for the Mac's echo cancellation (true), got ${shipped?.echoCancellation}`);
   if (!shipped?.echoCancellation) throw new Error('echo cancellation is not on in the app’s own capture');
 
   if (TONES) await sendTone(host, TONES[0]);

@@ -2,7 +2,7 @@
 # viewer page (two pages of one Chrome, joined to one room) play a generated test clip served through
 # the MOVIE_PATH test hook. The viewer plays from the start, seeks once and resumes, and after "Stop
 # watching" nothing may be left in the origin's storage. Then watching together (sync), voice with fake
-# microphones, and chat. Any error fails the job. Read the verdict in the
+# microphones, subtitles, and chat. Any error fails the job. Read the verdict in the
 # run's summary; report.json and a screenshot are in the "mac-app-test" artifact.
 #
 # The two pages find each other through public Nostr relays (signaling), so the runner needs internet,
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   chrome-macos:
     runs-on: macos-15 # arm64 (Apple Silicon)
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
@@ -160,6 +160,27 @@ jobs:
             WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5 \
             node scripts/watch-check.mjs voice
           cat "$RUNNER_TEMP/e2e/watch-voice-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # Subtitles while the movie plays: each cue at the same moment on both pages and near its time, with
+      # the timing moved, paused, after a seek and after a drop. The .srt beside the clip loads by itself.
+      - name: Watching together, subtitles (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          printf '1\n00:00:01,000 --> 00:00:04,000\nBeside the movie\n' > "$RUNNER_TEMP/clip-1080.srt"
+          MOVIE_PATH="$RUNNER_TEMP/clip-1080.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=270000 \
+            WATCH_SUBS_SEC=10 WATCH_SUBS_SEEK_SEC=5 WATCH_SUBS_CUES=2000 \
+            node scripts/watch-check.mjs subs
+          cat "$RUNNER_TEMP/e2e/watch-subs-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # Subtitles without a movie: finding the file, sharing, keys, a late join, nothing left behind.
+      - name: Subtitles (headless Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        shell: bash # with pipefail, so that tee does not hide a failure
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          node scripts/subs-check.mjs | tee "$RUNNER_TEMP/e2e/subs-check.log"
 
       # Chat without a movie: keys, pop-ups, history over a reload, a second tab, delete for both.
       - name: Chat (headless Chrome)
