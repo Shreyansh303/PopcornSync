@@ -418,6 +418,12 @@ export function finish() {
   fs.writeFileSync(path.join(config.OUT, `${prefix}-summary.md`), md);
   console.log(md);
   console.log(`${result.verdict}. Outputs in ${config.OUT}`);
+  // On GitHub the logs need a sign-in; annotations do not. The reasons come first in the summary.
+  if (env.GITHUB_ACTIONS === 'true') {
+    const esc = (t) => t.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    const fail = result.verdict !== 'PASS';
+    console.log(`::${fail ? 'error' : 'notice'} title=Watching together, ${result.scenario}::${esc(fail ? md.slice(0, 12_000) : 'PASS')}`);
+  }
 }
 
 /** Runs one scenario function with the guard, reports, cleans up and exits with 0, 1 (FAIL). */
