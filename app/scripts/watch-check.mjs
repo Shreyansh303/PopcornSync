@@ -19,6 +19,8 @@
 //   voice         (~3 min) voice (fake microphones) while the movie plays in sync and streams: loss,
 //                 concealment, jitter buffer, sync gap, dropped frames; mute and unmute on each side; then
 //                 injected voice trouble while the host sends: the movie's ceiling must step down and recover.
+//   subs          (~2 min) subtitles while the movie plays: each cue at the same moment on both, near its time;
+//                 timing changes, pause, a far seek, a drop. See scripts/watch-subs.mjs.
 //   movie         (the whole movie, ~2 h 40 min; WATCH_DURATION_MIN=N plays only N minutes and then jumps to
 //                 the end) plays with a pause every 20 minutes and one seek, samples gap, heap, cache,
 //                 dropped frames and nudges into watch-movie.csv, and checks the gap, the bounds and "Ended".
@@ -39,6 +41,7 @@
 //          WATCH_VOICE_SETTLE_MAX_SEC (20: the longest wait for voice's buffer to come down after the link), WATCH_RECOVER_MS (100000), WATCH_VIEWER_FIRST=1 (open the
 //          viewer's page first), WATCH_BREAK=all|stuck|no-mic (break things on purpose: the run must FAIL)
 //   drop also: WATCH_BREAK=no-voice|no-chat|chat-twice|no-cut
+//   subs: WATCH_SUBS_SEC (12), WATCH_SUBS_SEEK_SEC (1800), WATCH_SUBS_CUES (10000), WATCH_BREAK=late|no-subs
 //   movie: WATCH_DURATION_MIN (whole movie), WATCH_SAMPLE_SEC (5), WATCH_PAUSE_EVERY_MIN (20),
 //          WATCH_HEAP_GROWTH_MB (200)
 //
@@ -50,11 +53,12 @@ import {
   runScenario, sample, setExtraSummary, setup, sleep, startPlaying, stats, syncPanel, untilBothMoving,
 } from './watch-lib.mjs';
 import { absStats, distinct, firstAfter, growth, spread, toCsv } from './watch-stats.mjs';
+import { subsScenario } from './watch-subs.mjs';
 import { checkChatAfterCut, checkVoice, voice, writeChatDuringCut } from './watch-voice.mjs';
 
 const env = process.env;
 const num = (name, dflt) => (env[name] !== undefined && env[name] !== '' ? Number(env[name]) : dflt);
-const SCENARIOS = ['normal', 'simultaneous', 'catchup', 'drop', 'voice', 'movie'];
+const SCENARIOS = ['normal', 'simultaneous', 'catchup', 'drop', 'voice', 'subs', 'movie'];
 const scenario = process.argv[2] || env.WATCH_SCENARIO || 'normal';
 if (!SCENARIOS.includes(scenario)) {
   console.error(`watch-check: unknown scenario "${scenario}"; one of ${SCENARIOS.join(', ')}`);
@@ -590,4 +594,4 @@ async function movie() {
 if (!env.E2E_TIMEOUT_MS) {
   config.TIMEOUT_MS = scenario === 'movie' ? (env.WATCH_DURATION_MIN ? Number(env.WATCH_DURATION_MIN) + 15 : 4 * 60) * 60_000 : 15 * 60_000;
 }
-await runScenario(scenario, { normal, simultaneous, catchup, drop, voice, movie }[scenario]);
+await runScenario(scenario, { normal, simultaneous, catchup, drop, voice, subs: () => subsScenario({ setCut }), movie }[scenario]);
