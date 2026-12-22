@@ -6,9 +6,12 @@ import { NetDevPanel } from './views/NetDevPanel.tsx';
 import { StreamDevPanel } from './views/StreamDevPanel.tsx';
 import type { LocalPlayer } from './media/localPlayer.ts';
 import type { LocalProvider } from './stream/localProvider.ts';
+import { SubsSession } from './subs/index.ts';
 
 export function App() {
   const [dismissed, setDismissed] = useState(false);
+  // One for the page: the movie view picks the file, the streaming panel shows and shares it.
+  const [subs] = useState(() => new SubsSession());
   // The provider of the movie playing below: the streaming panel serves the viewer from it.
   const [provider, setProvider] = useState<LocalProvider | null>(null);
   const [player, setPlayer] = useState<LocalPlayer | null>(null);
@@ -24,8 +27,8 @@ export function App() {
       ) : (
         <>
           <NetDevPanel />
-          <StreamDevPanel provider={provider} player={player} onSeekVia={onSeekVia} />
-          <LocalMovieView onProvider={setProvider} onPlayer={setPlayer} seekVia={seekVia} />
+          <StreamDevPanel provider={provider} subs={subs} player={player} onSeekVia={onSeekVia} />
+          <LocalMovieView subs={subs} onProvider={setProvider} onPlayer={setPlayer} seekVia={seekVia} />
         </>
       )}
     </main>

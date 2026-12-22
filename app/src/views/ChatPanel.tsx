@@ -44,7 +44,7 @@ function useLanePosition(video: HTMLVideoElement | null) {
 }
 
 /** The element in full screen that the lane and the box can go into (a bare video holds nothing). */
-function useFullscreenHost(): Element | null {
+export function useFullscreenHost(): Element | null {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     const update = () => {

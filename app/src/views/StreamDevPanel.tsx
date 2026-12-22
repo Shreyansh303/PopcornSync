@@ -11,7 +11,9 @@ import { WatchTogether, stateFromPort } from '../watch/together.ts';
 import type { StreamHeader } from '../media/streamHeader.ts';
 import type { ViewerSession } from '../viewer/session.ts';
 import { installVoiceHook, leadSec, startBrowserVoice, upcomingBps, withVoice, type VoiceSession } from '../voice/index.ts';
+import { withSubs, type SubsSession } from '../subs/index.ts';
 import { ChatPanel } from './ChatPanel.tsx';
+import { SubsPanel } from './SubsPanel.tsx';
 import { SyncPanel } from './SyncPanel.tsx';
 import { ViewerDevPanel } from './ViewerDevPanel.tsx';
 import { VoicePanel } from './VoicePanel.tsx';
@@ -20,19 +22,21 @@ import { VoicePanel } from './VoicePanel.tsx';
 // played below (file or ?movie=/__movie) is served to the viewer from the same queue and cache, and
 // the host's player follows sync (SyncPanel: the shared controls). Viewer: join as viewer and watch
 // the host's movie in sync (ViewerDevPanel). Both: voice (VoicePanel), from joining until leaving;
-// ?voice=0 leaves it out. Both: chat (ChatPanel), from joining until leaving.
+// ?voice=0 leaves it out. Both: chat (ChatPanel), from joining until leaving. Subtitles (SubsPanel)
+// work with or without a room, and are shared while in one.
 
 const MiB = 1024 * 1024;
 
 interface StreamDevPanelProps {
   provider: LocalProvider | null;
+  subs: SubsSession;
   /** The host's player (with its stream header), driven by sync while in a room. */
   player?: LocalPlayer | null;
   /** Hands out where the movie view's own seeks should go (sync), or null. */
   onSeekVia?: (fn: ((sec: number) => void) | null) => void;
 }
 
-export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDevPanelProps) {
+export function StreamDevPanel({ provider, subs, player = null, onSeekVia }: StreamDevPanelProps) {
   const [roomName, setRoomName] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [name, setName] = useState('');
@@ -92,6 +96,15 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
     };
   }, [room]);
 
+  // Subtitles are shared from joining until leaving.
+  useEffect(() => (room ? subs.attach(room) : undefined), [room, subs]);
+
+  /** This side's movie position, for the subtitles over its picture. */
+  const subsPosition = () => {
+    const p = room?.role === 'viewer' ? (viewerSession.current?.player ?? null) : playerRef.current;
+    return p ? Math.max(0, p.videoElement.currentTime - p.offsetSec) : null;
+  };
+
   // Chat, from joining until leaving. The passphrase only names (hashed) the history database.
   useEffect(() => {
     if (!room) return;
@@ -129,7 +142,7 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
   }, [room]);
 
   // Voice: the movie's element gets the movie volume and the output device.
-  const movieVideo = role === 'host' ? (player?.videoElement ?? null) : viewerVideo;
+  const movieVideo = (room?.role ?? 'host') === 'host' ? (player?.videoElement ?? null) : viewerVideo;
   useEffect(() => {
     voice?.setMovieElement(movieVideo);
   }, [voice, movieVideo]);
@@ -194,7 +207,7 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
     e.preventDefault();
     // ?tabs=0 turns off the one-tab-per-room rule (host and viewer in two tabs of one browser).
     const tabs = new URLSearchParams(location.search).get('tabs') === '0' ? null : undefined;
-    setRoom(joinRoom(roomName, passphrase, name, { role, tabs, extensions: withChat(withVoice(WATCH_EXTENSIONS)) }));
+    setRoom(joinRoom(roomName, passphrase, name, { role, tabs, extensions: withSubs(withChat(withVoice(WATCH_EXTENSIONS))) }));
   };
 
   const leave = () => {
@@ -224,6 +237,7 @@ export function StreamDevPanel({ provider, player = null, onSeekVia }: StreamDev
         </div>
       )}
       {voice && <VoicePanel session={voice} peerName={peerName} />}
+      <SubsPanel session={subs} peerName={peerName} shared={Boolean(room)} video={movieVideo} position={subsPosition} />
       {/* Not while another tab has the room: that tab has the chat. */}
       {chat && phase !== 'elsewhere' && phase !== 'left' && <ChatPanel session={chat} peerName={peerName} video={movieVideo} />}
       {room && role === 'viewer' && <ViewerDevPanel room={room} connected={phase === 'connected'} onVideo={onViewerVideo} onSession={onViewerSession} />}

@@ -1,0 +1,540 @@
+// The shared subtitles: which file and what timing, the same on both laptops, and the file's bytes sent
+// across in acknowledged pages. Everything is in memory: nothing about subtitles is stored.
+// See app/README.md, "Subtitles".
+//
+// Order of changes: each register (file, timing) carries a counter and its author's id. A change by hand
+// counts max(previous + 1, now in ms), so it beats everything seen before and, between changes made
+// apart, the later one wins. A file found beside the movie counts from 1, so it never beats a change by
+// hand. The movie is the host's: registers of another movie are dropped.
+import { Emitter, every, randomId, realClock, type Clock } from '../net/channel.ts';
+import { sha256Hex, type Role } from '../net/protocol.ts';
+import type { RoomEvents } from '../net/room.ts';
+import { languageOf } from './files.ts';
+import {
+  fromBase64,
+  MAX_FILE_NAME,
+  MAX_OFFSET_MS,
+  newer,
+  PAGE_BYTES,
+  parseSubsWire,
+  SUBS_TYPE,
+  toBase64,
+  type FileReg,
+  type SharedState,
+  type SubsWire,
+  type TimeReg,
+} from './messages.ts';
+import { CueIndex, readSrt, SRT_PROBLEMS, type Cue } from './srt.ts';
+
+/** How often to ask again for a state or a page that has not come. */
+const RETRY_MS = 2000;
+const PAGE_TIMEOUT_MS = 6000;
+/** Repeated timing steps go out as one change, this long after the last one (or the key's release). */
+export const SEND_AFTER_MS = 400;
+/** A file that arrives broken is asked for this many times per link. */
+export const MAX_ATTEMPTS = 3;
+/** Counters below this are files found beside the movie. */
+const FOUND_REVS = 1000;
+export const ARRIVED_BROKEN = 'The subtitles didn’t arrive intact. Add the file again.';
+
+export interface SubsRoom {
+  readonly events: Emitter<RoomEvents>;
+  readonly linked: boolean;
+  readonly role: Role;
+  send(msg: { t: string; [field: string]: unknown }): boolean;
+}
+
+export interface SubsSessionOptions {
+  clock?: Clock;
+  /** Wall time, ms since 1970. */
+  now?: () => number;
+}
+
+export type SubsNote =
+  | { who: 'you' | 'peer'; kind: 'added'; language: string | null }
+  | { who: 'you' | 'peer'; kind: 'removed' }
+  | { who: 'you' | 'peer'; kind: 'reset' }
+  | { who: 'you' | 'peer'; kind: 'timing'; ms: number };
+
+export interface SubsView {
+  file: {
+    id: string;
+    name: string;
+    language: string | null;
+    from: 'you' | 'peer';
+    /** Found beside the movie on this laptop. */
+    found: boolean;
+    /** False while its bytes are still coming. */
+    ready: boolean;
+    cues: number;
+    received: number;
+    size: number;
+  } | null;
+  offsetMs: number;
+  problem: string | null;
+}
+
+export interface SubsStats {
+  pagesSent: number;
+  pagesReceived: number;
+  /** Malformed messages, and pages or files that did not check out. */
+  rejected: number;
+  statesSent: number;
+}
+
+interface Content {
+  id: string;
+  bytes: Uint8Array<ArrayBuffer>;
+  cues: CueIndex;
+  name: string;
+  language: string | null;
+}
+
+export class SubsSession {
+  readonly events = new Emitter<{ change: void; note: SubsNote }>();
+  private readonly clock: Clock;
+  private readonly now: () => number;
+  private readonly self = randomId(8);
+  private room: SubsRoom | null = null;
+  private unsubs: (() => void)[] = [];
+  private state: SharedState = { movie: null, file: null, time: null };
+  /** The movie this laptop has open (it counts while this is the host). */
+  private ownMovie: string | null = null;
+  /** The shared file's bytes, when held. */
+  private content: Content | null = null;
+  /** The file found beside this laptop's movie: kept, so it can be sent after a reload of either side. */
+  private foundContent: Content | null = null;
+  private problem: string | null = null;
+  // Against the other side.
+  private peerHeard = false;
+  /** Has had a state from the other side at least once: later differences are news, worth a note. */
+  private met = false;
+  private peerHolds: string | null = null;
+  private owed = false;
+  // The file coming in.
+  private partial: { id: string; bytes: Uint8Array<ArrayBuffer>; got: number } | null = null;
+  private asked: number | null = null;
+  private attempts = 0;
+  /** A timing change waiting to be sent: `sendTimer` runs unless a key is still held. */
+  private unsent = false;
+  private holding = false;
+  private sendTimer: unknown = null;
+  /** Counts local file choices, so a slow read cannot undo a later one. */
+  private picks = 0;
+  private readonly counts: SubsStats = { pagesSent: 0, pagesReceived: 0, rejected: 0, statesSent: 0 };
+
+  constructor(opts: SubsSessionOptions = {}) {
+    this.clock = opts.clock ?? realClock;
+    this.now = opts.now ?? Date.now;
+  }
+
+  get role(): Role {
+    return this.room?.role ?? 'host';
+  }
+
+  // ---- room ------------------------------------------------------------------------------------
+
+  /** Shares with the other person in this room. Returns the detach. */
+  attach(room: SubsRoom): () => void {
+    this.detach();
+    if (room.role === 'viewer') this.reset();
+    this.room = room;
+    this.met = false;
+    this.unsubs = [
+      room.events.on('message', (m) => this.onMessage(m)),
+      room.events.on('peer-connected', () => this.onLink()),
+      room.events.on('link-restored', () => this.onLink()),
+      room.events.on('link-lost', () => this.onLink()),
+      room.events.on('peer-left', () => this.onLink()),
+      room.events.on('taken-over', () => this.detach()),
+      every(this.clock, RETRY_MS, () => this.tick()),
+    ];
+    this.onLink();
+    return () => {
+      if (this.room === room) this.detach();
+    };
+  }
+
+  detach(): void {
+    const room = this.room;
+    if (!room) return;
+    this.flushSend();
+    this.unsubs.forEach((u) => u());
+    this.unsubs = [];
+    this.room = null;
+    this.peerHeard = false;
+    this.peerHolds = null;
+    this.asked = null;
+    // A viewer keeps nothing of the host's subtitles once it has left.
+    if (room.role === 'viewer') this.reset();
+    this.changed();
+  }
+
+  private reset(): void {
+    this.state = { movie: null, file: null, time: null };
+    this.content = null;
+    this.foundContent = null;
+    this.partial = null;
+    this.problem = null;
+    this.ownMovie = null;
+  }
+
+  // ---- this laptop's actions --------------------------------------------------------------------
+
+  /** The movie opened on this laptop. Another movie than before clears the subtitles and timing. */
+  setMovie(key: string): void {
+    if (this.role === 'viewer') return;
+    this.picks++;
+    if (this.ownMovie !== key) this.foundContent = null;
+    this.ownMovie = key;
+    const before = this.state.movie;
+    if (before === key) return;
+    this.state.movie = key;
+    if (before !== null) {
+      this.cancelSend();
+      this.state.file = this.state.time = null;
+      this.content = this.partial = null;
+      this.problem = null;
+    }
+    this.sendState(false);
+    this.changed();
+  }
+
+  /** A file chosen by hand. Resolves to false (and says why in view().problem) when it cannot be used. */
+  add(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+    return this.take(name, bytes, false);
+  }
+
+  /**
+   * The file found beside this laptop's movie (`movie`: its key). It never replaces a choice made by hand,
+   * and is dropped when another movie was opened while it was read.
+   */
+  found(name: string, bytes: Uint8Array<ArrayBuffer>, movie = this.ownMovie): Promise<boolean> {
+    return this.role === 'viewer' || movie !== this.ownMovie ? Promise.resolve(false) : this.take(name, bytes, true);
+  }
+
+  private async take(rawName: string, bytes: Uint8Array<ArrayBuffer>, found: boolean): Promise<boolean> {
+    const pick = ++this.picks;
+    const movie = this.ownMovie;
+    const parsed = readSrt(bytes);
+    if (!parsed.ok) {
+      this.problem = SRT_PROBLEMS[parsed.problem];
+      this.changed();
+      return false;
+    }
+    const id = await sha256Hex(bytes);
+    if (pick !== this.picks || movie !== this.ownMovie) return false;
+    const name = rawName.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(-MAX_FILE_NAME);
+    const language = languageOf(name);
+    const content = { id, bytes, cues: new CueIndex(parsed.cues), name, language };
+    this.problem = null;
+    if (found) this.foundContent = content;
+    const current = this.state.file;
+    if (!found || !current || current.rev < FOUND_REVS) {
+      if (found && current?.id === id) this.content = content;
+      else {
+        const rev = found ? (current?.rev ?? 0) + 1 : this.nextRev(current);
+        this.state.file = { rev, by: this.self, id, name, language, size: bytes.length, from: this.role };
+        this.content = content;
+        this.partial = null;
+        if (!found) this.events.emit('note', { who: 'you', kind: 'added', language });
+      }
+    } else if (current.id === id) this.content = content;
+    // The shared file was lost on both laptops (both reloaded mid-way): this one takes over.
+    else if (this.peerHeard && this.peerHolds !== current.id && !this.held() && current.id) this.useFound();
+    this.sendState(false);
+    this.changed();
+    return true;
+  }
+
+  remove(): void {
+    const current = this.state.file;
+    if (!current?.id) return;
+    this.picks++;
+    this.cancelSend();
+    this.state.file = { rev: this.nextRev(current), by: this.self, id: null, name: '', language: null, size: 0, from: this.role };
+    this.content = this.partial = null;
+    this.problem = null;
+    this.events.emit('note', { who: 'you', kind: 'removed' });
+    this.sendState(false);
+    this.changed();
+  }
+
+  /** Moves the subtitles by `ms` (positive: later) for both. Quick steps go out as one change. */
+  nudge(ms: number): void {
+    this.retime(this.offsetMs + ms, false);
+  }
+
+  resetTiming(): void {
+    this.retime(0, true);
+  }
+
+  private retime(target: number, reset: boolean): void {
+    const id = this.state.file?.id;
+    if (!id || !Number.isFinite(target)) return;
+    const before = this.offsetMs;
+    const ms = Math.round(Math.max(-MAX_OFFSET_MS, Math.min(MAX_OFFSET_MS, target)));
+    if (ms === before) return;
+    this.state.time = { rev: this.nextRev(this.state.time), by: this.self, ms, of: id, reset, from: this.role };
+    this.cancelSend();
+    if (reset) {
+      this.events.emit('note', { who: 'you', kind: 'reset' });
+      this.sendState(false);
+    } else {
+      this.events.emit('note', { who: 'you', kind: 'timing', ms: ms - before });
+      this.unsent = true;
+      if (!this.holding) this.sendSoon();
+    }
+    this.changed();
+  }
+
+  private nextRev(current: { rev: number } | null): number {
+    return Math.max((current?.rev ?? 0) + 1, this.now(), FOUND_REVS);
+  }
+
+  /** A timing key is down: its steps go out together once it is up. */
+  holdTiming(): void {
+    this.holding = true;
+    if (this.sendTimer !== null) this.clock.clearTimeout(this.sendTimer);
+    this.sendTimer = null;
+  }
+
+  releaseTiming(): void {
+    this.holding = false;
+    if (this.unsent) this.sendSoon();
+  }
+
+  private sendSoon(): void {
+    if (this.sendTimer !== null) this.clock.clearTimeout(this.sendTimer);
+    this.sendTimer = this.clock.setTimeout(() => this.flushSend(), SEND_AFTER_MS);
+  }
+
+  private cancelSend(): void {
+    if (this.sendTimer !== null) this.clock.clearTimeout(this.sendTimer);
+    this.sendTimer = null;
+    this.unsent = false;
+  }
+
+  private flushSend(): void {
+    if (!this.unsent) return;
+    this.cancelSend();
+    this.sendState(false);
+  }
+
+  // ---- reading ---------------------------------------------------------------------------------
+
+  get offsetMs(): number {
+    const { file, time } = this.state;
+    return time && time.of === file?.id ? time.ms : 0;
+  }
+
+  /** The cues to show at a movie time, in seconds, with the shared timing applied. */
+  cuesAt(movieSec: number): Cue[] {
+    const c = this.held();
+    // Rounded to the millisecond, so a cue boundary is not missed by a float's last digit.
+    return c ? c.cues.at(Math.round(movieSec * 1000 - this.offsetMs) / 1000) : [];
+  }
+
+  private held(): Content | null {
+    const id = this.state.file?.id;
+    return id && this.content?.id === id ? this.content : null;
+  }
+
+  shared(): SharedState {
+    return { ...this.state };
+  }
+
+  view(): SubsView {
+    const f = this.state.file;
+    const held = this.held();
+    return {
+      file: f?.id
+        ? {
+            id: f.id,
+            name: f.name,
+            language: f.language,
+            from: f.from === this.role ? 'you' : 'peer',
+            found: this.foundContent?.id === f.id,
+            ready: held !== null,
+            cues: held?.cues.cues.length ?? 0,
+            received: held ? f.size : this.partial?.id === f.id ? this.partial.got : 0,
+            size: f.size,
+          }
+        : null,
+      offsetMs: this.offsetMs,
+      problem: this.problem,
+    };
+  }
+
+  stats(): SubsStats {
+    return { ...this.counts };
+  }
+
+  // ---- the link --------------------------------------------------------------------------------
+
+  private onLink(): void {
+    this.peerHeard = false;
+    this.peerHolds = null;
+    this.asked = null;
+    this.attempts = 0;
+    this.owed = false;
+    if (this.problem === ARRIVED_BROKEN) this.problem = null;
+    if (this.room?.linked) this.sendState(true);
+    this.changed();
+  }
+
+  private tick(): void {
+    if (!this.room?.linked) return;
+    if (!this.peerHeard) this.sendState(true);
+    else if (this.owed) this.sendState(false);
+    if (this.asked !== null && this.clock.now() - this.asked >= PAGE_TIMEOUT_MS) this.asked = null;
+    this.fetch();
+  }
+
+  private wire(msg: SubsWire): boolean {
+    return this.room?.linked ? this.room.send({ t: SUBS_TYPE, ...msg }) : false;
+  }
+
+  private sendState(need: boolean): void {
+    if (!this.room?.linked) return;
+    const sent = this.wire({ k: 'state', ...this.state, have: this.held() !== null, need });
+    this.owed = !sent;
+    if (sent) this.counts.statesSent++;
+  }
+
+  private onMessage(raw: RoomEvents['message']): void {
+    if ((raw as { t?: unknown }).t !== SUBS_TYPE || !this.room) return;
+    const w = parseSubsWire(raw);
+    if (!w) {
+      this.counts.rejected++;
+      return;
+    }
+    if (w.k === 'state') this.onState(w);
+    else if (w.k === 'get') this.onGet(w.id, w.from);
+    else if (w.k === 'page') void this.onPage(w.id, w.from, w.data);
+    else this.onNone(w.id);
+  }
+
+  private onState(w: SubsWire & { k: 'state' }): void {
+    const first = !this.met;
+    this.met = this.peerHeard = true;
+    const mine = this.state;
+    const otherMovie = w.movie !== null && mine.movie !== null && w.movie !== mine.movie;
+    if (otherMovie && this.role === 'host' && this.ownMovie !== null) {
+      this.peerHolds = null;
+      this.sendState(false); // the host's movie counts: they take this
+      return;
+    }
+    const before = { id: mine.file?.id ?? null, ms: this.offsetMs };
+    let fileNews: FileReg | null = null;
+    let timeNews: TimeReg | null = null;
+    if (otherMovie) {
+      this.cancelSend();
+      this.state = { movie: w.movie, file: w.file, time: w.time };
+      this.content = this.partial = null;
+      this.problem = null;
+    } else {
+      mine.movie ??= w.movie;
+      if (newer(w.file, mine.file)) fileNews = mine.file = w.file;
+      if (newer(w.time, mine.time)) timeNews = mine.time = w.time;
+    }
+    const id = this.state.file?.id ?? null;
+    if (id !== before.id) {
+      this.asked = null;
+      this.attempts = 0;
+      this.problem = null;
+      if (this.content?.id !== id) this.content = id !== null && this.foundContent?.id === id ? this.foundContent : null;
+      if (this.partial?.id !== id) this.partial = null;
+    }
+    if (!first && fileNews && id !== before.id) {
+      const who = fileNews.from === this.role ? 'you' : 'peer';
+      this.events.emit('note', id === null ? { who, kind: 'removed' } : { who, kind: 'added', language: fileNews.language });
+    } else if (!first && timeNews && id === before.id && this.offsetMs !== before.ms) {
+      const who = timeNews.from === this.role ? 'you' : 'peer';
+      this.events.emit('note', timeNews.reset ? { who, kind: 'reset' } : { who, kind: 'timing', ms: this.offsetMs - before.ms });
+    }
+    this.peerHolds = w.have && w.file?.id ? w.file.id : null;
+    // Tell them what they lack: a newer change, or that the bytes can be had here.
+    const ahead = newer(this.state.file, w.file) || newer(this.state.time, w.time) || (this.state.movie !== null && w.movie === null);
+    if (w.need || ahead) this.sendState(false);
+    // Neither side has the shared file (both lost it mid-way): the one beside this movie takes over.
+    if (!w.have && w.file?.id === id && id !== null && !this.held()) this.useFound();
+    this.changed();
+    this.fetch();
+  }
+
+  private useFound(): void {
+    const found = this.foundContent;
+    if (this.role !== 'host' || !found || !this.state.file) return;
+    const { id, name, language, bytes } = found;
+    this.state.file = { rev: this.nextRev(this.state.file), by: this.self, id, name, language, size: bytes.length, from: this.role };
+    this.content = found;
+    this.partial = null;
+    this.sendState(false);
+  }
+
+  // ---- the file --------------------------------------------------------------------------------
+
+  /** Asks for the next page, if one is wanted and none is on its way. */
+  private fetch(): void {
+    const f = this.state.file;
+    if (!f?.id || this.held() || this.asked !== null || this.peerHolds !== f.id || this.attempts >= MAX_ATTEMPTS) return;
+    if (this.partial?.id === f.id && this.partial.got >= f.size) return; // complete, being checked
+    if (this.partial?.id !== f.id) this.partial = { id: f.id, bytes: new Uint8Array(f.size), got: 0 };
+    if (this.wire({ k: 'get', id: f.id, from: this.partial.got })) this.asked = this.clock.now();
+  }
+
+  private onGet(id: string, from: number): void {
+    const c = this.held()?.id === id ? this.held() : this.foundContent?.id === id ? this.foundContent : null;
+    if (!c || from >= c.bytes.length) {
+      this.wire({ k: 'none', id });
+      return;
+    }
+    if (this.wire({ k: 'page', id, from, data: toBase64(c.bytes.subarray(from, from + PAGE_BYTES)) })) this.counts.pagesSent++;
+  }
+
+  private onNone(id: string): void {
+    if (this.peerHolds === id) this.peerHolds = null;
+    this.asked = null;
+  }
+
+  private async onPage(id: string, from: number, data: string): Promise<void> {
+    const p = this.partial;
+    // A page asked for twice, or of a file since replaced.
+    if (!p || p.id !== id || from !== p.got || this.asked === null) return;
+    this.asked = null;
+    this.counts.pagesReceived++;
+    const bytes = fromBase64(data);
+    if (!bytes || bytes.length !== Math.min(PAGE_BYTES, p.bytes.length - from)) return this.broken();
+    p.bytes.set(bytes, from);
+    p.got += bytes.length;
+    if (p.got < p.bytes.length) {
+      this.changed();
+      this.fetch();
+      return;
+    }
+    const hash = await sha256Hex(p.bytes);
+    if (this.partial !== p) return;
+    const parsed = hash === id ? readSrt(p.bytes) : null;
+    if (!parsed?.ok) return this.broken();
+    const reg = this.state.file!;
+    this.content = { id, bytes: p.bytes, cues: new CueIndex(parsed.cues), name: reg.name, language: reg.language };
+    this.partial = null;
+    this.sendState(false); // the bytes can now be had here too
+    this.changed();
+  }
+
+  /** What came does not check out: from the start again, a few times. */
+  private broken(): void {
+    this.counts.rejected++;
+    this.partial = null;
+    this.asked = null;
+    if (++this.attempts >= MAX_ATTEMPTS) this.problem = ARRIVED_BROKEN;
+    this.changed();
+    this.fetch();
+  }
+
+  private changed(): void {
+    this.events.emit('change', undefined);
+  }
+}

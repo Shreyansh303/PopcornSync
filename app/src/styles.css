@@ -75,3 +75,12 @@ button { font: inherit; padding: 4px 10px; cursor: pointer; }
 .chat-history ul { max-height: 260px; overflow: auto; padding-left: 0; list-style: none; }
 .chat-history h4 { margin: 8px 0 2px; }
 @media (prefers-reduced-motion: reduce) { .chat-popup.fading { transition: none; } }
+
+/* Subtitles (dev panel): a layer over the picture that never takes clicks (design "Subtitle zone"). */
+.subs-panel h3 { margin: 0.75rem 0 0.25rem; }
+.subs-layer { position: fixed; z-index: 9; pointer-events: none; }
+.subs-lines { position: absolute; left: 5%; right: 5%; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.25; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+.subs-lines p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.subs-lines .boxed { background: rgba(0, 0, 0, 0.75); padding: 0 0.3em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.subs-note { position: fixed; z-index: 10; top: 92px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.subs-note span { display: block; padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, 0.8); color: #fff; white-space: nowrap; }

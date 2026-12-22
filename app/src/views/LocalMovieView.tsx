@@ -1,7 +1,11 @@
-import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { BlobByteSource, HttpByteSource } from '../media/byteSource.ts';
 import { LocalPlayer, type MovieSource, PlayerError } from '../media/localPlayer.ts';
 import type { LocalProvider } from '../stream/localProvider.ts';
+import { findSubtitle, isSrtName, moviesIn, movieKey, type Picked } from '../subs/files.ts';
+import type { SubsSession } from '../subs/session.ts';
+import { MAX_SRT_BYTES } from '../subs/srt.ts';
+import { canPickFolder, fromDrop, fromFileList, pickFolder } from './pickFiles.ts';
 import { Diagnostics, type Report, fmtTime } from './Diagnostics.tsx';
 
 /** ?movie=/__movie (test hook): play a file the dev/preview server exposes, see scripts/local-movie-plugin.mjs. */
@@ -22,6 +26,8 @@ const parseTime = (text: string): number | null => {
 let toastId = 0;
 
 interface LocalMovieViewProps {
+  /** Told which movie is open and given the .srt found beside it. */
+  subs?: SubsSession;
   /** The playing movie's provider (null when a new file starts), so the streaming panel can serve it. */
   onProvider?: (p: LocalProvider | null) => void;
   /** The player, once it has the stream header (null when a new file starts): the host's sync drives it. */
@@ -30,7 +36,7 @@ interface LocalMovieViewProps {
   seekVia?: ((sec: number) => void) | null;
 }
 
-export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieViewProps = {}) {
+export function LocalMovieView({ subs, onProvider, onPlayer, seekVia }: LocalMovieViewProps = {}) {
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<LocalPlayer | null>(null);
@@ -44,6 +50,9 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
   const [seekText, setSeekText] = useState('0:30:00');
   const [copyNote, setCopyNote] = useState('');
   const [fallbackJson, setFallbackJson] = useState('');
+  /** Several movies were picked or dropped: the person chooses. */
+  const [choice, setChoice] = useState<Picked[] | null>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
 
   const showMessage = useCallback((text = 'Test message: this text sits over the video and fades after 5 seconds.') => {
     const id = ++toastId;
@@ -59,6 +68,7 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
   }, []);
 
   const start = useCallback(async (source: MovieSource, ignoreHdr = false) => {
+    subs?.setMovie(movieKey(source.name, source.src.size));
     playerRef.current?.dispose();
     onProvider?.(null);
     onPlayer?.(null);
@@ -94,13 +104,49 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
       setStatus('Stopped.');
     }
     setReport(player.report());
-  }, [onProvider, onPlayer]);
+  }, [subs, onProvider, onPlayer]);
+
+  /** A .srt's bytes; one byte past the limit is enough to be told it is too big. */
+  const srtBytes = async (file: File) => new Uint8Array(await file.slice(0, MAX_SRT_BYTES + 1).arrayBuffer());
+
+  const play = async (movie: Picked, files: Picked[]) => {
+    setChoice(null);
+    sourceRef.current = { name: movie.name, src: new BlobByteSource(movie.file), via: 'file input' };
+    void start(sourceRef.current); // tells subs which movie, before anything else
+    const srt = findSubtitle(movie, files, navigator.language);
+    if (srt) await subs?.found(srt.name, await srtBytes(srt.file), movieKey(movie.name, movie.file.size));
+  };
+
+  /** What was picked or dropped: a movie and what is beside it, or subtitles alone. */
+  const onFiles = async (files: Picked[]) => {
+    setChoice(null);
+    const movies = moviesIn(files);
+    if (movies.length > 1) return setChoice(files);
+    const srts = files.filter((f) => isSrtName(f.name));
+    // A single file of another name is still tried as a movie.
+    const movie = movies[0] ?? (files.length === 1 && !srts.length ? files[0] : undefined);
+    if (movie) return play(movie, files);
+    if (srts.length === 1) await subs?.add(srts[0]!.name, await srtBytes(srts[0]!.file));
+    else if (files.length) setStatus('No movie found there.');
+  };
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    sourceRef.current = { name: file.name, src: new BlobByteSource(file), via: 'file input' };
-    void start(sourceRef.current);
+    if (e.target.files?.length) void onFiles(fromFileList(e.target.files));
+  };
+
+  const onFolder = async () => {
+    if (!canPickFolder()) return folderInput.current?.click();
+    try {
+      const files = await pickFolder();
+      if (files) await onFiles(files);
+    } catch (e) {
+      setStatus(`That folder could not be read: ${(e as Error).message}`);
+    }
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    void fromDrop(e.dataTransfer).then(onFiles, (err: Error) => setStatus(`Those files could not be read: ${err.message}`));
   };
 
   const onTestMovie = async () => {
@@ -108,6 +154,9 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
       const src = await HttpByteSource.open(testMovieUrl!);
       sourceRef.current = { name: testMovieUrl!, src, via: 'http range (test hook)' };
       void start(sourceRef.current);
+      // The test hook's subtitles, if the server has any.
+      const res = await fetch(new URL('/__subs', new URL(testMovieUrl!, location.href)));
+      if (res.status === 200) await subs?.found('subtitles.srt', new Uint8Array(await res.arrayBuffer()), movieKey(testMovieUrl!, src.size));
     } catch (e) {
       setStatus(`Test movie not available: ${(e as Error).message}`);
     }
@@ -157,7 +206,7 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
   const duration = r?.movie?.durationSec ?? 0;
 
   return (
-    <section className="local-movie">
+    <section className="local-movie" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <header>
         <h2>Play a local movie</h2>
         <p className="muted">
@@ -168,8 +217,18 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
 
       <section className="controls">
         <label className="file">
-          Movie file <input type="file" accept=".mkv,video/x-matroska" onChange={onFile} />
+          Movie file <input type="file" accept=".mkv,video/x-matroska,.srt" multiple onChange={onFile} />
         </label>
+        <button onClick={() => void onFolder()}>Choose a folder</button>
+        <input
+          ref={folderInput}
+          className="folder-input"
+          type="file"
+          hidden
+          {...{ webkitdirectory: '' }}
+          onChange={(e) => e.target.files?.length && void onFiles(fromFileList(e.target.files))}
+        />
+        <span className="muted">Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</span>
         {testMovieUrl && <button onClick={() => void onTestMovie()}>Play test movie ({testMovieUrl})</button>}
         <button onClick={() => showMessage()}>Show test message</button>
         <button onClick={toggleFullscreen}>Fullscreen</button>
@@ -183,6 +242,15 @@ export function LocalMovieView({ onProvider, onPlayer, seekVia }: LocalMovieView
         <button onClick={copyReport}>Copy report</button>
         <span className="muted">Keys: M message, F fullscreen</span>
       </section>
+
+      {choice && (
+        <div className="controls movie-choice">
+          <span>Which movie?</span>
+          {moviesIn(choice).map((m) => (
+            <button key={`${m.dir}/${m.name}`} onClick={() => void play(m, choice)}>{m.name}</button>
+          ))}
+        </div>
+      )}
 
       <p className="status" role="status">
         {status}

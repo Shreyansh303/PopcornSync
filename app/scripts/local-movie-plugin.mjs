@@ -1,11 +1,26 @@
 // Test hook for automated browsers: when MOVIE_PATH is set, the dev and preview servers serve
 // that one file at /__movie with HTTP Range support. Open the page with ?movie=/__movie to use it.
-// Off unless MOVIE_PATH is set; serves nothing else.
+// /__subs is the subtitle file that goes with it: SUBS_PATH, or the .srt beside the movie.
+// Off unless MOVIE_PATH (or SUBS_PATH) is set; serves nothing else.
 import fs from 'node:fs';
 
 export function localMovie() {
   const file = process.env.MOVIE_PATH;
+  const subs = process.env.SUBS_PATH ?? file?.replace(/\.[^./\\]*$/, '.srt');
   const handler = (req, res, next) => {
+    if (req.url?.split('?')[0] === '/__subs') {
+      // Always answered here, so that "none" is not the app's own page.
+      let body = null;
+      try {
+        if (subs && subs !== file) body = fs.readFileSync(subs);
+      } catch {
+        // no such file
+      }
+      res.statusCode = body ? 200 : 204; // not 404: Chrome logs that as an error, and the checks fail on errors
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      return res.end(req.method === 'HEAD' ? undefined : (body ?? undefined));
+    }
     if (!file || !req.url || !req.url.startsWith('/__movie')) return next();
     let size;
     try {

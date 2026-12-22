@@ -55,6 +55,9 @@ expose the file to the network).
 MOVIE_PATH="/path/to/movie.mkv" npm run preview   # open http://localhost:4173/?movie=/__movie
 ```
 
+With `SUBS_PATH` set, or an `.srt` of the same name beside the movie, the same servers serve that file at
+`/__subs`, and **Play test movie** loads it as the file found beside the movie.
+
 ## The stream header and the order of calls
 
 The host (the side that has the MKV) and the viewer (the side that plays) only share a **stream header**
@@ -145,6 +148,8 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 `scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the same wasm
 core in Node for the real-file tests.
+
+`src/subs/` is subtitles (see [Subtitles](#subtitles)).
 
 ## Net layer
 
@@ -1544,6 +1549,8 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 
   The Mac job runs the normal, simultaneous and voice scenarios on the generated 60 s clip, with the targets
   scaled down (see below), and the chat check.
+- **Subtitles** (`node scripts/subs-check.mjs`, after `npm run build`; no movie, headless, under a minute):
+  see [Subtitles](#subtitles). It needs `playwright-core`; `E2E_PORT` picks the port (default 4191).
 - **Chat** (`node scripts/chat-check.mjs`, after `npm run build`; no movie, headless, about a minute):
   keys, pop-ups, full screen, history over a reload, a second tab, swapped roles and delete for both, each
   person with a browser profile of their own.
@@ -1646,3 +1653,81 @@ a minute, no movie, no window): keys, pop-ups, full screen, reload, second tab, 
 `window.popcornChat`: `ready()`, `send(text)` (the id, or null), `messages()` (with `mine` and
 `delivered`), `stats()` (`sent`, `acked`, `resent`, `duplicates`, `rejected`, `pending`, `count`,
 `linked`, `peerTyping`, `storageFailed`) and `deleteAll()` (no confirm step).
+
+## Subtitles
+
+Both people see the same `.srt` at the same moment of the movie. The file and the timing are shared;
+on/off, size and the dark box are each person's own. The words are those of `docs/design/microcopy.md`
+(`timing.*`, `note.subs*`, `movie.subs.*`, `settings.subs*`); the look is plain dev UI.
+
+### Modules
+
+| File (`src/subs/`) | What it does |
+| --- | --- |
+| `srt.ts` | Encodings, parsing, limits, and `CueIndex` (which cues show at a time) |
+| `files.ts` | Which `.srt` goes with which movie, the language in a file name, the movie key |
+| `messages.ts` | The `subs` extension message and its validation |
+| `session.ts` | `SubsSession`: the shared state, the order of changes, the file transfer |
+| `notes.ts`, `keys.ts`, `settings.ts`, `hook.ts` | Notes, keys, own settings, `window.popcornSubs` |
+
+`views/SubsPanel.tsx` draws the layer and the controls; `views/pickFiles.ts` reads folders and drops.
+
+### Reading a file
+
+UTF-8 with or without a BOM, UTF-16 with a BOM, and Windows-1252 when the bytes are not valid UTF-8.
+CRLF, LF or CR; numbers missing or wrong; blank lines missing or extra; `,` or `.` before the
+milliseconds. A cue that cannot be read, is empty or does not end after it starts is skipped. `<i>`,
+`<b>` and `<u>` are kept; other tags and `{\an8}`-style codes are dropped; text is only ever rendered as
+text. Over 5 MB, over 20,000 cues, or nothing readable: refused with a message.
+
+### Finding the file
+
+The page sees only what it is given: **Choose a folder** (the folder and `Subs`/`Subtitles` in it), the
+movie and `.srt` picked together, or files or a folder dropped on the movie section. The match, ignoring
+case: `Movie.srt`; else `Movie.<lang>.srt` (this browser's language, then English, then the first); else
+the only `.srt` there, unless the folder holds other movies it could belong to. With several unrelated
+files nothing is picked. With several movies the person chooses one.
+
+### Sharing
+
+The state is the host's movie (a hash of name and size), a file register (content SHA-256, name,
+language, who) and a timing register (ms, and the file it belongs to). Positive timing is later.
+
+- Each register has a counter and an author id; the higher counter wins, then the higher id. A change by
+  hand counts `max(previous + 1, now)`, so it beats everything seen before, and of changes made apart the
+  later one wins (as far as the two laptops' clocks agree).
+- A file found beside the movie counts from 1: it never replaces a choice made by hand, and never brings
+  back removed subtitles.
+- Registers of another movie are dropped; the host's movie counts. A host that has reloaded and not yet
+  opened its movie takes over what the viewer holds.
+- The file goes in pages of 9,000 bytes: `get` (which acknowledges the page before), `page`. One page is
+  on its way at a time, so sync, voice state and chat are not held up. A transfer resumes after a drop.
+  A file whose hash does not match is thrown away and asked for again, three times per link.
+- Nothing is stored. Only on/off, size and box are kept, in `localStorage`
+  (`popcornsync-subs-settings`). A viewer that leaves the room forgets the file.
+
+### Showing
+
+A layer over the picture, with its own movie position (the player's, as sync measures it) checked every
+frame. Size is 5.1, 6.3 (default), 7.8 or 9.3% of the picture's height. It takes no clicks and moves into
+the full-screen element. Keys: C on or off; `[` and `]` 0.1 s, every 250 ms after 500 ms while held; off
+in a text field and in chat's confirm step. Steps go out as one change 400 ms after the last.
+
+### Stats hook (`window.popcornSubs`)
+
+`state()`, `cueCount()`, `at(sec)`, `onScreen()`, `stats()` (pages sent and received, rejected, states
+sent), `settings()`, `add(name, text)`, `retime(ms)`, `reset()`, `remove()`, and `preview(on)`, which
+draws the layer over the page's first video by that video's own time (for checks without a movie).
+
+### Check in Chrome
+
+`node scripts/subs-check.mjs`: two headless Chrome profiles in one room, no movie. Finding the file
+(folder, several files, drop, folder picker, the `/__subs` hook), sharing both ways, timing from both
+sides and at once, keys, the layer's place and size, a cue within 50 ms of its time, full screen, a late
+join, both reloads, and nothing but the settings left in storage.
+
+### Known limits
+
+- Not checked against a real movie yet: cues while playing, after seeks and after a drop.
+- Two lines at the two larger sizes reach above the bottom 20% of the picture.
+- The only full screen is the host's movie stage (the viewer's dev panel has none).
