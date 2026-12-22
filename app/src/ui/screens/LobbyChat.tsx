@@ -68,6 +68,25 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
   const typing = chat.peerTyping && !historyOpen;
   const active = open || typing || shown.length > 0;
   useLayoutEffect(() => onActive?.(active), [active, onActive]);
+  // How tall it stands, for the subtitles: they keep above it in the black bar. Only what shows counts:
+  // a message that does not fit is wrapped out of sight, beside the lane.
+  const layer = useRef<HTMLDivElement>(null);
+  const tell = useRef(() => {
+    const el = layer.current;
+    const lines = el?.querySelector('.chat-lane');
+    const stage = el?.closest<HTMLElement>('.player__stage');
+    if (!el || !lines || !stage) return;
+    const right = lines.getBoundingClientRect().right;
+    const tops = [...lines.children, ...el.querySelectorAll(':scope > form')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.left < right - 1).map((r) => r.top);
+    stage.style.setProperty('--chat-h', `${tops.length ? Math.ceil(el.getBoundingClientRect().bottom - Math.min(...tops)) : 0}px`);
+  }).current;
+  useLayoutEffect(tell);
+  useLayoutEffect(() => {
+    if (!layer.current) return;
+    const watch = new ResizeObserver(tell);
+    watch.observe(layer.current);
+    return () => watch.disconnect();
+  }, [watching, tell]);
   const field = (
     <input ref={input} value={text} aria-label={t('chat.label', { name })} placeholder={t('chat.placeholder', { name })} autoComplete="off"
       onChange={(e) => { setText(e.target.value); chat.typingInput(e.target.value); }}
@@ -105,7 +124,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
     });
     const waiting = !chat.linked && lines.some(({ m, mine }) => mine && !m.delivered);
     return (
-      <div className={open ? 'layer-chat is-writing' : 'layer-chat'}>
+      <div ref={layer} className={open ? 'layer-chat is-writing' : 'layer-chat'}>
         {/* Newest first, drawn from the bottom up: the ones that no longer fit are left out whole. The
             pointer does nothing here: in full screen it rests anywhere, and would keep a message for good. */}
         <div className="chat-lane" aria-live="polite">

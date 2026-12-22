@@ -2,8 +2,8 @@
 // localStorage); nothing about any file is.
 
 export type SubsSize = 's' | 'm' | 'l' | 'xl';
-/** Text height as a fraction of the picture's height (docs/design/screens.md). */
-export const SIZE_FRACTION: Record<SubsSize, number> = { s: 0.051, m: 0.063, l: 0.078, xl: 0.093 };
+/** Text height as a fraction of the height of a 16:9 picture as wide as the movie's (docs/design/screens.md). */
+export const SIZE_FRACTION: Record<SubsSize, number> = { s: 0.051, m: 0.0625, l: 0.078, xl: 0.093 };
 export const SIZE_NAMES: Record<SubsSize, string> = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Extra large' };
 
 export interface SubsSettings {

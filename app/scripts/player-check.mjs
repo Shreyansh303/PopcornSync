@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { buildSyntheticMkv } from '../src/test/synthMkv.ts';
-import { chatPlace, intruders } from './subtitle-zone.mjs';
+import { chatPlace, intruders, onSubtitles } from './subtitle-zone.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4205);
@@ -144,6 +144,8 @@ const clean = async (page, name) => {
   await sleep(500);
   const found = await intruders(page);
   check(`nothing in the subtitle zone: ${name}`, found.length === 0, found.slice(0, 5));
+  const on = await onSubtitles(page);
+  check(`nothing on the subtitles’ letters: ${name}`, on.length === 0, on.slice(0, 5));
 };
 
 const shot = async (page, name) => {
@@ -485,8 +487,8 @@ async function zones() {
   await shape(ann, [3840, 1608]);
   await ann.keyboard.press('Escape');
   const place = async (name, lines) => {
-    const p = await chatPlace(ann);
-    check(`chat: ${name}`, p.lines >= lines && !p.onPicture.length && !p.cut.length && !p.offScreen.length, p);
+    const p = { ...(await chatPlace(ann)), onSubtitles: await onSubtitles(ann) };
+    check(`chat: ${name}`, p.lines >= lines && !p.onPicture.length && !p.cut.length && !p.offScreen.length && !p.onSubtitles.length, p);
   };
   const say = async (page, words) => {
     await page.keyboard.press('t');
@@ -504,6 +506,15 @@ async function zones() {
     await says(ann, 'the blue door');
     await controlsShow(false);
     await place(`${w}x${h}, two short ones`, 2);
+    // As in VLC: letters 1/16 of the height H of a 16:9 picture this wide, the last line H/10 above the
+    // bottom; or just above the chat, when that is taller (the names are very long here).
+    const sub = await ann.evaluate(() => {
+      const el = document.querySelector('.subtitle');
+      return { size: parseFloat(getComputedStyle(el).fontSize), under: innerHeight - el.getBoundingClientRect().bottom, font: getComputedStyle(el).fontFamily };
+    });
+    const H = (w * 9) / 16;
+    const chat = h - Math.min(...(await chatPlace(ann)).tops);
+    check(`the subtitles at ${w}x${h} are as VLC has them, the chat under them`, Math.abs(sub.size - H / 16) < 0.5 && Math.abs(sub.under - Math.max(H / 10, chat + 6)) < 1.5 && sub.font.startsWith('Arial'), { ...sub, H, chat });
     if (w === 1440) await shot(ann, 'D3-chat-bar');
     await ann.mouse.move(300 + Math.random() * 50, 200);
     await controlsShow(true);

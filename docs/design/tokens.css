@@ -71,7 +71,9 @@
   --scrim-top: linear-gradient(to bottom, rgba(0,0,0,.75) 0%, rgba(0,0,0,0) 100%);
   --scrim-modal: rgba(0, 0, 0, 0.72);
   --color-subtitle: #ffffff;
-  --shadow-subtitle: 0 0 3px #000, 0 0 3px #000, 0 2px 4px #000;
+  /* VLC's: a black edge with round corners (a ring of shadows), and the shadow of letter and edge together */
+  --edge-subtitle: .04em 0 #000, .037em .015em #000, .028em .028em #000, .015em .037em #000, 0 .04em #000, -.015em .037em #000, -.028em .028em #000, -.037em .015em #000, -.04em 0 #000, -.037em -.015em #000, -.028em -.028em #000, -.015em -.037em #000, 0 -.04em #000, .015em -.037em #000, .028em -.028em #000, .037em -.015em #000;
+  --shadow-subtitle: drop-shadow(.05em .05em 0 rgba(0,0,0,.5));
 
   /* ---------- Focus ---------- */
   --focus-ring-color: #ffffff;
@@ -84,6 +86,7 @@
      Bahnschrift ships with Windows 10 and 11, Avenir Next Condensed with macOS. */
   --font-marquee: "Bahnschrift Condensed", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", sans-serif;
   --font-ui: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-subtitle: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif; /* VLC's */
   --font-key: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, Menlo, monospace; /* the room key only: 0 and O must differ */
 
   /* Marquee type: condensed, bold, capitals. Used for headlines, the movie title,
@@ -114,8 +117,8 @@
   --measure: 60ch;
 
   /* Subtitles scale with the player's height (container query units). */
-  --subtitle-size-s: 0.051;    /* subtitle sizes are fractions of the picture height */
-  --subtitle-size-m: 0.063;    /* default: 38 px on a 602 px tall picture */
+  --subtitle-size-s: 0.051;    /* fractions of the height of a 16:9 picture this wide */
+  --subtitle-size-m: 0.0625;   /* default, VLC's 1/16: 51 px on a 1440 px wide picture */
   --subtitle-size-l: 0.078;
   --subtitle-size-xl: 0.093;
 

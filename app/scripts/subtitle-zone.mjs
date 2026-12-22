@@ -40,6 +40,24 @@ export const intruders = (page) => page.evaluate(() => {
   return found;
 });
 
+/**
+ * What of the chat and the controls stands on the letters of the subtitles: how far they reach into each
+ * other. Over the picture (no black bar) the chat leaves room for two lines, so only the last two count.
+ */
+export const onSubtitles = (page) => page.evaluate(() => {
+  const all = [...document.querySelectorAll('.subtitle span')].flatMap((el) => [...el.getClientRects()]);
+  const stage = document.querySelector('.player__stage');
+  const end = stage.getBoundingClientRect().top + parseFloat(stage.style.getPropertyValue('--pic-top')) + parseFloat(stage.style.getPropertyValue('--pic-h'));
+  const chat = document.querySelector('.layer-chat')?.getBoundingClientRect();
+  const tops = [...new Set(all.map((r) => Math.round(r.top)))].sort((a, b) => b - a);
+  const letters = chat && chat.bottom < end ? all.filter((r) => Math.round(r.top) >= (tops[1] ?? tops[0])) : all;
+  const others = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form, .player.has-controls .controls')].map((el) => [el, el.getBoundingClientRect()]);
+  const lane = document.querySelector('.layer-chat .chat-lane')?.getBoundingClientRect();
+  return others.filter(([el, r]) => r.width && (!el.classList.contains('chat-line') || (r.left < lane.right - 1 && r.bottom > lane.top + 1))).flatMap(([el, r]) => letters
+    .map((l) => [Math.min(l.right, r.right) - Math.max(l.left, r.left), Math.min(l.bottom, r.bottom) - Math.max(l.top, r.top)])
+    .filter(([x, y]) => x > 1 && y > 3).map(([x, y]) => `${el.className} ${Math.round(x)}x${Math.round(y)}px`));
+});
+
 /** Where the chat stands: its box, whether that touches the picture, and the lines of it that show. */
 export const chatPlace = (page) => page.evaluate(() => {
   const stage = document.querySelector('.player__stage');
@@ -53,6 +71,7 @@ export const chatPlace = (page) => page.evaluate(() => {
   const lines = parts.filter((r) => r.line);
   return {
     lines: lines.length,
+    tops: lines.map((r) => r.top),
     cut: lines.filter((r) => r.top < lane.top - 1 || r.bottom > lane.bottom + 1).map((r) => r.text),
     onPicture: parts.filter((r) => r.top < end - 0.5 && r.bottom > top).map((r) => `${r.text} ${Math.round(end - r.top)}px`),
     offScreen: parts.filter((r) => r.bottom > innerHeight + 0.5 || r.left < 0 || r.right > innerWidth).map((r) => r.text),

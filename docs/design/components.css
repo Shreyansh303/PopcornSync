@@ -351,9 +351,12 @@ img, svg { display: block; }
 /* The picture rectangle. JS sets --pic-top and --pic-h from the video's aspect ratio. */
 .player__picture { position: absolute; left: 0; right: 0; top: var(--pic-top, 16.5cqh); height: var(--pic-h, 67cqh); z-index: var(--z-video); }
 .player__dim { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: var(--z-scrim); }
-/* Subtitles sit in the bottom 20% of the picture. Nothing else may go there except the control bar. */
-.subtitle { position: absolute; left: 0; right: 0; z-index: var(--z-subtitles); text-align: center; color: var(--color-subtitle); font-weight: 600; line-height: 1.2; text-shadow: var(--shadow-subtitle); --sub-scale: var(--subtitle-size-m); font-size: calc(var(--pic-h, 67cqh) * var(--sub-scale)); top: calc(var(--pic-top, 16.5cqh) + var(--pic-h, 67cqh) * 0.86 - 1em); }
+/* Subtitles look and stand as in VLC: Arial, white, a thin black edge, a half dark shadow; the last line
+   ends a tenth of a 16:9 picture's height above the bottom of the window. Under a wide movie that is in
+   the black bar; in a very tall window they stay near the picture. Nothing else may go where they are. */
+.subtitle { --subs-h: max(var(--pic-h, 67cqh), var(--pic-w, 100cqw) * 9 / 16); --subs-rest: max(var(--subs-h) * 0.1, 100cqh - var(--pic-top, 16.5cqh) - var(--pic-h, 67cqh) - var(--subs-h) * 0.085); position: absolute; left: 0; right: 0; bottom: var(--subs-rest); z-index: var(--z-subtitles); text-align: center; color: var(--color-subtitle); font-family: var(--font-subtitle); font-weight: 400; line-height: 1.053; text-shadow: var(--edge-subtitle); filter: var(--shadow-subtitle); font-size: calc(var(--subs-h) * var(--sub-scale, var(--subtitle-size-m))); }
 .subtitle--s { --sub-scale: var(--subtitle-size-s); } .subtitle--l { --sub-scale: var(--subtitle-size-l); } .subtitle--xl { --sub-scale: var(--subtitle-size-xl); }
+.subtitle--box { line-height: 1.2; filter: none; }
 .subtitle--box span { background: rgba(0,0,0,.75); text-shadow: none; padding: 0 .25em; }
 .scrim-top { position: absolute; left: 0; right: 0; top: 0; height: 150px; background: var(--scrim-top); z-index: var(--z-scrim); }
 .scrim-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; background: var(--scrim-bottom); z-index: var(--z-scrim); }

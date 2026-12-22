@@ -162,7 +162,7 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
 }
 
 /**
- * Sets --pic-top and --pic-h on the stage from the video's own shape (the movie's, until the video says),
+ * Sets --pic-top, --pic-h and --pic-w on the stage from the video's own shape (the movie's, until the video says),
  * so that everything drawn over the picture is placed against the picture and not the window.
  */
 /** From this width on, the controls and the chat fit beside each other under the picture. */
@@ -181,6 +181,7 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
       const p = pictureIn(el.clientWidth, el.clientHeight, shape);
       el.style.setProperty('--pic-top', `${p.top}px`);
       el.style.setProperty('--pic-h', `${p.height}px`);
+      el.style.setProperty('--pic-w', `${p.width}px`);
       const bar = el.clientHeight - p.top - p.height;
       const room = linesInBar(bar);
       el.toggleAttribute('data-bar', room !== null);

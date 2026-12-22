@@ -1,7 +1,7 @@
 // The watching screen (docs/design/screens.md, 4): the picture in the one full-screen container, never
 // the bare video, and over it the controls, the note, chat, subtitles, the voice chips and the state
 // cards. H and S belong to the panels; everything else on the keyboard is handled here.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { isTextField } from '../../chat/keys.ts';
 import { realClock } from '../../net/channel.ts';
 import { Holder, STEP_MS } from '../../subs/keys.ts';
@@ -14,6 +14,7 @@ import { t } from '../strings.ts';
 import { cardFor } from '../watch/Cards.tsx';
 import { Controls, type Control } from '../watch/Controls.tsx';
 import { pictureOf } from '../../media/hdrPicture.ts';
+import { SIZE_FRACTION } from '../../subs/settings.ts';
 import { useNotes, usePicture, useSync, useUnreadTitle, useVoice } from '../watch/hooks.ts';
 import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import type { Seats } from '../watch/model.ts';
@@ -384,7 +385,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
       onPointerMove={moved} onPointerDown={() => hide.current?.activity()}
       onFocus={(e) => focusIn(e.target as HTMLElement)}
       onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
-      <div ref={stage} className="player__stage">
+      <div ref={stage} className="player__stage" style={{ '--sub-scale': SIZE_FRACTION[prefs.size] } as CSSProperties}>
         <div ref={holder} className="player__video" />
         <Subtitles subs={night.subs} position={parts.position} prefs={prefs} />
         {card?.dim && <div className="player__dim" />}

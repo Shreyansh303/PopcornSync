@@ -143,9 +143,10 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
      and the controls stand beside it (chat-beside), so that it stays there when they come and go;
    - in the free middle of the controls' buttons (data-gap), when they show and there is no room beside
      them, or the pointer is on them: nothing moves away from under it;
-   - with no bar, over the picture on the right, 16 px above the subtitle zone, never up into the notes.
+   - with no bar, over the picture on the right, 16 px above the subtitle zone and above two lines of subtitles (also when the controls lift them),
+     never up into the notes.
    Only whole messages show: the lane fills from the bottom, and what does not fit wraps out of sight. */
-.layer-chat { --lines: 4; right: 40px; width: min(400px, calc(100% - 80px)); max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 16px - 140px); align-items: stretch; gap: 4px; pointer-events: none; }
+.layer-chat { --lines: 4; --subs-h: max(var(--pic-h), var(--pic-w) * 9 / 16); --over: max(100cqh - var(--pic-top) - var(--pic-h) * 0.8 + 16px, max(var(--subs-h) * 0.1, 100cqh - var(--pic-top) - var(--pic-h) - var(--subs-h) * 0.085, var(--controls-h, 78px) + 30px) + var(--subs-h) * var(--sub-scale) * 2.4 + 8px); right: 40px; bottom: var(--over); width: min(400px, calc(100% - 80px)); max-height: calc(100cqh - var(--over) - 140px); align-items: stretch; gap: 4px; pointer-events: none; }
 .layer-chat > form { pointer-events: auto; }
 .layer-chat .chat-lane { width: 100%; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; align-items: flex-start; gap: 1px 0; min-height: 0; overflow: hidden; }
 /* The dark edge round the letters keeps them readable over any picture; on black it does not show. */
@@ -164,15 +165,16 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .chat-write .chat-send { width: 32px; height: 30px; }
 .chat-line--say { color: var(--color-text-muted); font-size: 15px; }
 .chat-line--say.is-problem { color: var(--color-rose); }
-:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat { z-index: calc(var(--z-controls) + 1); --lines: var(--bar-lines); --under: min(14px, calc(var(--bar) * 0.15)); bottom: var(--under); max-height: calc(var(--bar) - var(--under) - 2px); }
+:is(.player:not(.has-controls), .chat-beside) [data-bar] { --under: min(14px, calc(var(--bar) * 0.15)); --subs-chat: calc(var(--chat-h, 0px) + var(--under) + 6px); }
+:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat { z-index: calc(var(--z-controls) + 1); --lines: var(--bar-lines); bottom: var(--under); max-height: calc(var(--bar) - var(--under) - 2px); }
 :is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat.is-writing { --lines: var(--bar-lines-writing); }
 .player:not(.has-controls) [data-bar-thin] .is-writing .chat-lane { display: none; }
 .chat-beside .controls { right: 480px; }
 .player.has-controls:not(.chat-beside) [data-bar][data-gap] .layer-chat { --lines: 1; right: calc(var(--gap-right) + 16px); bottom: 22px; width: min(460px, calc(var(--gap-w) - 32px)); min-height: 44px; max-height: 44px; justify-content: center; gap: 0; z-index: calc(var(--z-controls) + 1); }
 .player.has-controls:not(.chat-beside) [data-bar][data-gap] :is(.is-writing .chat-lane, .chat-line--say:not(:only-child)) { display: none; }
-/* Subtitles: one line sits where the design puts it, more grow upward; never off the picture. Above the
-   control bar while it shows. */
-.player .subtitle { top: auto; bottom: max(calc(100cqh - var(--pic-top) - var(--pic-h) * 0.95), var(--subs-floor, 0px)); min-height: calc(var(--pic-h) * 0.09 + 1em); padding: 0 5%; pointer-events: none; overflow-wrap: anywhere; white-space: pre-line; }
+/* Subtitles: where the design puts them, more lines grow upward. Above the control bar while it shows, and
+   above the chat in the black bar when that is taller than the room under them. */
+.player .subtitle { bottom: max(var(--subs-rest), var(--subs-floor, 0px), var(--subs-chat, 0px)); padding: 0 5%; pointer-events: none; overflow-wrap: anywhere; white-space: pre-line; }
 .player .subtitle p { margin: 0; }
 .player.has-controls { --subs-floor: calc(var(--controls-h, 78px) + 30px); }
 /* The controls, above the subtitles. */

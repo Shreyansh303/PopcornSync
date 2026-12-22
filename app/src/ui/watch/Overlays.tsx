@@ -1,9 +1,9 @@
 // What is drawn over the picture besides the controls: subtitles, the top bar with the two voice chips,
 // the note, the microphone help (D12) and the shortcut list (D19). All of it is placed against the
 // picture (--pic-top, --pic-h) and keeps out of its bottom 20%, the subtitles' own.
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SubsSession } from '../../subs/session.ts';
-import { SIZE_FRACTION, type SubsSettings } from '../../subs/settings.ts';
+import type { SubsSettings } from '../../subs/settings.ts';
 import type { Cue } from '../../subs/srt.ts';
 import { Icon } from '../icons.tsx';
 import { t, type StringKey } from '../strings.ts';
@@ -29,7 +29,7 @@ export function Subtitles({ subs, position, prefs }: { subs: SubsSession; positi
   }, [subs, prefs.on]);
   if (!cues.length) return null;
   return (
-    <div className={prefs.box ? 'subtitle subtitle--box' : 'subtitle'} style={{ '--sub-scale': SIZE_FRACTION[prefs.size] } as CSSProperties}>
+    <div className={prefs.box ? 'subtitle subtitle--box' : 'subtitle'}>
       {cues.map((c, i) => (
         <p key={`${c.start}-${c.end}-${i}`} dir="auto">
           <span>
