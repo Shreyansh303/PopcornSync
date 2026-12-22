@@ -297,6 +297,25 @@ describe('Room: reconnects never mix up requests', () => {
     expect(w.bytes).toEqual(w104);
   });
 
+  it('a room that is left stays left, whatever the other side is doing at that moment', async () => {
+    // The viewer lost the link and comes back on a new one while the host, who has not noticed, leaves.
+    for (let after = 1900; after <= 2200; after += 20) {
+      const t = setup({ latencyMs: 40 });
+      const host = t.join('Ann', 'host', PASS, 'movie-night', 'aaaaaaaaaaaaaaaa');
+      const viewer = t.join('Bo', 'viewer', PASS, 'movie-night', 'bbbbbbbbbbbbbbbb');
+      await t.clock.until(() => host.linked && viewer.linked, 10_000);
+      t.hub.cutOneSide(t.sigOf.get('Bo')!);
+      await t.clock.run(after);
+      void host.leave();
+      const again = t.join('Ann', 'host', PASS, 'movie-night', 'aaaaaaaaaaaaaaaa');
+      await t.clock.run(30_000);
+      expect([after, host.phase, t.hub.memberCount]).toEqual([after, 'left', 2]);
+      const s = record(viewer);
+      await t.clock.run(20_000);
+      expect([again.phase, viewer.phase, s['link-lost']]).toEqual(['connected', 'connected', undefined]);
+    }
+  });
+
   it('a cut only one side notices: the other gets link-lost before link-restored, and its queue is dropped', async () => {
     const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5 });
     const host = t.join('Ann', 'host');

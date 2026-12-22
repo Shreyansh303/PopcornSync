@@ -448,6 +448,8 @@ export class Room {
     const main = this.main;
     this.setPhase('left');
     this.saveSeat(null); // leaving on purpose: a later visit is not a reload
+    // A link still being made must not come up while the bye goes out: it would bring the room back to life.
+    for (const e of [...this.entries.values()]) if (e !== main) e.link.close('left the room');
     if (main?.link.linked) {
       main.link.sendBye();
       // Let the bye leave before the channels close and trystero announces the leave.
@@ -836,6 +838,10 @@ export class Room {
   }
 
   private onLinked(entry: Entry): void {
+    if (this.hasLeft()) {
+      entry.link.close('left the room');
+      return;
+    }
     const peer = entry.link.peer!;
     entry.serial = ++this.linkSerial;
     this.main = entry;
