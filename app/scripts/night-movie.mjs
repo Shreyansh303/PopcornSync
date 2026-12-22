@@ -206,6 +206,8 @@ async function main() {
   await viewer.evaluate(() => {
     window.fullCalls = 0;
     window.fullErrors = [];
+    window.keysSeen = [];
+    window.addEventListener('keydown', (e) => window.keysSeen.push(`${e.key} ${e.isTrusted} ${document.hasFocus()}`), true);
     const real = Element.prototype.requestFullscreen;
     Element.prototype.requestFullscreen = function (...a) {
       window.fullCalls++;
@@ -217,7 +219,7 @@ async function main() {
   });
   await viewer.keyboard.press('f');
   await sleep(2000);
-  const full = await viewer.evaluate(() => [document.fullscreenElement?.classList.contains('player') ?? false, window.fullCalls, window.fullErrors, document.querySelector('.layer-notes')?.textContent]);
+  const full = await viewer.evaluate(() => [document.fullscreenElement?.classList.contains('player') ?? false, window.fullCalls, window.fullErrors, window.keysSeen, document.hasFocus(), document.querySelector('.layer-notes')?.textContent]);
   check('and on the other after its next key', full[0], full.slice(1));
   await sleep(3000);
   const both = [host, viewer];
