@@ -181,6 +181,18 @@ jobs:
         timeout-minutes: 4
         run: node scripts/alone-check.mjs "$RUNNER_TEMP/clip-720.mkv" "$RUNNER_TEMP/clip-1080.mkv" "$RUNNER_TEMP/clip.mkv"
 
+      # The HDR picture as the page converts it (src/media/hdrPicture.ts): that Chrome on macOS takes the
+      # plain label and hands over the bare numbers, and that the greys come out right. Pictures in the artifact.
+      - name: The HDR picture, converted by the page (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_HEADLESS=0 OUT="$RUNNER_TEMP/e2e/picture" TABLE=1 \
+            node scripts/picture-check.mjs 10 40 | tee "$RUNNER_TEMP/e2e/picture-check.log" \
+            || { grep '^FAIL' "$RUNNER_TEMP/e2e/picture-check.log" | cut -c1-600 | sed 's/^/::error title=picture-check::/'; exit 1; }
+
       # The designed app, an evening with the 720p clip: invite, join, choose, ready, Start, the end of the
       # movie, nothing left on the viewer's disk, "Copy details", "Watch again".
       - name: A movie night to its end (headed Chrome)

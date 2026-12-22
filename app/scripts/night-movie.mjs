@@ -78,6 +78,25 @@ const frames = (page) => page.evaluate(() => {
   return { total: q.totalVideoFrames, dropped: q.droppedVideoFrames };
 });
 
+const picture = (page) => page.evaluate(() => window.popcornNight.report().player?.picture ?? null);
+
+/** Every kind of run ends with this: an HDR movie is converted by the page, frame by frame, and nothing complained. */
+async function finish(host, viewer) {
+  if (process.env.SHOTS) {
+    fs.mkdirSync(process.env.SHOTS, { recursive: true });
+    for (const [who, page] of [['host', host], ['viewer', viewer]]) {
+      await page.bringToFront();
+      await controls([page], true);
+      await page.screenshot({ path: path.join(process.env.SHOTS, `night-${who}.png`) });
+    }
+  }
+  const both = [await picture(host), await picture(viewer)];
+  if (both.every((p) => p && p.state !== 'no HDR movie')) {
+    check('the HDR picture is converted on both, without missing frames', both.every((p) => p.state === 'converting' && p.drawn > 50 && p.missed <= Math.max(5, p.drawn * 0.02)), both);
+  }
+  check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+}
+
 /** 20 s as the screen is: the gap, and each laptop's frames. */
 async function stretch(name, host, viewer) {
   const before = [await frames(host), await frames(viewer)];
@@ -515,7 +534,7 @@ async function main() {
   });
   if (overLine) {
     await (lineMode ? overTheLine : skipping ? skips : cuts)(host, viewer);
-    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    await finish(host, viewer);
     return;
   }
   await viewer.keyboard.press('f');
@@ -526,12 +545,12 @@ async function main() {
   const both = [host, viewer];
   if (jumping) {
     await jumps(host, viewer);
-    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    await finish(host, viewer);
     return;
   }
   if (toTheEnd) {
     await theEnd(host, viewer);
-    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    await finish(host, viewer);
     return;
   }
   await controls(both, true);
@@ -551,7 +570,7 @@ async function main() {
   await inSync('after the reload', host, viewer, 10);
   const pos = await host.evaluate(() => window.popcornSync.stats().positionSec);
   check('further on, not from the beginning', pos > 30, Math.round(pos));
-  check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+  await finish(host, viewer);
 }
 
 const watchdog = setTimeout(async () => {

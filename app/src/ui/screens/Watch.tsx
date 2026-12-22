@@ -13,6 +13,7 @@ import type { Night, NightSnapshot } from '../night/engine.ts';
 import { t } from '../strings.ts';
 import { cardFor } from '../watch/Cards.tsx';
 import { Controls, type Control } from '../watch/Controls.tsx';
+import { pictureOf } from '../../media/hdrPicture.ts';
 import { useNotes, usePicture, useSync, useUnreadTitle, useVoice } from '../watch/hooks.ts';
 import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import type { Seats } from '../watch/model.ts';
@@ -74,8 +75,10 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   useEffect(() => {
     const el = holder.current;
     if (!el || !video) return;
-    el.append(video);
-    return () => video.remove();
+    // An HDR movie comes with a canvas that lies over it (media/hdrPicture.ts).
+    const nodes = pictureOf(video)?.nodes ?? [video];
+    el.append(...nodes);
+    return () => nodes.forEach((n) => n.remove());
   }, [video]);
 
   // The page went full screen in the lobby, with Start or "I'm ready" (Lobby.tsx), and stays. If it is not

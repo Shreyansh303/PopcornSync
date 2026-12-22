@@ -22,6 +22,7 @@ import { opfsRoot } from '../../viewer/opfs.ts';
 import { ViewerCache } from '../../viewer/cache.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
+import { HdrPicture, pictureOf } from '../../media/hdrPicture.ts';
 import { measureSpeed } from './speed.ts';
 import { standInDeps } from './standin.ts';
 
@@ -32,6 +33,7 @@ function video(): HTMLVideoElement {
   const v = document.createElement('video');
   v.playsInline = true;
   v.disablePictureInPicture = true;
+  new HdrPicture(v); // pictureOf(v) from here on
   return v;
 }
 
@@ -70,12 +72,16 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
           durationSec: () => player.durationSec,
           seekTo: (sec) => player.seekTo(sec),
           needsBps: (pos) => Math.max(bitrate / 8, upcomingBps(header.windows, pos) ?? 0),
-          dispose: () => player.dispose(),
-          report: () => player.report(),
+          dispose: () => {
+            player.dispose();
+            pictureOf(el)?.dispose();
+          },
+          report: () => ({ ...player.report(), picture: pictureOf(el)?.stats() }),
         };
         return { ok: true, movie };
       } catch (e) {
         player.dispose();
+        pictureOf(el)?.dispose();
         const kind = e instanceof PlayerError ? e.kind : null;
         const reason = kind === 'hevc' || kind === 'hdr' ? 'cant' : kind === 'audio' ? 'audio' : 'unreadable';
         return { ok: false, reason, durationSec: null, width: null, height: null, channels: p.channels };
@@ -110,8 +116,11 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
           return mergeRanges(windows.flatMap((w, i): [number, number][] => (s.source.cached(i) ? [[w.startSec, w.startSec + w.durationSec]] : [])));
         },
         storage: () => s.cache.stats(),
-        dispose: () => s.leave(),
-        report: () => s.stats(),
+        dispose: () => {
+          s.leave();
+          pictureOf(el)?.dispose();
+        },
+        report: () => ({ ...s.stats(), picture: pictureOf(el)?.stats() }),
         disk: cacheDisk(s.cache, () => needBytes(facts.bitrate, spaceBytes())),
       };
       return movie;

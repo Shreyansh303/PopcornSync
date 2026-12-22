@@ -11,6 +11,7 @@
 //
 // All times are on the MSE timeline (movie time + offsetSec) unless a name says "movie".
 import { PlayerError } from './errors.ts';
+import { pictureOf } from './hdrPicture.ts';
 import { type StreamHeader, audioMimeType, videoMimeType } from './streamHeader.ts';
 import { type AppendedWindow, type TimeRange, bufferedEndAt, bytesAhead, intersectRanges, rangesToRemove, shouldProduce } from './planner.ts';
 
@@ -181,7 +182,7 @@ export class MseSink {
   /** Appends the init segments from the header (once; they are valid for every position). */
   async appendInit(): Promise<void> {
     if (this.inits) return;
-    if (!(await this.append(this.vsb!, this.h.initVideo, null))) return;
+    if (!(await this.append(this.vsb!, pictureOf(this.video)?.init(this.h) ?? this.h.initVideo, null))) return;
     if (!(await this.append(this.asb!, this.h.initAudio, null))) return;
     this.inits = true;
   }

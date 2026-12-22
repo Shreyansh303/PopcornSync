@@ -4,7 +4,7 @@
 import { parseAdts } from './aac.ts';
 import type { ByteSource } from './byteSource.ts';
 import { readWindow } from './demux.ts';
-import { type HdrSei, type HvcC, NAL, type SpsInfo, hevcCodecString, parseHdrSei, parseHvcC, parseSps, splitLengthPrefixed } from './hevc.ts';
+import { type HdrSei, type HvcC, NAL, type SpsInfo, hevcCodecString, parseHdrSei, parseHvcC, parseSps, splitLengthPrefixed, withoutRepeatedSets } from './hevc.ts';
 import { type MkvInfo, type MkvTrack, MkvError, readMkvInfo } from './mkv.ts';
 import { initSegment, mediaSegment } from './mp4.ts';
 import { type PlannedWindow, audioAlignStep, planWindows } from './planner.ts';
@@ -259,7 +259,9 @@ export class Remuxer {
     const t0 = performance.now();
     if (!this.hdr.masteringDisplay && r.video[0]) parseHdrSei(splitLengthPrefixed(r.video[0].data, this.plan.hvcC.lengthSize), this.hdr);
 
-    const frames = r.video.map((f) => ({ pts: this.videoTs(f.time), keyframe: f.keyframe, data: f.data }));
+    const { arrays, lengthSize } = this.plan.hvcC;
+    const sets = arrays.flatMap((a) => a.nalus);
+    const frames = r.video.map((f) => ({ pts: this.videoTs(f.time), keyframe: f.keyframe, data: f.keyframe ? withoutRepeatedSets(f.data, sets, lengthSize) : f.data }));
     const endPts = this.videoTs(w.end);
     const fallback = Math.round(this.plan.frameDurationMs);
     let run = videoRun(frames, endPts, this.delay, fallback);

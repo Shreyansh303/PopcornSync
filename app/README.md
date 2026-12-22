@@ -149,6 +149,11 @@ The invite never says the other person is here: asking would mean joining, which
 - **Engine** (`engine.ts`): one `Night` per joined room, outside React. It owns voice, chat, subtitles, the player or viewer, the streamer and `WatchTogether`, and disposes them on leaving, a new room and another tab taking over. Its browser parts are passed in (`browser.ts`), so the tests use fake ones.
 - **Reloads.** A viewer comes straight back to the movie. A host loses the file and is asked for it again; both carry on where the viewer was. In the lobby a host's reload clears the movie. If both reload at once, both are in the lobby.
 - **Files**: MKV with HEVC video and AC-3 or E-AC-3 audio. Dolby Vision without an HDR10 base layer is refused.
+- **HDR on an ordinary screen.** Chrome shows HDR10 exactly by the numbers (203 nits is white), and a night scene mastered for a TV in a dark room comes out black: in one of a real movie half the picture is under 0.05 nits, 0 or 1 of 255. So the page converts it itself, on both laptops:
+  - `media/plainVideo.ts` gives the init segment an ordinary colour label (`colr` and the SPS in `hvcC`), so Chrome leaves the numbers alone; `withoutRepeatedSets` (`hevc.ts`) takes the parameter sets out of the keyframes, whose label would win. Nothing of the picture is encoded again.
+  - `media/hdrPicture.ts` draws each new frame (`requestVideoFrameCallback`) with WebGL 2 on a canvas over the `<video>`; `media/tone.ts` is the curve: BT.2390 roll-off to white at 203 nits, gamma 2.4, and up to twice the light in the shadows, as in a movie's ordinary version. Under 1 ms a frame.
+  - Chrome converts as before when there is no WebGL 2, when the screen shows HDR itself (not on a Mac: every Mac says so), or when the frames keep their HDR label. If the graphics card drops out, the video shows with a filter until the canvas is back. `popcornNight.report().player.picture` says which.
+  - `scripts/picture-check.mjs` compares both conversions on a real movie, and the greys with `tone.ts`.
 - **Full screen** needs a press on that laptop: the one who pressed Start gets it at once, the other on their next key or click.
 
 #### For T22 and T23
@@ -221,6 +226,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
 - `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. With `cut`: the line goes dead for each of `CUTS` seconds. `DIST=<folder>` runs another build, for before and after.
+- `MOVIE_PATH=... node scripts/picture-check.mjs [seconds ...]` (port 4215): the HDR picture, about 20 seconds; `OUT=<folder>` saves Chrome's and the page's picture of each moment.
 - `node scripts/link-check.mjs`: how much gets through over the pretend lines, with the lanes or without (`LANES=0`).
 
 All but the last are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
@@ -234,6 +240,7 @@ All but the last are headless, use the real signaling relays and decide for them
 | `media/byteSource.ts` | `ByteSource` (read a byte range): `BlobByteSource` for a File, `HttpByteSource` for the test hook. |
 | `media/ebml.ts`, `mkv.ts`, `demux.ts` | EBML and Matroska parsing: header, Tracks, Cues, clusters read by byte range. |
 | `media/hevc.ts`, `aac.ts`, `mp4.ts`, `remux.ts` | hvcC, SPS and HDR SEI, ADTS, fMP4 boxes and sample runs. |
+| `media/tone.ts`, `plainVideo.ts`, `hdrPicture.ts` | HDR on an ordinary screen: the curve, the plain label, the canvas over the video. |
 | `media/planner.ts` | Keyframe-aligned windows (about 4 s) and the buffer ahead/behind math. Pure. |
 | `media/pipeline.ts` | DOM-free `openMovie` and `Remuxer`: windows in, fMP4 segments out. |
 | `media/recyclingEncoder.ts`, `ffmpegAudio.ts` | The ffmpeg.wasm audio encoder: one worker recycled every 60 runs, with watchdogs. |
@@ -1729,7 +1736,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
   WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes), `watch-check.mjs voice`
   (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `subs` (at most 5 minutes) on 1080p and 720p clips, which the
-  runner can decode twice, then `subs-check.mjs` (at most 3 minutes) and `chat-check.mjs` (at most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
+  runner can decode twice, `picture-check.mjs` on the 4K clip, then `subs-check.mjs` (at most 3 minutes) and `chat-check.mjs` (at most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
 
 ## Chat
 

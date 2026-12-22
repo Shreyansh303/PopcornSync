@@ -99,6 +99,21 @@ export function unescapeRbsp(nal: Uint8Array): Uint8Array {
   return out.subarray(0, o);
 }
 
+/** Puts the emulation prevention bytes in: the opposite of unescapeRbsp(). */
+export function escapeRbsp(rbsp: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  let zeros = 0;
+  for (const b of rbsp) {
+    if (zeros >= 2 && b <= 3) {
+      out.push(3);
+      zeros = 0;
+    }
+    out.push(b);
+    zeros = b === 0 ? zeros + 1 : 0;
+  }
+  return Uint8Array.from(out);
+}
+
 export class BitReader {
   private readonly buf: Uint8Array;
   private bit = 0;
@@ -107,6 +122,10 @@ export class BitReader {
   }
   get bitsLeft(): number {
     return this.buf.length * 8 - this.bit;
+  }
+  /** Bits read so far. */
+  get at(): number {
+    return this.bit;
   }
   u(n: number): number {
     let v = 0;
@@ -145,6 +164,8 @@ export interface SpsInfo {
   transferCharacteristics?: number;
   matrixCoeffs?: number;
   fullRange?: boolean;
+  /** Where the three colour bytes start: bits into the unescaped NAL. */
+  colourAt?: number;
   sarWidth?: number;
   sarHeight?: number;
 }
@@ -264,6 +285,7 @@ export function parseSps(nal: Uint8Array): SpsInfo {
     r.skip(3); // video_format
     info.fullRange = r.u(1) === 1;
     if (r.u(1)) {
+      info.colourAt = r.at;
       info.colourPrimaries = r.u(8);
       info.transferCharacteristics = r.u(8);
       info.matrixCoeffs = r.u(8);
@@ -286,6 +308,41 @@ export const NAL = { VPS: 32, SPS: 33, PPS: 34, PREFIX_SEI: 39 } as const;
 
 export function nalType(nal: Uint8Array): number {
   return (nal[0] >> 1) & 0x3f;
+}
+
+/**
+ * A sample without the parameter sets that the hvcC already has. In an 'hvc1' track they belong only
+ * there, but many MKVs repeat them in every keyframe, and the decoder then takes the colour label of
+ * those over the init segment's (see plainVideo.ts). One that is different is kept: the picture needs it.
+ */
+export function withoutRepeatedSets(sample: Uint8Array, known: Uint8Array[], lengthSize = 4): Uint8Array {
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const keep: Uint8Array[] = [];
+  let dropped = 0;
+  let from = 0;
+  for (let p = 0; p + lengthSize <= sample.length; ) {
+    let len = 0;
+    for (let i = 0; i < lengthSize; i++) len = len * 256 + sample[p + i];
+    const end = p + lengthSize + len;
+    if (len === 0 || end > sample.length) return sample; // not what it should be: leave it alone
+    const nal = sample.subarray(p + lengthSize, end);
+    const type = nalType(nal);
+    if (type >= NAL.VPS && type <= NAL.PPS && known.some((k) => same(k, nal))) {
+      if (p > from) keep.push(sample.subarray(from, p));
+      from = end;
+      dropped += end - p;
+    }
+    p = end;
+  }
+  if (!dropped) return sample;
+  if (from < sample.length) keep.push(sample.subarray(from));
+  const out = new Uint8Array(sample.length - dropped);
+  let at = 0;
+  for (const part of keep) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }
 
 /** Splits a length-prefixed sample into NAL units. */
