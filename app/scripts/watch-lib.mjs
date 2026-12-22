@@ -50,11 +50,7 @@ async function newWindow(first) {
   const all = await browser.newBrowserCDPSession();
   const opened = context.waitForEvent('page');
   await all.send('Target.createTarget', { url: 'about:blank', newWindow: true, browserContextId: targetInfo.browserContextId });
-  const page = await opened;
-  const cdp = await context.newCDPSession(page);
-  const { windowId } = await cdp.send('Browser.getWindowForTarget');
-  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: 500, top: 60 } });
-  return page;
+  return opened;
 }
 
 export const getBrowserParts = () => ({ browser, context });
@@ -354,6 +350,7 @@ export async function setup(opts = {}) {
 
   // viewer: join, start watching (joins at the host's state)
   const viewer = early ?? (opts.windows ? await newWindow(host) : await context.newPage());
+  if (opts.windows) await sideBySide(host, viewer);
   watchPage(viewer, 'viewer');
   await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
   await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');
@@ -370,6 +367,19 @@ export async function setup(opts = {}) {
   await installMonitor(host);
   await installMonitor(viewer);
   return { host, viewer, context };
+}
+
+/** Neither window over the other, so that both are drawn alike. */
+async function sideBySide(host, viewer) {
+  const { width, height } = await host.evaluate(() => ({ width: screen.availWidth, height: screen.availHeight }));
+  for (const [page, left] of [[host, 0], [viewer, Math.floor(width / 2)]]) {
+    const cdp = await context.newCDPSession(page);
+    const { windowId } = await cdp.send('Browser.getWindowForTarget');
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left, top: 0, width: Math.floor(width / 2), height } });
+    const { bounds } = await cdp.send('Browser.getWindowForTarget');
+    (result.windows ??= []).push(bounds);
+    await cdp.detach();
+  }
 }
 
 /** The host presses Play; waits until both move. Returns the wall ms. */
