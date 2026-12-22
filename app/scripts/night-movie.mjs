@@ -3,9 +3,10 @@
 // shown, with them hidden, and with the bare picture (everything over it taken away), the viewer
 // reloads, and 10 s more. Chrome's fake microphone only. Run after `npm run build`:
 //
-//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner]
+//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end]
 //
-// The argument says who hosts. SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
+// The first argument says who hosts. With `end`, instead of the measuring: the last seconds of the
+// movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
 // although Chrome reports the HDR picture as unsupported. About two and a half minutes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,6 +17,7 @@ import { absStats } from './watch-stats.mjs';
 import { root, sample, sleep, writeFakeVoice } from './watch-lib.mjs';
 
 const hosting = process.argv[2] === 'joiner' ? 'joiner' : 'maker';
+const toTheEnd = process.argv.includes('end');
 const port = Number(process.env.E2E_PORT ?? 4203);
 const base = `http://localhost:${port}/`;
 const app = `${base}?ui=1${process.env.E2E_HDR === 'ignore' ? '&hdr=ignore' : ''}`;
@@ -82,6 +84,59 @@ async function controls(pages, shown) {
   for (const page of pages) {
     check(`the controls are ${shown ? 'shown' : 'hidden'}`, (await page.evaluate(() => Boolean(document.querySelector('.controls') && !document.querySelector('.controls').closest('.is-hidden')))) === shown);
   }
+}
+
+/** Every file in this browser's own storage for the site, with its size. */
+const stored = (page) => page.evaluate(async () => {
+  const files = [];
+  const walk = async (dir, at) => {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'directory') await walk(h, `${at}${name}/`);
+      else files.push([at + name, (await h.getFile()).size]);
+    }
+  };
+  await walk(await navigator.storage.getDirectory(), '');
+  return files;
+});
+
+async function theEnd(host, viewer) {
+  const title = (await night(host)).movie;
+  await until('parts of the movie are on the viewer’s disk', async () => (await stored(viewer)).reduce((n, f) => n + f[1], 0) > 5e6);
+  await host.bringToFront();
+  await host.locator('.seek').focus();
+  await host.keyboard.press('End');
+  await is('the end screen on the host', host, (s) => s.stage === 'ended', 40_000);
+  await is('and on the viewer', viewer, (s) => s.stage === 'ended', 10_000);
+  await is('the viewer has deleted the movie', viewer, (s) => s.deleted, 15_000);
+  await is('and the host knows', host, (s) => s.deleted, 5000);
+  const left = await stored(viewer);
+  check('nothing is left on the viewer’s disk', left.length === 0, left.length);
+  if (process.env.SHOTS) for (const [who, page] of [['host', host], ['viewer', viewer]]) await page.screenshot({ path: path.join(process.env.SHOTS, `end-${who}.png`) });
+
+  for (const [who, page] of [['host', host], ['viewer', viewer]]) {
+    await page.evaluate(() => {
+      window.copied = '';
+      navigator.clipboard.writeText = async (text) => void (window.copied = text);
+    });
+    await page.locator('.topbar button').last().click();
+    const button = page.locator('[data-details]');
+    if (!(await button.isVisible().catch(() => false))) await page.getByRole('tab', { name: /room/i }).click();
+    await button.click();
+    const text = await page.evaluate(() => window.copied);
+    const key = await page.evaluate(() => JSON.parse(localStorage.getItem('popcornsync.room')).key);
+    const bad = [key, '.mkv', '.srt', title?.title ?? 'no title', path.basename(process.env.MOVIE_PATH), os.userInfo().username, ...Object.values(os.networkInterfaces()).flat().map((n) => n.address)]
+      .filter((w) => w && text.toLowerCase().includes(w.toLowerCase()));
+    if (/\b(Ann|Bo)\b/i.test(text)) bad.push('a name'); // whole words: "channels" has one in it
+    check(`"Copy details" on the ${who} has numbers and nothing private`, text.includes('stage=ended') && text.split('\n').length > 20 && bad.length === 0, [text.split('\n').length, bad.length]);
+    if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `details-${who}.txt`), text);
+    await page.keyboard.press('Escape');
+  }
+
+  await host.bringToFront();
+  await host.getByRole('button', { name: 'Watch again', exact: true }).click();
+  await until('"Watch again" plays it on both, from the beginning', async () => (await moving(host)) && (await moving(viewer)) && (await host.evaluate(() => window.popcornSync.stats().positionSec)) < 30, 40_000);
+  await sleep(3000);
+  await inSync('the second time', host, viewer, 5);
 }
 
 async function main() {
@@ -166,6 +221,11 @@ async function main() {
   check('and on the other after its next key', full[0], full.slice(1));
   await sleep(3000);
   const both = [host, viewer];
+  if (toTheEnd) {
+    await theEnd(host, viewer);
+    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    return;
+  }
   await controls(both, true);
   const shown = await stretch('controls shown', host, viewer);
   await controls(both, false);

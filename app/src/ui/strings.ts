@@ -461,6 +461,47 @@ export const STRINGS = {
   'lost.waiting': 'Waiting for {name}', // not in microcopy.md
   'friend.title': 'Waiting for {name}', // not in microcopy.md
   'friend.body': 'The movie is not running on {name}’s laptop yet. It may still be loading there.', // not in microcopy.md
+  // The end of the movie (F1, F2)
+  'end.title': 'That’s a wrap',
+  'end.summary': 'You watched it together, {length}, and sent each other {count} messages.',
+  'end.summaryOne': 'You watched it together, {length}, and sent each other 1 message.', // not in microcopy.md
+  'end.summaryNoChat': 'You watched it together, {length}.',
+  'end.summaryAlone': 'The movie has ended. It runs {length}.', // not in microcopy.md: "together" is said only when it was seen
+  'end.another': 'Pick another movie',
+  'end.again': 'Watch again',
+  'end.deletedThem': 'The parts of the movie on {name}’s laptop have been deleted.',
+  'end.deletedYou': 'The parts of the movie on this laptop have been deleted.',
+  'end.viewerHint': '{name} can pick another movie or play this one again. You’ll see it here.',
+  'end.stay': 'Stay and talk',
+  'stamp.seen': 'Seen',
+
+  // Warnings (D16, D16b) and a full disk (D17)
+  'battery.low': 'Battery at {percent}%. Plug in: if this laptop sleeps, the movie stops for {name} too.',
+  'battery.ok': 'OK',
+  'hidden.back': 'Welcome back. Keep this tab open while you watch: the movie plays to {name} from here.',
+  'hidden.start': 'Keep this tab open and your laptop awake while you watch: the movie plays from here.',
+  'tab.hostHidden': '{name} is watching. Keep this tab open',
+  'storage.title': 'This laptop is full',
+  'storage.body': 'The movie needs about {need} free here to keep playing smoothly, and there’s {free}. Empty the Recycle Bin or delete a few large files, then try again. Paused for both of you.',
+  'storage.bodyMac': 'The movie needs about {need} free here to keep playing smoothly, and there’s {free}. Empty the Bin or delete a few large files, then try again. Paused for both of you.',
+  'storage.bodyAgain': 'The movie couldn’t be saved on this laptop. Delete a few large files, then try again. Paused for both of you.', // not in microcopy.md: space is there when looked at
+  'storage.host': '{name}’s laptop is out of space. Paused until they free some up.',
+  'storage.retry': 'Try again',
+
+  // An unexpected error (F7). The words say "should": what a reload brings back cannot be promised.
+  'crash.title': 'PopcornSync stopped working',
+  'crash.body': 'Something unexpected went wrong on this page. Reload it: that should bring you back to {name} and the movie.',
+  'crash.bodyHost': 'Something unexpected went wrong on this page. Reload it, then choose the movie file again to carry on with {name}.', // not in microcopy.md
+  'crash.bodyRoom': 'Something unexpected went wrong on this page. Reload it: that should bring you back to your room.', // not in microcopy.md
+  'crash.bodyPage': 'Something unexpected went wrong on this page. Reload it to try again.', // not in microcopy.md
+  'crash.reload': 'Reload',
+  'crash.copy': 'Copy details',
+  'crash.copied': 'Details copied. They don’t include your chat or names.',
+  'crash.copyFailed': 'Couldn’t copy. Select the text below and copy it.', // not in microcopy.md
+  'crash.details': 'Details', // not in microcopy.md
+  'details.title': 'Something not working?', // not in microcopy.md
+  'details.hint': 'A technical report for whoever looks after this site. It has no chat, names, movie name or room key.', // not in microcopy.md
+
   'chat.hintWatching': 'Enter to send. Esc to close. The movie keeps playing.', // chat.hint; the lobby’s has no movie
 } as const;
 

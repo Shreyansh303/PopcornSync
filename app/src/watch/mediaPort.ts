@@ -37,6 +37,8 @@ export interface MediaTarget {
 export interface MediaPortOptions {
   /** play() was refused (autoplay policy: the page needs a click first). */
   onPlayRefused?: (e: unknown) => void;
+  /** Something besides the element keeps it from going on (a full disk). Call recheck() when it changes. */
+  blocked?: () => boolean;
 }
 
 /** Events after which `waiting` may have changed. */
@@ -64,7 +66,7 @@ export class MediaPort implements PlayerPort {
 
   get waiting(): boolean {
     const m = this.media;
-    return m.seeking || m.readyState < CAN_PLAY;
+    return m.seeking || m.readyState < CAN_PLAY || (this.opts.blocked?.() ?? false);
   }
 
   /** The picture is moving: playing, not seeking and with data. */
@@ -120,6 +122,10 @@ export class MediaPort implements PlayerPort {
   onWaitingChange(fn: (waiting: boolean) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  recheck(): void {
+    this.check();
   }
 
   dispose(): void {

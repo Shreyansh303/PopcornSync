@@ -14,8 +14,11 @@ import { initialState, isRunning } from '../../sync/state.ts';
 import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
 import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPort.ts';
+import type { LogEntry } from '../../net/log.ts';
+import type { DiskShort, ViewerDisk } from '../evening/disk.ts';
+import { Repeats, type ErrorSource } from '../evening/errors.ts';
 import { WatchTogether } from '../../watch/together.ts';
-import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage } from './messages.ts';
+import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage, type Summary } from './messages.ts';
 import { cleanTitle, type Failure, type FileFacts, type FailureReason } from './movie.ts';
 import { NightShare, type NightRoom } from './share.ts';
 
@@ -25,6 +28,12 @@ export const SPEED_MARGIN = 1.15;
 const TICK_MS = 250;
 const POS_EVERY_MS = 2000;
 const VIEWER_RETRY_MS = 3000;
+/** A viewer's player that fails this often within FAILS_MS is not going to work on this page; a host's, one less. */
+export const VIEWER_FAILS = 5;
+export const HOST_FAILS = 3;
+export const FAILS_MS = 180_000;
+/** The other side's position older than this: they are not watching. */
+const PEER_SEEN_MS = 6000;
 
 /** A movie file as picked, dropped or served by the test hook. */
 export interface MovieFile {
@@ -38,6 +47,8 @@ export interface PlayerHandle extends MediaTarget {
   /** An HTMLVideoElement in the browser. */
   readonly video: MediaLike;
   dispose(): void | Promise<void>;
+  /** Numbers about the player, for "Copy details" (only what is on its list is used). */
+  report?(): unknown;
 }
 
 export interface HostMovie extends PlayerHandle {
@@ -53,6 +64,8 @@ export interface ViewerMovie extends PlayerHandle {
   held?(): [number, number][];
   /** What the viewer's cache holds and may hold (Settings, "Storage"). */
   storage?(): { bytes: number; capBytes: number };
+  /** The disk filling up (D17). */
+  disk?: ViewerDisk;
 }
 
 export type Opened = { ok: true; movie: HostMovie } | ({ ok: false; reason: FailureReason } & FileFacts);
@@ -75,6 +88,12 @@ export interface NightDeps {
   micGranted(): Promise<boolean>;
   /** Watching began (checks hook in here); returns the undo. */
   watching?(together: WatchTogether): () => void;
+  /** At the end: whether nothing of the movie is left in this browser's storage. */
+  cleared?(): Promise<boolean>;
+  /** The room's numbers and its log, for "Copy details". */
+  network?(): { room: unknown; log: readonly LogEntry[] };
+  /** A player failed (`stopped`: again and again, the page can't go on). */
+  failed?(error: unknown, source: ErrorSource, stopped: boolean): void;
   dispose?(): void;
 }
 
@@ -116,6 +135,18 @@ export interface NightSnapshot {
   mic: MicState | null;
   muted: boolean;
   subs: SubsView;
+  /** At the end: what may be said about the evening; null when unknown. */
+  summary: Summary | null;
+  /** At the end: the parts of the movie on the viewer's laptop are gone, checked there. */
+  deleted: boolean;
+  /** At the end, the host: the movie can be played again right away. */
+  canWatchAgain: boolean;
+  /** This laptop's disk is full (the viewer). */
+  full: DiskShort | null;
+  /** "Try again" is looking. */
+  retrying: boolean;
+  /** The host: the viewer's disk is full. */
+  theirFull: boolean;
   /** Goes up when a player or a sync session is replaced: read parts() again. */
   parts: number;
 }
@@ -138,6 +169,9 @@ interface Watch {
   unhook: (() => void) | null;
   /** Host: press play for both once both are there. */
   autoPlay: boolean;
+  /** Viewer: the disk is full; the movie waits. */
+  full: DiskShort | null;
+  offDisk: (() => void) | null;
 }
 
 const BLANK_SIDE = { ready: false, can: null, pos: null, playing: null, testing: false, speed: null };
@@ -184,6 +218,19 @@ export class Night {
   private needPress = false;
   private posAt = 0;
   private micChecked = false;
+  /** Host: how long both have been watching since Start. */
+  private togetherMs = 0;
+  private tickedAt = 0;
+  /** The chat messages there were at Start; null when this page didn't see the start, or chat was deleted. */
+  private chatAtStart: Set<string> | null = null;
+  private retrying = false;
+  /** Viewer's players being opened or closed. */
+  private readonly leaving = new Set<Promise<unknown>>();
+  /** The show whose leftovers were looked for, and whether there are none. */
+  private cleanedFor = '';
+  private clean = false;
+  private readonly viewerFails = new Repeats(VIEWER_FAILS, FAILS_MS);
+  private readonly hostFails = new Repeats(HOST_FAILS, FAILS_MS);
 
   constructor(room: NightRoom, seat: Seat, deps: NightDeps) {
     this.room = room;
@@ -199,6 +246,7 @@ export class Night {
       room.events.on('taken-over', () => this.dispose()),
       every(this.clock, TICK_MS, () => this.tick()),
     );
+    if (this.chat) this.offs.push(this.chat.events.on('cleared', () => (this.chatAtStart = null)));
     if (this.voice) this.offs.push(this.voice.events.on('change', () => this.publish()));
     this.reconcile();
   }
@@ -340,6 +388,51 @@ export class Night {
     this.share.put('show', { id: newId(), host: show.host, movie: show.movie, open: show.open });
   }
 
+  /** The end screen's way back: only from there, so that a late press never takes back a new choice. */
+  leaveEnd(): void {
+    if (this.stage === 'ended') this.backToLobby();
+  }
+
+  /** The host, at the end: the same movie from the beginning, for both. */
+  watchAgain(): void {
+    const show = this.share.state.show;
+    if (this.disposed || !this.snapshot.canWatchAgain || !show || !this.local) return;
+    const id = newId();
+    this.share.put('show', { id, host: this.seat, movie: show.movie, open: this.local.open });
+    this.share.put('stage', { stage: 'starting', of: id, starter: this.seat });
+  }
+
+  /** D17, "Try again": the movie goes on once there is room. */
+  retryStorage(): void {
+    const w = this.watch;
+    const disk = w?.role === 'viewer' ? (w.handle as ViewerMovie | null)?.disk : undefined;
+    if (this.disposed || !w || !disk || !w.full || this.retrying) return;
+    this.retrying = true;
+    this.publish();
+    const done = (short: DiskShort | null) => {
+      this.retrying = false;
+      if (this.disposed || this.watch !== w) return this.publish();
+      w.full = short;
+      w.port?.recheck();
+      this.reconcile();
+    };
+    void disk.retry().then(done, () => done(w.full));
+  }
+
+  /** What "Copy details" is made from. Holds private things: only details.ts's list leaves it. */
+  diagnostics() {
+    const w = this.watch;
+    const chat = this.chat;
+    return {
+      night: this.snapshot,
+      network: this.deps.network?.() ?? null,
+      sync: w?.together?.stats() ?? null,
+      player: (w?.handle ?? this.local?.movie)?.report?.() ?? null,
+      voice: this.voice?.stats() ?? null,
+      chat: chat ? { ...chat.stats(), linked: chat.linked, storageFailed: chat.storageFailed } : null,
+    };
+  }
+
   /** C6: the host has read the warning. */
   streamAnyway(): void {
     this.dismissedSlow = this.share.state.show?.id ?? '';
@@ -447,6 +540,8 @@ export class Night {
 
   private hostPlayerFailed(player: HostMovie | null): void {
     if (this.disposed || !player || this.local?.movie !== player) return;
+    this.deps.failed?.(new Error('host player'), 'player', this.hostFails.add(this.clock.now()));
+    if (this.disposed) return;
     if (this.stage === 'lobby') {
       this.failure = { reason: 'unreadable', fileName: this.local.name, durationSec: null, width: null, height: null, channels: null };
       this.dropLocal();
@@ -465,11 +560,15 @@ export class Night {
       return;
     }
     this.reconciling = true;
-    do {
-      this.again = false;
-      this.step();
-    } while (this.again && !this.disposed);
-    this.reconciling = false;
+    // An error on the way must not leave the engine stuck for good.
+    try {
+      do {
+        this.again = false;
+        this.step();
+      } while (this.again && !this.disposed);
+    } finally {
+      this.reconciling = false;
+    }
     this.publish();
   }
 
@@ -500,7 +599,8 @@ export class Night {
     if (!this.local && !this.checking) this.before = null;
     // Hosting without the file (after a reload): say so.
     if (role === 'host' && !this.local && !this.checking && show?.movie && this.share.synced) {
-      if (shared === 'lobby' || shared === 'ended') this.share.put('show', { id: newId(), host: this.seat, movie: null, open: '' });
+      // At the end the screen stays through a reload: nothing needs the file until the lobby.
+      if (shared === 'lobby') this.share.put('show', { id: newId(), host: this.seat, movie: null, open: '' });
       else if (show.open) this.share.put('show', { id: show.id, host: show.host, movie: show.movie, open: '' });
     }
 
@@ -518,6 +618,41 @@ export class Night {
     this.follow(shared);
     this.syncWatch(role);
     this.syncTest(role, shared);
+    this.tellViewerState(role);
+  }
+
+  /** The viewer's full disk and clean-up, said to the host (and a word left from before a reload, unsaid). */
+  private tellViewerState(role: Role): void {
+    const show = this.share.state.show;
+    if (role !== 'viewer' || !show || !this.share.synced) return;
+    const mine = this.side(this.seat);
+    const full = this.watch?.full ?? null;
+    const cleared = this.stage === 'ended' && this.clean && this.cleanedFor === show.id;
+    const said = mine?.full ?? null;
+    if (said?.need === full?.need && said?.free === full?.free && Boolean(mine?.cleared) === cleared) return;
+    this.putSide({ full, cleared });
+  }
+
+  /** At the end: once the viewer's player is gone, look whether anything of the movie is left. */
+  private cleanUp(showId: string): void {
+    if (this.cleanedFor === showId) return;
+    this.cleanedFor = showId;
+    this.clean = false;
+    void Promise.allSettled([...this.leaving])
+      .then(() => this.deps.cleared?.() ?? false)
+      .then(
+        (clean) => {
+          if (this.disposed || this.cleanedFor !== showId) return;
+          this.clean = clean;
+          this.reconcile();
+        },
+        () => {},
+      );
+  }
+
+  private track(p: Promise<unknown>): void {
+    this.leaving.add(p);
+    void p.catch(() => {}).finally(() => this.leaving.delete(p));
   }
 
   /** Without asking: only where the microphone was allowed before. */
@@ -567,6 +702,8 @@ export class Night {
       this.stopWatch();
       this.stage = 'countdown';
       this.countdownEnd = this.clock.now() + COUNTDOWN_MS;
+      this.togetherMs = 0;
+      this.chatAtStart = this.chat ? new Set(this.chat.messages().map((m) => m.id)) : null;
     } else if (shared === 'watching') {
       // A reload or a late join comes straight to the movie.
       if (idle) {
@@ -581,11 +718,15 @@ export class Night {
     const active = this.stage === 'countdown' || this.stage === 'watching';
     const usable = show?.movie && show.open && (role === 'host' ? this.local?.open === show.open : this.side(this.seat)?.can === true);
     const key = usable ? `${role}|${show.open}` : '';
-    // At the end the players stay as they are.
-    if (this.stage === 'ended' && this.watch?.key === key) return;
+    // At the end the players go, and with the viewer's everything it stored. The host keeps its file open.
+    if (this.stage === 'ended') {
+      this.stopWatch();
+      if (role === 'viewer' && show) this.cleanUp(show.id);
+      return;
+    }
     if (this.watch && this.watch.key !== key) this.stopWatch();
     if (!key || !active || this.watch || (role === 'viewer' && this.clock.now() < this.retryAt)) return;
-    const watch: Watch = { key, role, handle: null, port: null, together: null, unhook: null, autoPlay: role === 'host' };
+    const watch: Watch = { key, role, handle: null, port: null, together: null, unhook: null, autoPlay: role === 'host', full: null, offDisk: null };
     this.watch = watch;
     if (role === 'host') {
       // Carrying on after the file was chosen again: from where the other person was.
@@ -596,13 +737,13 @@ export class Night {
       return;
     }
     let early: WatchTogether | null = null;
-    void this.deps.openViewer(
+    const opening = this.deps.openViewer(
       show!.movie!,
       (message) => this.viewerFailed(watch, message),
       (i, phase) => early?.noteAppend(i, phase),
     ).then(
       (movie) => {
-        if (this.watch !== watch) return void movie.dispose();
+        if (this.watch !== watch) return movie.dispose();
         this.playerError = null;
         this.attachSync(watch, movie, null);
         early = watch.together;
@@ -610,11 +751,13 @@ export class Night {
       },
       (e: unknown) => this.viewerFailed(watch, e instanceof Error ? e.message : String(e)),
     );
+    this.track(opening);
   }
 
   private attachSync(watch: Watch, handle: PlayerHandle, resumeSec: number | null): void {
     watch.handle = handle;
     watch.port = new MediaPort(handle.video, handle, {
+      blocked: () => watch.full !== null,
       onPlayRefused: (e) => {
         // A pause right after a play cuts it off: that is not Chrome asking for a press.
         if ((e as { name?: string } | null)?.name === 'AbortError') return;
@@ -632,6 +775,13 @@ export class Night {
     watch.unhook = this.deps.watching?.(watch.together) ?? null;
     this.voice?.setMovieElement(handle.video as unknown as { volume: number });
     this.partsVersion++;
+    if (watch.role !== 'viewer') return;
+    watch.offDisk = (handle as ViewerMovie).disk?.onFull((short) => {
+      if (this.watch !== watch) return;
+      watch.full = short;
+      watch.port?.recheck();
+      this.reconcile();
+    }) ?? null;
   }
 
   private stopWatch(): void {
@@ -640,12 +790,13 @@ export class Night {
     this.needPress = false;
     this.playerError = null;
     if (!w) return;
+    w.offDisk?.();
     w.unhook?.();
     w.together?.dispose();
     w.port?.dispose();
     w.handle?.video.pause();
     // The host's player is kept for the next start; the viewer's goes, with its cache.
-    if (w.role === 'viewer') void w.handle?.dispose();
+    if (w.role === 'viewer' && w.handle) this.track(Promise.resolve(w.handle.dispose()));
     this.voice?.setMovieElement(null);
     this.partsVersion++;
   }
@@ -653,6 +804,9 @@ export class Night {
   private viewerFailed(watch: Watch, message: string): void {
     if (this.disposed || this.watch !== watch) return;
     this.stopWatch();
+    // A link that is down is not this page's player failing.
+    this.deps.failed?.(new Error(message), 'player', this.room.linked && this.viewerFails.add(this.clock.now()));
+    if (this.disposed) return;
     this.playerError = message;
     this.retryAt = this.clock.now() + VIEWER_RETRY_MS;
     this.publish();
@@ -682,10 +836,24 @@ export class Night {
     return this.local ? this.local.movie.needsBps(this.watch?.port?.position() ?? 0) : null;
   }
 
+  /** Chat messages since Start that both laptops have. */
+  private messagesSince(): number | null {
+    const before = this.chatAtStart;
+    const chat = this.chat;
+    if (!before || !chat) return null;
+    return chat.messages().filter((m) => !before.has(m.id) && (!chat.isMine(m) || m.delivered)).length;
+  }
+
   private tick(): void {
     if (this.disposed) return;
     const now = this.clock.now();
     const w = this.watch;
+    const since = Math.min(2000, now - this.tickedAt);
+    this.tickedAt = now;
+    if (this.stage === 'watching' && w?.role === 'host' && w.port?.moving && w.together) {
+      const age = w.together.peerAgeMs;
+      if (age !== null && age < PEER_SEEN_MS) this.togetherMs += since;
+    }
     if (this.stage === 'countdown' && now >= this.countdownEnd) {
       this.stage = 'watching';
       const show = this.share.state.show;
@@ -701,7 +869,9 @@ export class Night {
       }
       if (w.role === 'host' && !w.autoPlay && t.session.view.phase === 'ended' && this.sharedStage() === 'watching') {
         const stage = this.share.state.stage!;
-        this.share.put('stage', { stage: 'ended', of: stage.of, starter: stage.starter });
+        const length = this.share.state.show?.movie?.durationSec ?? 0;
+        const sum: Summary = { together: length > 0 && this.togetherMs >= length * 500, messages: this.messagesSince() };
+        this.share.put('stage', { stage: 'ended', of: stage.of, starter: stage.starter, sum });
       }
       // Where the viewer is, so a host who reloads can carry on from there.
       if (w.role === 'viewer' && t.syncLinked && t.stats().clockReady) {
@@ -771,6 +941,12 @@ export class Night {
       waitingForFile: !host && lost && !show!.open ? { resumeSec } : null,
       playerError: this.playerError,
       needPress: this.needPress,
+      summary: this.stage === 'ended' ? (stageReg?.sum ?? null) : null,
+      deleted: this.stage === 'ended' && (host ? Boolean(theirs?.cleared) : this.clean && this.cleanedFor === show?.id),
+      canWatchAgain: this.stage === 'ended' && host && this.local !== null && synced && theirs?.can !== false,
+      full: this.watch?.full ?? null,
+      retrying: this.retrying,
+      theirFull: host && Boolean(theirs?.full),
       mic: voice?.mic ?? null,
       muted: voice?.muted ?? false,
       subs: this.subs.view(),
@@ -804,6 +980,12 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   waitingForFile: null,
   playerError: null,
   needPress: false,
+  summary: null,
+  deleted: false,
+  canWatchAgain: false,
+  full: null,
+  retrying: false,
+  theirFull: false,
   mic: null,
   muted: false,
   subs: { file: null, offsetMs: 0, problem: null },

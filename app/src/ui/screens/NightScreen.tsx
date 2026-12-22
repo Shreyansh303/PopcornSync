@@ -8,6 +8,8 @@ import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
 import { PanelsContext, SidePanel, usePanelStore } from './Panels.tsx';
 import { WatchScreen } from './Watch.tsx';
+import { EndScreen } from '../evening/EndScreen.tsx';
+import { useCare } from '../evening/useCare.ts';
 
 const nothing = () => () => {};
 
@@ -81,10 +83,13 @@ export function NightScreen({ night, onRename, ...lobby }: LobbyProps & { night:
   const watching = night && (snapshot.stage === 'watching' || snapshot.stage === 'ended');
   // ---- Chat history and settings (T23) ----
   const panels = usePanelStore();
+  // ---- Warnings and the screen kept awake (T24) ----
+  const care = useCare(night, snapshot, name);
   const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, onNewRoom: lobby.onNewRoom, onRename };
   return (
     <PanelsContext.Provider value={{ ...panels, ...data }}>
-      {watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} />
+      {night && snapshot.stage === 'ended' && !snapshot.needFile ? <EndScreen night={night} snapshot={snapshot} name={name} record={lobby.record} session={lobby.session} />
+        : watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} care={care} />
         : (
           <div className={panels.open ? 'beside has-panel' : 'beside'}>
             <LobbyScreen {...lobby} night={night} snapshot={snapshot} choose={choose} onPanel={(p) => (p === 'shortcuts' ? lobby.onPanel?.(p) : panels.toggle(p))} />

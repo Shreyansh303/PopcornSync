@@ -6,13 +6,14 @@ import type { Night, NightSnapshot } from '../night/engine.ts';
 import { Icon } from '../icons.tsx';
 import type { Choose } from '../screens/Marquee.tsx';
 import { t } from '../strings.ts';
+import { StorageCard } from '../evening/StorageCard.tsx';
 import type { SyncNow } from './hooks.ts';
 
 /**
  * A card. A blocking one (role alertdialog) takes the focus when it appears, on the button marked
  * data-autofocus or on itself, but never out of a text field: a message half typed stays where it is.
  */
-function Card({ role, title, icon, children, actions, small }: {
+export function Card({ role, title, icon, children, actions, small }: {
   role: 'status' | 'alert' | 'alertdialog';
   title?: string;
   icon?: ReactNode;
@@ -77,9 +78,6 @@ export function cardFor({ night, s, now, name, choose, hasVideo }: CardsProps): 
   if (s.waitingForFile) {
     return card('theirFile', <Card role="status" actions={leave}>{body(t('file.viewer', { name, time: formatTime(s.waitingForFile.resumeSec) }))}</Card>);
   }
-  if (s.stage === 'ended') {
-    return card('ended', <Card role="alertdialog" actions={<button type="button" className="btn btn--primary btn--sm" data-autofocus onClick={() => night.backToLobby()}>{t('watch.backToLobby')}</button>} />, false);
-  }
   if (s.playerError) return card('error', <Card role="alert" actions={leave}>{body(t('watch.playerError'))}</Card>);
   if (!hasVideo) return card('loading', <Card role="status" actions={leave}>{body(t('watch.loading'))}</Card>);
 
@@ -102,6 +100,8 @@ export function cardFor({ night, s, now, name, choose, hasVideo }: CardsProps): 
       <Card role="status" title={t('reconnect.title', { name })} icon={spinner}>{body(t('reconnect.body', { name, time: formatTime(now.at) }))}</Card>
     ));
   }
+  // ---- A full disk (D17, T24) ----
+  if (s.full || s.theirFull) return card('storage', <StorageCard night={night} s={s} name={name} leave={leave} />);
   if (now.trouble === 'friend') {
     return card('friend', (
       <Card role="status" title={t('friend.title', { name })} icon={spinner}

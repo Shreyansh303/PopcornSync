@@ -16,6 +16,8 @@ import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import type { Seats } from '../watch/model.ts';
 import { Help, MicHelp, Notes, Subtitles, TopBar, type Chip } from '../watch/Overlays.tsx';
 import { AutoHide } from '../watch/timing.ts';
+import { CareNote } from '../evening/CareNote.tsx';
+import type { Care } from '../evening/useCare.ts';
 import { LobbyChat } from './LobbyChat.tsx';
 import type { Choose } from './Marquee.tsx';
 import { SidePanel } from './Panels.tsx';
@@ -23,7 +25,7 @@ import { SidePanel } from './Panels.tsx';
 /** Keys that never stand for "go on". */
 const NOT_A_PRESS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
-export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose }) {
+export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose; care: Care }) {
   const name = peerName || t('invite.stubTitle');
   const player = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -327,7 +329,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
     toggleFull,
   };
   const top = visible || (card !== null && card.dim) || micHelp;
-  const idle = !visible && s.stage === 'watching' && card === null && !help && !chatOpen && !panels.open;
+  const idle = !visible && s.stage === 'watching' && card === null && !help && !chatOpen && !panels.open && !care.battery && !care.note;
 
   return (
     <div ref={player} className={`player${visible ? ' has-controls' : ''}${idle ? ' is-idle' : ''}`} tabIndex={-1}
@@ -346,6 +348,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
           {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
             : wanted && !full && !s.needFile && <p className="player__line">{t('watch.fullscreenHint')}</p>}
           {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
+          {/* Battery and hidden tab (T24). */}
+          <CareNote care={care} name={name} />
         </Notes>
         {night.chat && <LobbyChat watching historyOpen={panels.open === 'history'} chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => { setChatOpen(false); player.current?.focus(); }} />}
         {controls && (

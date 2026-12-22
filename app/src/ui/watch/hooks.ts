@@ -12,6 +12,7 @@ import type { MediaLike } from '../../watch/mediaPort.ts';
 import type { WatchTogether } from '../../watch/together.ts';
 import type { NightSnapshot } from '../night/engine.ts';
 import { t } from '../strings.ts';
+import { PAGE_TITLE } from '../evening/title.ts';
 import { pictureIn, split, syncNote, troubleOf, type Seats, type Trouble } from './model.ts';
 import { countdown, DETAIL_MS, Grace, NoteSlot, type ShownNote } from './timing.ts';
 
@@ -183,7 +184,7 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
 export function useUnreadTitle(chat: ChatSession | null, movie: string, name: string) {
   useEffect(() => {
     if (!chat) return;
-    const title = document.title;
+    const title = PAGE_TITLE;
     let count = 0;
     const off = chat.events.on('popup', (m) => {
       if (!document.hidden || chat.isMine(m)) return;

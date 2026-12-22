@@ -2,6 +2,8 @@
 // without anything Chrome could decode). On a local server only, and only when the page's script set
 // window.popcornStandIn before it loaded: the file is still checked for real, then an empty box that
 // keeps time takes the place of the video.
+import { ViewerCache } from '../../viewer/cache.ts';
+import { cacheDisk } from '../evening/disk.ts';
 import type { MediaLike } from '../../watch/mediaPort.ts';
 import type { HostMovie, MovieFile, NightDeps, ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
@@ -9,12 +11,18 @@ import { probe } from './movie.ts';
 declare global {
   interface Window {
     /** speed: what the connection test reports, bytes per second. size: the picture's, width and height.
-        noViewer: the viewer's player fails to start. A box with data-starved has no data to play. */
-    popcornStandIn?: { speed: number; size?: [number, number]; noViewer?: boolean };
+        noViewer: the viewer's player fails to start. A box with data-starved has no data to play.
+        duration: the movie's length, seconds. cache: the viewer stores made-up windows in the real cache,
+        so that a disk can fill and be emptied. */
+    popcornStandIn?: { speed: number; size?: [number, number]; noViewer?: boolean; duration?: number; cache?: boolean };
   }
 }
 
-const DURATION_SEC = 600;
+const duration = () => window.popcornStandIn?.duration ?? 600;
+/** What the stand-in viewer's cache writes, and how often, and the space its disk is taken to need. */
+const WINDOW_BYTES = 200_000;
+const WINDOW_EVERY_MS = 300;
+const NEED_BYTES = 4_000_000;
 
 const size = (): [number, number] => window.popcornStandIn?.size ?? [3840, 2160];
 
@@ -65,7 +73,7 @@ function player() {
   return {
     video,
     offsetSec: () => 0,
-    durationSec: () => DURATION_SEC,
+    durationSec: duration,
     seekTo: (sec: number) => {
       video.currentTime = sec;
     },
@@ -83,7 +91,7 @@ export function standInDeps(real: NightDeps): NightDeps {
       const [width, height] = size();
       const movie: HostMovie = {
         ...player(),
-        facts: { durationSec: DURATION_SEC, width, height, frameRate: 24, bitrate, hdr: p.hdr, channels: p.channels, videoCodec: 'hvc1.2.4.L150.B0', audioCodec: 'mp4a.40.2' },
+        facts: { durationSec: duration(), width, height, frameRate: 24, bitrate, hdr: p.hdr, channels: p.channels, videoCodec: 'hvc1.2.4.L150.B0', audioCodec: 'mp4a.40.2' },
         needsBps: () => bitrate / 8,
       };
       return { ok: true, movie };
@@ -93,7 +101,22 @@ export function standInDeps(real: NightDeps): NightDeps {
       if (window.popcornStandIn?.noViewer) throw new Error('stand-in: no player');
       const p = player();
       // Ten seconds on either side of the picture, as a cache would have.
-      return { ...p, leadSec: () => 10, held: () => [[Math.max(0, p.video.currentTime - 10), p.video.currentTime + 30]] as [number, number][] } satisfies ViewerMovie;
+      const movie = { ...p, leadSec: () => 10, held: () => [[Math.max(0, p.video.currentTime - 10), p.video.currentTime + 30]] as [number, number][] } satisfies ViewerMovie;
+      if (!window.popcornStandIn?.cache) return movie;
+      const cache = await ViewerCache.open();
+      const stream = '5a'.repeat(16);
+      // All far ahead of the playhead: nothing a full disk could give up.
+      cache.setStream(stream, Array.from({ length: 5000 }, (_, i) => ({ startSec: 1000 + i, durationSec: 1 })) as never);
+      let next = 0;
+      const timer = setInterval(() => void cache.put(stream, next++, new Uint8Array(WINDOW_BYTES)), WINDOW_EVERY_MS);
+      return {
+        ...movie,
+        disk: cacheDisk(cache, () => NEED_BYTES),
+        dispose: () => {
+          clearInterval(timer);
+          return cache.close();
+        },
+      };
     },
     measure: async () => window.popcornStandIn?.speed ?? null,
   };

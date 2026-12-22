@@ -14,6 +14,9 @@
 //   write cut short never reads back as a window.
 // - Disk full, a quota error or any other write failure switches the cache to memory for good, with
 //   `degraded` set and a 'degraded' event. Playback never sees the error.
+// - A full disk (a quota error) first gives up what has been watched and tries the write once more. Still
+//   full: memory as above, and a 'full' event. probe() then measures what can be stored, and resume()
+//   goes back to the disk. Nothing is written again until resume().
 // - Sessions: each open cache holds a Web Lock (popcornsync.viewer-cache.<session>) for the page's life
 //   (without Web Locks it answers a BroadcastChannel probe instead, like net/tabs.ts). Opening removes
 //   every other session directory whose lock nobody holds: what a crashed or closed tab left behind.
@@ -29,6 +32,8 @@ export const DEFAULT_DISK_CAP = 1_000_000_000;
 export const DEFAULT_MEMORY_CAP = 256 * 1024 * 1024;
 export const REWIND_MARGIN_SEC = 10;
 const PROBE_MS = 150;
+const PROBE_FILE = 'probe';
+const PROBE_CHUNK = 1_000_000;
 const FILE_RE = /^([0-9a-f]{32})-(\d+)\.w$/;
 const SESSION_RE = /^s-([0-9a-f]{16})$/;
 
@@ -76,6 +81,8 @@ interface Entry {
 
 interface CacheEvents {
   degraded: { reason: string };
+  /** A window could not be stored for want of space. */
+  full: void;
 }
 
 const keyOf = (streamId: string, index: number) => `${streamId}:${index}`;
@@ -115,6 +122,9 @@ export class ViewerCache {
   private releaseLock: (() => void) | null = null;
   private closed = false;
   private degraded: string | null = null;
+  private isFull = false;
+  /** The last failure to make the session directory was for want of space. */
+  private dirFull = false;
   private n = { evictions: 0, skipped: 0, hits: 0, misses: 0, writes: 0 };
   private cleanupResult = { removed: 0, live: 0, unknown: 0, invalidFiles: 0 };
 
@@ -184,7 +194,8 @@ export class ViewerCache {
     try {
       const top = await this.root.getDirectoryHandle(ROOT_DIR, { create });
       this.dir = await top.getDirectoryHandle(`s-${this.sessionId}`, { create });
-    } catch {
+    } catch (e) {
+      this.dirFull = isQuotaError(e);
       return null;
     }
     return this.dir;
@@ -329,8 +340,10 @@ export class ViewerCache {
       return false;
     }
     if (this.storage === 'opfs') {
-      const ok = await this.writeFile(streamId, index, bytes);
-      if (ok) {
+      let wrote = await this.writeFile(streamId, index, bytes);
+      if (wrote === 'full' && (await this.dropWatched())) wrote = await this.writeFile(streamId, index, bytes);
+      if (wrote === 'full') this.outOfSpace();
+      if (wrote === 'ok') {
         this.entries.set(k, { streamId, index, bytes: bytes.length, where: 'disk' });
         this.total += bytes.length;
         this.n.writes++;
@@ -349,11 +362,13 @@ export class ViewerCache {
     return true;
   }
 
-  private async writeFile(streamId: string, index: number, bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  private async writeFile(streamId: string, index: number, bytes: Uint8Array<ArrayBuffer>): Promise<'ok' | 'full' | 'failed'> {
+    this.dirFull = false;
     const dir = await this.sessionDir(true);
     if (!dir) {
+      if (this.dirFull) return 'full';
       this.degrade('OPFS is not usable');
-      return false;
+      return 'failed';
     }
     const name = `${streamId}-${index}.w`;
     let w: Awaited<ReturnType<FileLike['createWritable']>> | null = null;
@@ -362,13 +377,93 @@ export class ViewerCache {
       w = await fh.createWritable();
       await w.write(bytes);
       await w.close(); // commits the whole window at once
-      return true;
+      return 'ok';
     } catch (e) {
       await w?.abort().catch(() => undefined);
       await dir.removeEntry(name).catch(() => undefined);
-      this.degrade(isQuotaError(e) ? `disk full (${(e as Error).message})` : `write failed (${(e as Error)?.message ?? String(e)})`);
-      return false;
+      if (isQuotaError(e)) return 'full';
+      this.degrade(`write failed (${(e as Error)?.message ?? String(e)})`);
+      return 'failed';
     }
+  }
+
+  /** Makes space on a full disk from what will not be asked for again: other streams and what was watched. */
+  private async dropWatched(): Promise<boolean> {
+    const old = [...this.entries.values()].filter((e) => e.where === 'disk' && (this.rank(e)?.[0] ?? 9) <= 1);
+    for (const e of old) {
+      await this.removeEntry(e);
+      this.n.evictions++;
+    }
+    return old.length > 0;
+  }
+
+  private outOfSpace(): void {
+    this.degrade('disk full');
+    if (this.isFull) return;
+    this.isFull = true;
+    this.events.emit('full', undefined);
+  }
+
+  /** Whether a write failed for want of space and resume() has not been called since. */
+  get full(): boolean {
+    return this.isFull;
+  }
+
+  /**
+   * How many of `need` bytes can be stored right now, found by storing them in a file that is removed
+   * again. Less than `need` means the disk (or the browser's allowance) holds no more than about this.
+   */
+  probe(need: number): Promise<number> {
+    const run = this.chain.then(() => this.doProbe(need));
+    this.chain = run.catch(() => undefined);
+    return run.catch(() => 0);
+  }
+
+  private async doProbe(need: number): Promise<number> {
+    if (this.closed) return 0;
+    const dir = await this.sessionDir(true);
+    if (!dir) return 0;
+    let size = need;
+    try {
+      // The second and later rounds are for a browser that only says "full" when the file is committed.
+      while (size >= 1) {
+        let w: Awaited<ReturnType<FileLike['createWritable']>> | null = null;
+        let written = 0;
+        try {
+          w = await (await dir.getFileHandle(PROBE_FILE, { create: true })).createWritable();
+          const chunk = new Uint8Array(Math.min(PROBE_CHUNK, size));
+          while (written < size) {
+            const n = Math.min(chunk.length, size - written);
+            try {
+              await w.write(chunk.subarray(0, n));
+            } catch {
+              break; // a failed write ends the stream: what had gone in is what counts
+            }
+            written += n;
+          }
+          if (written >= size) {
+            await w.close();
+            return size;
+          }
+          await w.abort().catch(() => undefined);
+          return written;
+        } catch {
+          await w?.abort().catch(() => undefined);
+          size = Math.floor((written || size) / 2);
+        }
+      }
+      return 0;
+    } finally {
+      await dir.removeEntry(PROBE_FILE).catch(() => undefined);
+    }
+  }
+
+  /** After a full disk: store on it again. */
+  resume(): void {
+    if (this.closed || !this.root || !this.isFull) return;
+    this.isFull = false;
+    this.degraded = null;
+    this.storage = 'opfs';
   }
 
   private degrade(reason: string): void {

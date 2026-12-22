@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { buildSyntheticMkv } from '../src/test/synthMkv.ts';
+import { intruders } from './subtitle-zone.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4205);
@@ -129,43 +130,6 @@ async function watching({ names = ['Ann', 'Bo'], boInit, ...options } = {}) {
   return { browser, ann, bo, link };
 }
 
-/**
- * What shows in the bottom 20% of the picture besides the subtitles and the control bar: everything in
- * the player that paints something (text, a box, a border, an icon), clipped by what scrolls it.
- * Scrims, the dimming behind a card and the list's dimming are shades, not things; the panel is beside
- * the picture.
- */
-const intruders = (page) => page.evaluate(() => {
-  const stage = document.querySelector('.player__stage');
-  const box = stage.getBoundingClientRect();
-  const top = parseFloat(stage.style.getPropertyValue('--pic-top'));
-  const height = parseFloat(stage.style.getPropertyValue('--pic-h'));
-  const line = box.top + top + height * 0.8;
-  const found = [];
-  for (const el of stage.querySelectorAll('*')) {
-    if (el.closest('.subtitle, .controls, .scrim-top, .scrim-bottom, .player__dim, .player__video, .sr-only') || el.matches('.help-backdrop, .player__card, .player__chrome')) continue;
-    const css = getComputedStyle(el);
-    if (css.visibility === 'hidden' || css.display === 'none') continue;
-    let opacity = 1;
-    let r = el.getBoundingClientRect();
-    let bottom = r.bottom;
-    let visibleTop = r.top;
-    for (let p = el; p && p !== stage; p = p.parentElement) {
-      const c = getComputedStyle(p);
-      opacity *= Number(c.opacity);
-      if (p !== el && c.overflowY !== 'visible') {
-        const clip = p.getBoundingClientRect();
-        bottom = Math.min(bottom, clip.bottom);
-        visibleTop = Math.max(visibleTop, clip.top);
-      }
-    }
-    if (opacity < 0.05 || !r.width || bottom <= visibleTop) continue;
-    const paints = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || /^(svg|input|button|kbd)$/i.test(el.tagName)
-      || css.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(css.borderTopWidth) > 0 || css.boxShadow !== 'none';
-    if (paints && bottom > line + 0.5) found.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class')} +${Math.round(bottom - line)}px`);
-  }
-  return found;
-});
 /** Animations (a slide or a fade in) are over before anything is measured. */
 const clean = async (page, name) => {
   await sleep(500);
@@ -419,11 +383,11 @@ async function keyboard() {
   check('let go, both are there', await until(async () => Math.abs((await sync(bo)).pos - 300) < 8, 5000), (await sync(bo))?.pos);
   check('and the keys are the movie’s again', (await focus(ann)) === 'player', await focus(ann));
 
-  // End ends the movie for both: a card with the way out, the focus on it.
+  // End ends the movie for both: the end screen (ending-check.mjs covers it), the focus on its way out.
   await ann.locator('.seek').focus();
   await ann.keyboard.press('End');
-  check('End ends it, with the way back on both', (await cardSays(ann, 'back to the lobby', 6000)) && (await cardSays(bo, 'back to the lobby', 6000)), await card(ann));
-  check('the focus on it', (await focusIs(ann, 'Back to the lobby')) === true, await focus(ann));
+  check('End ends it, on the end screen for both', (await says(ann, 'Pick another movie', 6000)) && (await says(bo, 'Stay and talk', 6000)), await text(ann));
+  check('the focus on the way on', (await focusIs(ann, 'Pick another movie')) === true, await focus(ann));
 }
 
 async function zones() {
