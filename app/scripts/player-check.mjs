@@ -541,6 +541,28 @@ async function zones() {
     await ann.keyboard.press('Escape');
   }
   await ann.setViewportSize({ width: 1280, height: 720 });
+
+  // A 16:9 file with the black bars in the video: found by looking, and the chat stands in them.
+  await shape(ann, [3840, 2160]);
+  const paint = (from, to) => ann.evaluate(([a, b]) => {
+    const c = (window.popcornStandIn.frame ??= Object.assign(document.createElement('canvas'), { width: 1920, height: 1080 }));
+    const g = c.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 1920, 1080);
+    g.fillStyle = '#5a4a3c';
+    g.fillRect(0, a, 1920, b - a);
+  }, [from, to]);
+  const picture = () => ann.evaluate(() => ['--pic-top', '--pic-h'].map((k) => Math.round(parseFloat(document.querySelector('.player__stage').style.getPropertyValue(k)))));
+  check('bars in the video: none known before a look', (await picture()).join() === '0,720', await picture());
+  await paint(138, 942);
+  check('bars in the video: found', await until(async () => (await picture()).join() === '92,536', 12_000), [await picture(), await ann.evaluate(() => window.popcornNight.bars())]);
+  await say(ann, 'was that the same house');
+  await controlsShow(false);
+  await place('in the bar that is part of the video', 1);
+  await paint(0, 1080);
+  check('bars in the video: forgotten when the picture grows into them', await until(async () => (await picture()).join() === '0,720', 9000), await picture());
+  await clean(ann, 'after the bars went');
+  await ann.evaluate(() => delete window.popcornStandIn.frame);
   await shape(ann, [3840, 1608]);
 
   // The panel beside the picture.

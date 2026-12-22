@@ -13,8 +13,8 @@ declare global {
     /** speed: what the connection test reports, bytes per second. size: the picture's, width and height.
         noViewer: the viewer's player fails to start. A box with data-starved has no data to play.
         duration: the movie's length, seconds. cache: the viewer stores made-up windows in the real cache,
-        so that a disk can fill and be emptied. */
-    popcornStandIn?: { speed: number; size?: [number, number]; noViewer?: boolean; duration?: number; cache?: boolean };
+        so that a disk can fill and be emptied. frame: what the picture shows, for finding bars in it. */
+    popcornStandIn?: { speed: number; size?: [number, number]; noViewer?: boolean; duration?: number; cache?: boolean; frame?: HTMLCanvasElement };
   }
 }
 
@@ -36,6 +36,7 @@ function box(): HTMLDivElement & MediaLike {
   Object.defineProperties(el, {
     videoWidth: { get: () => size()[0] },
     videoHeight: { get: () => size()[1] },
+    frame: { get: () => window.popcornStandIn?.frame },
     currentTime: {
       get: at,
       set: (v: number) => {

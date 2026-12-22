@@ -2,6 +2,8 @@
 // picture is, and the tab's title.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ChatSession } from '../../chat/session.ts';
+import { NO_BARS } from '../../media/bars.ts';
+import { BarWatch } from '../../media/barWatch.ts';
 import { realClock } from '../../net/channel.ts';
 import { NoteBoard } from '../../subs/notes.ts';
 import type { SubsSession } from '../../subs/session.ts';
@@ -162,8 +164,8 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
 }
 
 /**
- * Sets --pic-top, --pic-h and --pic-w on the stage from the video's own shape (the movie's, until the video says),
- * so that everything drawn over the picture is placed against the picture and not the window.
+ * Sets --pic-top, --pic-h and --pic-w on the stage from the video's own shape (the movie's, until the video says)
+ * and the black bars that are part of it, so that everything drawn over the picture is placed against the picture and not the window.
  */
 /** From this width on, the controls and the chat fit beside each other under the picture. */
 const BESIDE_PX = 1160;
@@ -176,9 +178,11 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
+    let bars = NO_BARS; // in the video itself: the picture is what lies between them
     const place = () => {
       const shape = video?.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : width / height;
-      const p = pictureIn(el.clientWidth, el.clientHeight, shape);
+      const whole = pictureIn(el.clientWidth, el.clientHeight, shape);
+      const p = { width: whole.width, top: whole.top + whole.height * bars.top, height: whole.height * (1 - bars.top - bars.bottom) };
       el.style.setProperty('--pic-top', `${p.top}px`);
       el.style.setProperty('--pic-h', `${p.height}px`);
       el.style.setProperty('--pic-w', `${p.width}px`);
@@ -194,10 +198,15 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
     place();
     const watch = new ResizeObserver(place);
     watch.observe(el);
+    const look = video && new BarWatch(video, (found) => {
+      bars = found;
+      place();
+    });
     video?.addEventListener('loadedmetadata', place);
     video?.addEventListener('resize', place);
     return () => {
       watch.disconnect();
+      look?.stop();
       video?.removeEventListener('loadedmetadata', place);
       video?.removeEventListener('resize', place);
     };

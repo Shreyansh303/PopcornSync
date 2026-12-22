@@ -1,5 +1,6 @@
 // The movie night on the real browser: the players, the streamer, voice, chat, and the hooks checks
 // read (window.popcornNight, popcornSync, popcornVoice, popcornChat).
+import { BarWatch, type BarStats } from '../../media/barWatch.ts';
 import { installChatHook } from '../../chat/hook.ts';
 import { startBrowserChat } from '../../chat/index.ts';
 import { HttpByteSource } from '../../media/byteSource.ts';
@@ -175,6 +176,8 @@ export interface NightHook {
   netLog(): readonly LogEntry[];
   /** What the globe in the controls shows. */
   connection(): ReturnType<Night['connection']>;
+  /** The black bars found in the video itself, and what looking for them costs. */
+  bars(): BarStats | null;
   /** Everything measured, and the windows asked for and not here yet: for a check that got stuck. */
   report(): unknown;
 }
@@ -208,6 +211,7 @@ export function createNight(joined: Joined): Night {
     backToLobby: () => night.backToLobby(),
     netLog: () => joined.room.log.entries(),
     connection: () => night.connection(),
+    bars: () => BarWatch.now?.stats() ?? null,
     report: () => ({ ...night.diagnostics(), asked: joined.room.link?.outstanding().map((o) => ({ ...o, ...joined.room.progressOf(o.id) })) ?? [] }),
   };
   const night = new Night(joined.room, joined.role === 'host' ? 'maker' : 'joiner', {
