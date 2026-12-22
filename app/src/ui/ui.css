@@ -123,7 +123,9 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .player__chrome .scrim-bottom { z-index: 5; }
 .player__chrome.is-hidden { opacity: 0; }
 .player__chrome.is-hidden, .player__chrome.is-hidden * { pointer-events: none; }
-.player-top__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Centred by its capitals, not by its line: the marquee fonts keep more room below the letters than above,
+   each its own amount, so the title stood higher than the icon and the names. The padding is for accents. */
+.player-top__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-box: trim-both cap alphabetic; padding-block: .35em; }
 /* The arrow points out of the picture, to the left. */
 .player-exit { flex: none; margin-left: -11px; }
 .player-exit .icon { transform: scaleX(-1); }
@@ -134,7 +136,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .layer-notes { flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .layer-notes .note { max-width: calc(100% - 80px); white-space: normal; transition: opacity 400ms; animation: fade-in var(--dur-slow) var(--ease-out); }
 .layer-notes .note.is-fading { opacity: 0; }
-.note__who { max-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; align-content: center; }
+.note__who { max-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; align-content: center; text-box: trim-both cap alphabetic; }
 @media (prefers-reduced-motion: reduce) { .layer-notes .note { transition: none; } .player__chrome { transition: none; } }
 /* Chat beside the movie: plain lines, no boxes, in the bottom right corner. It has three places:
    - in the black bar under the picture (data-bar), where a wide movie leaves one. The picture never moves,
