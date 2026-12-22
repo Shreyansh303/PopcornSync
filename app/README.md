@@ -1234,14 +1234,15 @@ until leaving, independent of watching. Plain dev UI only (`views/VoicePanel.tsx
 
 - `getUserMedia({ audio: { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true,
   channelCount: 1 } })`, plus `deviceId: { exact }` for a chosen device. The processing applies to the
-  microphone track only; the movie's sound is never processed. `'all'`: see [Echo](#echo). A browser
-  that only knows true/false reads the string as true.
+  microphone track only; the movie's sound is never processed. `'all'` (on a Mac: `true`): see
+  [Echo](#echo). A browser that only knows true/false reads the string as true.
 - States (`MicState`, sent to the other side): `idle`, `asking`, `on`, `blocked` (permission refused:
   the steps from `mic.blockedTitle` / `mic.stepsWindowed` / `mic.steps` and **Try again**; it also
   starts by itself when the permission turns to granted), `no-device` (`mic.none`; starts when one is
   plugged in), `lost` (the track ended, unplugged: asked again at once, falling back to the default
   microphone, then on every device change), `busy` (another app has it, or the hardware failed) and
-  `error`.
+  `error`. A track that ends within 5 s of its start is asked for again without `'all'`, and
+  after three such ends in a row it stops at `error` with **Try again**.
 - Switching device gets the new track first, then `replaceTrack` puts it on the connection (no
   renegotiation), then the old track stops. A failed switch keeps the working microphone. The choice is
   remembered (`popcornsync.voice.mic` in localStorage); a remembered device that is gone falls back to
@@ -1344,6 +1345,10 @@ other person through this side's microphone?
   `[true, false, 'remote-only', 'all']`. `'all'` asks the canceller to remove everything the system
   plays. We ask for `'all'` in getUserMedia, and the track's settings then say `'all'`. It has to be
   asked for at getUserMedia: `applyConstraints` on a live track leaves the setting at `true`.
+- **On a Mac we ask for `true`.** `'all'` needs the "System Audio Recording" permission for Chrome
+  there. Without it getUserMedia still succeeds, but the track ends within moments (macOS 15 on) or has
+  no echo cancellation (macOS 14): [Chromium 479234114](https://issues.chromium.org/issues/479234114).
+  With `true`, what Chrome itself plays is cancelled (the first point), not the sound of other apps.
 - Routing the movie's sound through WebRTC playout (the old way to get it into the reference) was not
   done. It would re-encode the movie's sound as Opus, add a jitter buffer's delay (lip sync), and
   needs SDP changes for stereo. With the two points above it would add nothing.

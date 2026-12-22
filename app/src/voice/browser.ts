@@ -10,6 +10,11 @@ export function browserMediaDevices(): MediaDevicesLike | null {
   return md && typeof md.getUserMedia === 'function' ? (md as unknown as MediaDevicesLike) : null;
 }
 
+/** Whether the system's own sound can go into echo cancellation without a further permission: not on a Mac. */
+export function systemEchoWorks(nav: { platform?: string; userAgentData?: { platform?: string } } = typeof navigator === 'undefined' ? {} : navigator): boolean {
+  return !/^mac/i.test(nav.userAgentData?.platform ?? nav.platform ?? '');
+}
+
 export const browserPermission: PermissionWatch = async () => {
   if (typeof navigator === 'undefined' || !navigator.permissions?.query) return null;
   try {

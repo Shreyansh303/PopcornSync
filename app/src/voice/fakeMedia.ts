@@ -23,10 +23,12 @@ export class FakeTrack implements MicTrack {
   /** The level this microphone "hears" (0..1). */
   level = 0;
   readonly deviceId: string;
+  readonly echo: unknown;
   private readonly ended = new Set<() => void>();
 
-  constructor(deviceId: string) {
+  constructor(deviceId: string, echo: unknown = 'all') {
     this.deviceId = deviceId;
+    this.echo = echo;
   }
 
   stop(): void {
@@ -49,7 +51,7 @@ export class FakeTrack implements MicTrack {
   }
 
   getSettings(): Record<string, unknown> {
-    return { deviceId: this.deviceId, echoCancellation: 'all', noiseSuppression: true, autoGainControl: true };
+    return { deviceId: this.deviceId, echoCancellation: this.echo, noiseSuppression: true, autoGainControl: true };
   }
 
   getCapabilities(): Record<string, unknown> {
@@ -83,7 +85,7 @@ export class FakeMicDevices implements MediaDevicesLike {
     const exact = (c.audio.deviceId as { exact?: string } | undefined)?.exact;
     const dev = exact ? mics.find((d) => d.deviceId === exact) : mics[0];
     if (!dev) throw exact ? named('OverconstrainedError', 'deviceId') : named('NotFoundError', 'Requested device not found');
-    const t = new FakeTrack(dev.deviceId);
+    const t = new FakeTrack(dev.deviceId, c.audio.echoCancellation);
     t.level = this.level;
     this.tracks.push(t);
     return { getAudioTracks: () => [t] };
