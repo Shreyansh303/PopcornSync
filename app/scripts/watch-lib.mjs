@@ -331,7 +331,7 @@ export async function setup(opts = {}) {
   // host: join, play the test movie (sync attaches: the host's player waits for Play)
   const host = await context.newPage();
   watchPage(host, 'host');
-  await host.goto(new URL(`?movie=/__movie&tabs=0${relays}`, BASE_URL).href);
+  await host.goto(new URL(`?dev=1&movie=/__movie&tabs=0${relays}`, BASE_URL).href);
   await joinRoomPanel(host, room, pass, 'Host', 'host');
   await host.getByRole('button', { name: /Play test movie/ }).click();
   for (const t = Date.now(); ; ) {
@@ -355,7 +355,7 @@ export async function setup(opts = {}) {
   // viewer: join, start watching (joins at the host's state)
   const viewer = early ?? (opts.windows ? await newWindow(host) : await context.newPage());
   watchPage(viewer, 'viewer');
-  await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
+  await viewer.goto(new URL(`?dev=1&movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
   await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');
   await viewer.locator('section.stream-dev').getByText(/Status: connected/).waitFor({ timeout: 90_000 });
   await viewer.getByRole('button', { name: 'Start watching' }).click();

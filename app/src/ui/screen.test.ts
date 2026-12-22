@@ -62,11 +62,12 @@ describe('which screen', () => {
     expect(browserSupported('Mozilla/5.0 (Windows NT 10.0; rv:145.0) Gecko/20100101 Firefox/145.0')).toBe(false);
   });
 
-  it('shows the designed app only when asked, until the default changes', () => {
-    expect(useDesignedUi('')).toBe(false);
-    expect(useDesignedUi('?ui=0&relays=x')).toBe(false);
-    expect(useDesignedUi('?ui=1')).toBe(true);
-    expect(useDesignedUi('', true)).toBe(true);
-    expect(useDesignedUi('?dev=1&ui=1', true)).toBe(false);
+  it('shows the designed app unless the dev panels are asked for', () => {
+    expect(useDesignedUi('')).toBe(true);
+    expect(useDesignedUi('?relays=x')).toBe(true);
+    expect(useDesignedUi('?ui=1', false)).toBe(true);
+    expect(useDesignedUi('', false)).toBe(false);
+    expect(useDesignedUi('?dev=1')).toBe(false);
+    expect(useDesignedUi('?dev=1&ui=1')).toBe(false);
   });
 });

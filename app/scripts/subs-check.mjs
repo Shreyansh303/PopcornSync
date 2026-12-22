@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4191);
-const base = `http://localhost:${port}/?voice=0`;
+const base = `http://localhost:${port}/?dev=1&voice=0`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 let failed = 0;

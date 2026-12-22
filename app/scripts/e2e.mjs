@@ -274,7 +274,7 @@ async function run() {
   const pass = crypto.randomBytes(12).toString('hex');
 
   // 1. host: join, play the clip (the viewer is served from the same provider)
-  await hostPage.goto(new URL(`?movie=/__movie&tabs=0${relays}`, BASE_URL).href);
+  await hostPage.goto(new URL(`?dev=1&movie=/__movie&tabs=0${relays}`, BASE_URL).href);
   await joinRoomPanel(hostPage, room, pass, 'Host', 'host');
   await hostPage.getByRole('button', { name: /Play test movie/ }).click();
   const hostT0 = Date.now();
@@ -302,7 +302,7 @@ async function run() {
   // 2. viewer: join, wait for the link, start watching
   const viewerPage = await context.newPage();
   watchPage(viewerPage, 'viewer');
-  await viewerPage.goto(new URL(`?tabs=0${HDR_IGNORE ? '&hdr=ignore' : ''}${relays}`, BASE_URL).href);
+  await viewerPage.goto(new URL(`?dev=1&tabs=0${HDR_IGNORE ? '&hdr=ignore' : ''}${relays}`, BASE_URL).href);
   await joinRoomPanel(viewerPage, room, pass, 'Viewer', 'viewer');
   const t0 = Date.now();
   try {
@@ -501,7 +501,7 @@ async function run() {
       }
     };
     const joinViewer = async (page) => {
-      await page.goto(new URL(`?tabs=0${HDR_IGNORE ? '&hdr=ignore' : ''}${relays}`, BASE_URL).href);
+      await page.goto(new URL(`?dev=1&tabs=0${HDR_IGNORE ? '&hdr=ignore' : ''}${relays}`, BASE_URL).href);
       await joinRoomPanel(page, room, pass, 'Viewer', 'viewer');
       await page.locator('section.stream-dev').getByText(/Status: connected/).waitFor({ timeout: 90_000 });
     };
@@ -530,7 +530,7 @@ async function run() {
     await viewerPage.close();
     const page2 = await context.newPage();
     watchPage(page2, 'viewer2');
-    await page2.goto(new URL(`?tabs=0${relays}`, BASE_URL).href);
+    await page2.goto(new URL(`?dev=1&tabs=0${relays}`, BASE_URL).href);
     result.cleanup.afterClose = { leftBeforeReopen: leftover.length, opfsAfterReopen: await emptyNow(page2, 10_000) };
 
     // case 4: a second tab of the app opens while the first plays; the sweep must spare the live cache
@@ -541,7 +541,7 @@ async function run() {
     const t0b = (await viewerStats(page2)).movieTimeSec;
     const page3 = await context.newPage();
     watchPage(page3, 'second tab');
-    await page3.goto(new URL(`?tabs=0${relays}`, BASE_URL).href);
+    await page3.goto(new URL(`?dev=1&tabs=0${relays}`, BASE_URL).href);
     await sleep(4000); // the sweep runs on load
     const after = await opfsEntries(page2);
     const st4 = await viewerStats(page2);

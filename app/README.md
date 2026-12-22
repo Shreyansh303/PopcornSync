@@ -122,7 +122,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs` and `ending-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is what the page shows. `?dev=1` shows the dev panels described above instead; every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs`, `ending-check.mjs` and `night-movie.mjs` drives those. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) is the default. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
 It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4), the watching screen (D1 to D14, D16 to D19) and the end and error screens (F1, F2, F7).
 

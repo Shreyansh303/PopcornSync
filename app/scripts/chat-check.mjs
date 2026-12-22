@@ -50,7 +50,7 @@ async function people() {
   const open = async (context, name, role) => {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    await page.goto(base);
+    await page.goto(`${base}?dev=1`);
     await join(page, name, role);
     return page;
   };

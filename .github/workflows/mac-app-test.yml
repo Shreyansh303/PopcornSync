@@ -173,6 +173,41 @@ jobs:
             node scripts/watch-check.mjs subs
           cat "$RUNNER_TEMP/e2e/watch-subs-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
+      # One page that only plays, nobody watching along: how much of the dropped frames above is the runner.
+      - name: One page, only playing (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/alone-check.mjs "$RUNNER_TEMP/clip-720.mkv" "$RUNNER_TEMP/clip-1080.mkv" "$RUNNER_TEMP/clip.mkv"
+
+      # The designed app, an evening with the 720p clip: invite, join, choose, ready, Start, the end of the
+      # movie, nothing left on the viewer's disk, "Copy details", "Watch again".
+      - name: A movie night to its end (headed Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          MOVIE_PATH="$RUNNER_TEMP/clip-720.mkv" E2E_HDR=ignore SHOTS="$RUNNER_TEMP/e2e" \
+            node scripts/night-movie.mjs joiner end | tee "$RUNNER_TEMP/e2e/night-movie.log" \
+            || { grep '^ *[0-9]* s FAIL' "$RUNNER_TEMP/e2e/night-movie.log" | cut -c1-600 | sed 's/^/::error title=night-movie::/'; exit 1; }
+
+      # The designed app's screens and keys on macOS, without a movie. Two at a time.
+      - name: The designed app's screens (headless Chrome)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          run() {
+            local log="$RUNNER_TEMP/e2e/$1.log"
+            if node "scripts/$2.mjs" ${3:-} > "$log" 2>&1; then echo "$1: $(tail -1 "$log")"; return 0; fi
+            echo "::error title=$1::$(grep 'FAIL' "$log" | cut -c1-400 | head -12 | awk '{printf "%s%%0A", $0}')"
+            return 1
+          }
+          (ok=0; run ui ui-check || ok=1; run night night-check || ok=1; run panels panels-check || ok=1; run ending ending-check || ok=1; exit $ok) & one=$!
+          (ok=0; run player-keyboard player-check keyboard || ok=1; run player-zones player-check zones || ok=1; run player-drops player-check drops || ok=1; exit $ok) & two=$!
+          bad=0; wait $one || bad=1; wait $two || bad=1; exit $bad
+
       # Subtitles without a movie: finding the file, sharing, keys, a late join, nothing left behind.
       - name: Subtitles (headless Chrome)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

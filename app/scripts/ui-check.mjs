@@ -371,11 +371,13 @@ async function twoTabs() {
   check('the first tab lets go of a room that is no longer kept', await shows(one, 'open in another tab'));
 }
 
-/** Without ?ui=1 the dev panels are what they were. */
+/** The plain address shows the designed app; ?dev=1 the dev panels, as they were. */
 async function panels() {
   const browser = await chrome();
-  const page = await open(await laptop(browser, 'dev'), base);
-  check('without ?ui=1 the dev panels show', await until(async () => (await page.locator('section.stream-dev').count()) === 1));
+  const plain = await open(await laptop(browser, 'plain'), base);
+  check('the plain address shows the designed app', await until(async () => (await plain.locator('#setup-you').count()) === 1));
+  const page = await open(await laptop(browser, 'dev'), `${base}?dev=1`);
+  check('?dev=1 shows the dev panels', await until(async () => (await page.locator('section.stream-dev').count()) === 1));
   check('without the designed stylesheet', (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-burgundy'))) === '');
 }
 

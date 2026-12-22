@@ -1,5 +1,5 @@
-// Which interface the page shows. T25 swaps the default by changing this one constant.
-export const DESIGNED_UI_DEFAULT = false;
+// Which interface the page shows.
+export const DESIGNED_UI_DEFAULT = true;
 
 /** `?ui=1` shows the designed app, `?dev=1` the dev panels; without either, the default. */
 export function useDesignedUi(search: string, byDefault: boolean = DESIGNED_UI_DEFAULT): boolean {

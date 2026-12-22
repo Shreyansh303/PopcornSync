@@ -201,7 +201,7 @@ async function main() {
   const room = `echo-${crypto.randomBytes(6).toString('hex')}`;
   const pass = crypto.randomBytes(12).toString('hex');
 
-  await host.goto(new URL('?movie=/__movie&tabs=0', BASE).href);
+  await host.goto(new URL('?dev=1&movie=/__movie&tabs=0', BASE).href);
   await join(host, room, pass, 'Host', 'host');
   await host.getByRole('button', { name: /Play test movie/ }).click();
   await until(
@@ -213,7 +213,7 @@ async function main() {
     150_000,
     'the movie loading',
   );
-  await viewer.goto(new URL('?tabs=0&hdr=ignore', BASE).href);
+  await viewer.goto(new URL('?dev=1&tabs=0&hdr=ignore', BASE).href);
   await join(viewer, room, pass, 'Viewer', 'viewer');
   const talking = (page) => page.evaluate(() => Boolean(window.popcornVoice?.stats().sending && window.popcornVoice.stats().receiving));
   await until(async () => (await talking(host)) && (await talking(viewer)), 90_000, 'voice both ways (is the microphone allowed and plugged in?)');
