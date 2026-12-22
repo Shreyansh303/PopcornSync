@@ -16,6 +16,10 @@ import { carryInto } from '../panels/carry.ts';
 import { spaceBytes } from '../panels/prefs.ts';
 import { browserPermission } from '../../voice/browser.ts';
 import { mergeRanges } from '../watch/model.ts';
+import { cacheDisk, needBytes, nothingStored } from '../evening/disk.ts';
+import { pageErrors } from '../evening/errors.ts';
+import { opfsRoot } from '../../viewer/opfs.ts';
+import { ViewerCache } from '../../viewer/cache.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
 import { measureSpeed } from './speed.ts';
@@ -67,6 +71,7 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
           seekTo: (sec) => player.seekTo(sec),
           needsBps: (pos) => Math.max(bitrate / 8, upcomingBps(header.windows, pos) ?? 0),
           dispose: () => player.dispose(),
+          report: () => player.report(),
         };
         return { ok: true, movie };
       } catch (e) {
@@ -106,6 +111,8 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
         },
         storage: () => s.cache.stats(),
         dispose: () => s.leave(),
+        report: () => s.stats(),
+        disk: cacheDisk(s.cache, () => needBytes(facts.bitrate, spaceBytes())),
       };
       return movie;
     },
@@ -114,6 +121,15 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
       return s.hevcOk && s.audioOk && (!facts.hdr || s.hdrOk || ignoreHdr());
     },
     measure: (signal) => measureSpeed(room, signal),
+    async cleared() {
+      await ViewerCache.sweep().catch(() => undefined); // and what a reload or a crash left behind
+      return nothingStored(await opfsRoot());
+    },
+    network: () => ({ room: room.stats(), log: room.log.entries() }),
+    failed(error, source, stopped) {
+      if (stopped) pageErrors.stop(error, source);
+      else pageErrors.note(error, source);
+    },
     voice(movieNeedsBps, lead) {
       const voice = startBrowserVoice({ room, movieNeedsBps, leadSec: lead });
       if (voice) undo.push(installVoiceHook(voice));

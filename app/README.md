@@ -122,9 +122,9 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs` and `player-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs` and `ending-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
-It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4) and the watching screen (D1 to D14, D18, D19).
+It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4), the watching screen (D1 to D14, D16 to D19) and the end and error screens (F1, F2, F7).
 
 - **Styles** are imported straight from `docs/design` (`tokens.css`, `components.css`, the logo and tab icon), so changing the design changes the app. `src/ui/ui.css` holds what the mockups set inline and the small-window layout.
 - **Strings** are in `src/ui/strings.ts`, with the keys of `docs/design/microcopy.md`. They are only ever rendered as text.
@@ -181,7 +181,17 @@ Where to plug in:
 - **Trouble between the two** gets no card for 5 s, so that a reload (about 3 s) shows none. After that: reconnecting (D13), dropped out (D14), or, with the room linked and the other player not there, "Waiting for {name}". The voice chip says "reconnecting" at once.
 - **A press** that was needed for full screen, or to start the movie after Chrome refused, does not also pause or seek for both. `Night.pressed()` starts the picture only while the movie is running for both.
 - **Differences from the design:** no "Send the rest ahead" (not built yet), so the catching-up card gives "Back to the lobby" after 10 s; "Back in 2" says "Pause to stay paused" (Space only starts at once); AltGr counts for `[` and `]`, which many keyboards type that way; the controls stay while the keyboard's focus is on one. Added strings are marked in `strings.ts`.
-- **Not here yet:** the host's warnings and a full disk (D15 to D17), the end screens (F1, F2).
+- **Not claimed:** "their laptop went to sleep" (D15). Sleep, a crash and lost Wi-Fi all just go silent, so D13 and D14 stand for all of them.
+
+### The end, the warnings and errors
+
+`src/ui/evening/`. Each screen says only what this page knows.
+
+- **End** (`EndScreen.tsx`). Both reach it from the shared stage. "Watched it together" and the "Seen" stamps only when the host saw both playing for half the movie; messages are counted only by a page that saw Start and whose history was not deleted since. "Deleted" only after the viewer's page has closed its player and found no file under the cache's folder. The viewer is offered "Back to the lobby", not "Leave"; "Back to the credits" is left out (the screen shows once the video has ended).
+- **Battery** (`battery.ts`): host only, at 15 % and again at 5 %, while unplugged; nothing where the browser has no Battery Status API. **Hidden tab** (`away.ts`): the title while the other is watching, a note after a minute away, one note at the first start ever. **Screen awake** (`wake.ts`): both, while the movie runs; let go after 5 minutes paused, at the end and in the lobby.
+- **Full disk** (`disk.ts`, `StorageCard.tsx`): the cache gives up what was watched, and if that is not enough both are paused. "Free" is measured by writing a probe file and removing it. Nothing retries by itself.
+- **Error screen** (`CrashGate.tsx`, `errors.ts`): a draw that throws, a room that can't be joined, five identical uncaught errors from the app's own scripts within 10 s, or a player that fails again and again (viewer 5, host 3, within 3 minutes). One stray error is only remembered. The room is left, so the other laptop is told and can carry on.
+- **Copy details** (`details.ts`, also in Settings, "Room and chat"): built from a list of allowed fields, numbers and fixed words; an error keeps its type, a message only if it is one of a known few, and script, line and column of the app's own files. A new field in a log is left out until it is added to the list.
 
 ### Chat history and settings
 
@@ -205,6 +215,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
 - `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
+- `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
 - `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture.
 
@@ -724,8 +735,9 @@ is missing or fails.
   which commits only on `close()`. Opening checks every file of the session (magic, chunk table, exact
   size) and deletes any that does not check out, so a cut write never reads back as a window. Reads
   check the size again and drop what does not match.
-- **Running out of space**: a quota error (or any write error) moves the cache to memory for the rest
-  of the session: `stats().storage` becomes `memory`, `stats().degraded` says why ("disk full"), and
+- **Running out of space**: on a quota error the watched windows are removed and the write tried once
+  more; `events` fires `full` if that fails too, and `probe()` and `resume()` are the way back. Any
+  write error that stays moves the cache to memory: `stats().storage` becomes `memory`, `stats().degraded` says why ("disk full"), and
   `events` fires `degraded`. Playback goes on.
 - **Purge**: on leave, at the end of the movie (the prefetch then rests until a seek), after a fatal
   player error, and when the page goes away (`pagehide`: the session directory's delete is started at

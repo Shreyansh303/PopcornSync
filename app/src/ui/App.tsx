@@ -16,7 +16,7 @@ import { RoomSession } from './session.ts';
 import { t } from './strings.ts';
 
 // One of each for the page.
-const session = new RoomSession({}, createNight);
+export const session = new RoomSession({}, createNight);
 const store = pageStore();
 
 /** Takes the invite (and with it the key) out of the address bar. */

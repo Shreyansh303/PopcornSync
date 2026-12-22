@@ -6,6 +6,7 @@ import { joinRoom, type Room, type RoomOptions, type RoomPhase } from '../net/ro
 import { withSubs } from '../subs/index.ts';
 import { withVoice } from '../voice/index.ts';
 import { WATCH_EXTENSIONS } from '../watch/index.ts';
+import { pageErrors } from './evening/errors.ts';
 import { deriveRoom } from './key.ts';
 import type { Night } from './night/engine.ts';
 import { withNight } from './night/messages.ts';
@@ -126,7 +127,10 @@ export class RoomSession {
   }
 
   private run(step: () => Promise<void>): void {
-    this.queue = this.queue.then(step).catch((e: unknown) => console.error('room session:', e instanceof Error ? e.message : 'failed'));
+    this.queue = this.queue.then(step).catch((e: unknown) => {
+      console.error('room session:', e instanceof Error ? e.message : 'failed');
+      pageErrors.stop(e, 'room'); // the room never came to be: nothing on this page can go on
+    });
   }
 
   private set(state: SessionState): void {
@@ -185,7 +189,12 @@ export class RoomSession {
     ];
     return () => {
       for (const off of offs) off();
-      night?.dispose();
+      // The room is left even when what was attached to it is broken.
+      try {
+        night?.dispose();
+      } catch (e) {
+        console.error('room session:', e instanceof Error ? e.message : 'failed');
+      }
       if (this.nightNow === night) this.nightNow = null;
     };
   }

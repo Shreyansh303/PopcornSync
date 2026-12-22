@@ -46,12 +46,22 @@ export interface ShowReg extends Stamp {
 
 export type Stage = 'lobby' | 'starting' | 'watching' | 'ended';
 
+/** What the host can truthfully say about the evening when the movie ends. */
+export interface Summary {
+  /** Both were watching for at least half of the movie, as far as the host counted. */
+  together: boolean;
+  /** Chat messages that reached the other side since Start; null when that can't be told. */
+  messages: number | null;
+}
+
 export interface StageReg extends Stamp {
   stage: Stage;
   /** The show it is about; a stage of another show counts as the lobby. */
   of: string;
   /** Who pressed Start. */
   starter: Seat;
+  /** With 'ended'. */
+  sum?: Summary;
 }
 
 export interface SideReg extends Stamp {
@@ -65,6 +75,10 @@ export interface SideReg extends Stamp {
   testing: boolean;
   /** Measured by the connection test, bytes per second. */
   speed: number | null;
+  /** The viewer's disk has no room for the movie: bytes needed and free. */
+  full?: { need: number; free: number } | null;
+  /** The viewer's laptop has checked at the end that nothing of the movie is left on it. */
+  cleared?: boolean;
 }
 
 export interface NightState {
@@ -112,17 +126,25 @@ function parseShow(x: unknown): ShowReg | null {
 
 function parseStage(x: unknown): StageReg | null {
   if (!isObj(x) || !stamped(x)) return null;
-  const { rev, by, stage, of, starter } = x as unknown as StageReg;
+  const { rev, by, stage, of, starter, sum } = x as unknown as StageReg;
   if (!['lobby', 'starting', 'watching', 'ended'].includes(stage) || !text(of, ID_RE) || !seat(starter)) return null;
-  return { rev, by, stage, of, starter };
+  if (sum === undefined) return { rev, by, stage, of, starter };
+  if (!isObj(sum) || typeof sum.together !== 'boolean' || (sum.messages !== null && !int(sum.messages, 0, 1e7))) return null;
+  return { rev, by, stage, of, starter, sum: { together: sum.together, messages: sum.messages } };
 }
 
 function parseSide(x: unknown): SideReg | null {
   if (!isObj(x) || !stamped(x)) return null;
-  const { rev, by, of, ready, can, pos, testing, speed } = x as unknown as SideReg;
+  const { rev, by, of, ready, can, pos, testing, speed, full, cleared } = x as unknown as SideReg;
   if (!text(of, ID_RE) || typeof ready !== 'boolean' || (can !== null && typeof can !== 'boolean') || typeof testing !== 'boolean') return null;
   if ((pos !== null && !num(pos, 0, 1e6)) || (speed !== null && !num(speed, 0, 1e11))) return null;
-  return { rev, by, of, ready, can, pos, testing, speed };
+  if (cleared !== undefined && typeof cleared !== 'boolean') return null;
+  if (full != null && (!isObj(full) || !num(full.need, 0, 1e13) || !num(full.free, 0, 1e13))) return null;
+  return {
+    rev, by, of, ready, can, pos, testing, speed,
+    ...(full ? { full: { need: full.need, free: full.free } } : {}),
+    ...(cleared ? { cleared } : {}),
+  };
 }
 
 const PARSERS = { show: parseShow, stage: parseStage, maker: parseSide, joiner: parseSide } as const;

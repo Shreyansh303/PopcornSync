@@ -3,6 +3,8 @@ import { FakeClock } from '../../net/fakeClock.ts';
 import { FakeSignalingHub } from '../../net/fakeSignaling.ts';
 import type { Signaling } from '../../net/signaling.ts';
 import type { Role } from '../../net/protocol.ts';
+import type { ChatSession } from '../../chat/session.ts';
+import type { DiskShort, ViewerDisk } from '../evening/disk.ts';
 import { joinRoom, type Room } from '../../net/room.ts';
 import { withSubs } from '../../subs/index.ts';
 import { WATCH_EXTENSIONS } from '../../watch/messages.ts';
@@ -78,6 +80,17 @@ export interface Stand {
   speed: number | null;
   autoplayBlocked: boolean;
   tests: number;
+  chat?: ChatSession;
+  /** What is left after the viewer's player closes: false says something is. */
+  clean?: boolean;
+  /** How long the viewer's player takes to close. */
+  closeMs?: number;
+  /** The viewer's player fails to start. */
+  noViewer?: boolean;
+  /** The viewer's disk: `short` is what "Try again" finds; the fn says it is full now. */
+  disk?: { short: DiskShort | null; retries: number; fill?: () => void };
+  /** Players that failed; true when the page was given up. */
+  failed?: boolean[];
 }
 
 export const movieFile = (name = 'A.Film.2021.2160p.mkv', size = 1000): MovieFile => ({ name, src: { size, read: async () => new Uint8Array() }, via: 'file input' });
@@ -127,14 +140,36 @@ export function nightWorld() {
         stand.live.add(id);
         return () => void stand.live.delete(id);
       },
-      openViewer: async () => ({ ...player('viewer'), leadSec: () => 10 }) satisfies ViewerMovie,
+      openViewer: async () => {
+        if (stand.noViewer) throw new Error('no player');
+        const p = player('viewer');
+        const close = p.dispose;
+        const disk: ViewerDisk | undefined = stand.disk && {
+          onFull: (fn) => {
+            stand.disk!.fill = () => fn(stand.disk!.short!);
+            return () => (stand.disk!.fill = undefined);
+          },
+          retry: async () => {
+            stand.disk!.retries++;
+            return stand.disk!.short;
+          },
+        };
+        return {
+          ...p,
+          dispose: () => (stand.closeMs ? new Promise<void>((done) => clock.setTimeout(() => (close(), done()), stand.closeMs!)) : close()),
+          leadSec: () => 10,
+          disk,
+        } satisfies ViewerMovie;
+      },
+      cleared: async () => stand.clean !== false && ![...stand.live].some((id) => id.startsWith('viewer')),
+      failed: (_error, _source, stopped) => (stand.failed ??= []).push(stopped),
       canPlay: async () => stand.canPlay,
       measure: async () => {
         stand.tests++;
         return stand.speed;
       },
       voice: () => null,
-      chat: () => null,
+      chat: () => stand.chat ?? null,
       micGranted: async () => false,
     };
     const night = new Night(room, seat, deps);

@@ -4,6 +4,8 @@ import { srtBytes } from '../../views/pickFiles.ts';
 import { STEP_MS } from '../../subs/keys.ts';
 import type { SubsSize } from '../../subs/settings.ts';
 import type { VoiceSession } from '../../voice/session.ts';
+import { CopyDetails } from '../evening/CopyDetails.tsx';
+import { gatherDetails } from '../evening/gather.ts';
 import { formatKey } from '../key.ts';
 import { useCopy } from '../parts.tsx';
 import { t } from '../strings.ts';
@@ -323,6 +325,12 @@ function Room() {
         <span className="setting__title">{t('settings.newRoom')}</span>
         <p className="setting__desc">{t('settings.newRoomHint', { name })}</p>
         <div><button type="button" className="btn btn--danger btn--sm" onClick={() => setAsking('room')}><PanelIcon name="key" size="sm" />{t('settings.newRoomBtn')}</button></div>
+      </div>
+      {/* T24: for when something is wrong. */}
+      <div className="setting">
+        <span className="setting__title">{t('details.title')}</span>
+        <p className="setting__desc">{t('details.hint')}</p>
+        <div><CopyDetails className="btn btn--secondary btn--sm" details={() => gatherDetails(night)} /></div>
       </div>
       {asking === 'chat' && (
         <Confirm title={t('confirm.chat.title', { count })} body={t('confirm.chat.body', { name })} keep={t('confirm.chat.cancel')}

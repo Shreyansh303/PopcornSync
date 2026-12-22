@@ -11,6 +11,8 @@ export interface MemoryFs {
   interruptNextWrite: boolean;
   /** The next write puts half the bytes in the file and never finishes, as a non-atomic file system would in a crash. */
   tearNextWrite: boolean;
+  /** This step of storing a file finds the disk full, every time until it is set back to null. */
+  failAt: 'dir' | 'file' | 'writable' | 'write' | 'close' | null;
   used(): number;
 }
 
@@ -44,6 +46,7 @@ class MemFile implements FileLike {
     return new MemBlob(this.data);
   }
   async createWritable(): Promise<WritableLike> {
+    this.fs.check('writable');
     const parts: Uint8Array[] = [];
     let open = true;
     const interrupt = this.fs.interruptNextWrite;
@@ -53,6 +56,7 @@ class MemFile implements FileLike {
     return {
       write: async (data) => {
         if (!open) throw new TypeError('closed');
+        this.fs.check('write');
         if (interrupt) {
           open = false;
           return new Promise<void>(() => {}); // the page is gone: nothing more happens
@@ -69,6 +73,7 @@ class MemFile implements FileLike {
       close: async () => {
         if (!open) throw new TypeError('closed');
         open = false;
+        this.fs.check('close');
         const size = parts.reduce((s, p) => s + p.length, 0);
         const out = new Uint8Array(size);
         let o = 0;
@@ -99,6 +104,7 @@ class MemDir implements DirLike {
     if (c instanceof MemDir) return c;
     if (c) throw new DOMException('A file has this name.', 'TypeMismatchError');
     if (!opts.create) throw new DOMException(`${name} not found`, 'NotFoundError');
+    this.fs.check('dir');
     const d = new MemDir(name, this.fs);
     this.children.set(name, d);
     return d;
@@ -108,6 +114,7 @@ class MemDir implements DirLike {
     if (c instanceof MemFile) return c;
     if (c) throw new DOMException('A directory has this name.', 'TypeMismatchError');
     if (!opts.create) throw new DOMException(`${name} not found`, 'NotFoundError');
+    this.fs.check('file');
     const f = new MemFile(name, this.fs);
     this.children.set(name, f);
     return f;
@@ -132,6 +139,10 @@ class MemFsImpl implements MemoryFs {
   quota = Infinity;
   interruptNextWrite = false;
   tearNextWrite = false;
+  failAt: MemoryFs['failAt'] = null;
+  check(step: NonNullable<MemoryFs['failAt']>): void {
+    if (this.failAt === step) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  }
   readonly root: MemDir;
   constructor() {
     this.root = new MemDir('', this);
