@@ -52,15 +52,21 @@ async function until(fn, ms) {
 async function compare(host, viewer, label, sec, offsetMs, rows) {
   const from = Date.now();
   const frames = () => Promise.all([host, viewer].map((p) => p.evaluate(() => window.__subsFrames)));
-  const before = await frames();
+  // The movie's own frames: a laptop that can't keep up shows here, and then the two screens drift apart.
+  const movie = () => Promise.all([host, viewer].map((p) => p.evaluate(() => {
+    const q = document.querySelector('video')?.getVideoPlaybackQuality();
+    return [q?.droppedVideoFrames ?? 0, q?.totalVideoFrames ?? 0];
+  })));
+  const [before, movieBefore] = [await frames(), await movie()];
   await sleep(sec * 1000);
+  const dropped = (await movie()).map(([d, n], i) => `${d - movieBefore[i][0]}/${n - movieBefore[i][1]}`);
   const fps = (await frames()).map((n, i) => Math.round((n - before[i]) / sec));
   // Without this the check would blame the app for a page that Chrome isn't drawing.
   asserts.check(`${label}: both pages are being drawn`, Math.min(...fps) >= 20, `${fps[0]} and ${fps[1]} frames a second`);
   const [h, v] = await Promise.all([host, viewer].map((p) => p.evaluate((from) => window.__subsLog.filter((e) => e.t >= from && e.moving && /^cue \d+$/.test(e.text)), from)));
   const late = (e) => (e.pos - Number(e.text.slice(4))) * 1000 - offsetMs;
   const pairs = h.flatMap((a) => v.filter((b) => b.text === a.text).slice(0, 1).map((b) => b.t - a.t));
-  const row = { label, cues: pairs.length, apart: absStats(pairs), lateHost: absStats(h.map(late)), lateViewer: absStats(v.map(late)) };
+  const row = { label, dropped, cues: pairs.length, apart: absStats(pairs), lateHost: absStats(h.map(late)), lateViewer: absStats(v.map(late)) };
   row.each = [h, v].map((side) => side.map((e) => ({ cue: Number(e.text.slice(4)), lateMs: Math.round(late(e)), afterStartMs: e.t - from })));
   rows.push(row);
   asserts.check(`${label}: the cues came up on both screens`, pairs.length >= sec - 3, `${pairs.length} in ${sec} s`);
@@ -150,8 +156,8 @@ export async function subsScenario({ setCut }) {
   setExtraSummary(() => [
     `Transfer beside the movie: ${result.steps.transfer.bytes} bytes in ${r1(result.steps.transfer.ms / 1000)} s.`,
     '',
-    '| Subtitles | Cues on both | Apart p50 / p95 / max | From their time, host p95 / max | viewer p95 / max |',
-    '| --- | --- | --- | --- | --- |',
-    ...rows.map((r) => `| ${r.label} | ${r.cues} | ${r.apart.p50Ms} / ${r.apart.p95Ms} / ${r.apart.maxMs} ms | ${r.lateHost.p95Ms} / ${r.lateHost.maxMs} ms | ${r.lateViewer.p95Ms} / ${r.lateViewer.maxMs} ms |`),
+    '| Subtitles | Cues on both | Apart p50 / p95 / max | From their time, host p95 / max | viewer p95 / max | Movie frames dropped, host, viewer |',
+    '| --- | --- | --- | --- | --- | --- |',
+    ...rows.map((r) => `| ${r.label} | ${r.cues} | ${r.apart.p50Ms} / ${r.apart.p95Ms} / ${r.apart.maxMs} ms | ${r.lateHost.p95Ms} / ${r.lateHost.maxMs} ms | ${r.lateViewer.p95Ms} / ${r.lateViewer.maxMs} ms | ${r.dropped.join(', ')} |`),
   ]);
 }
