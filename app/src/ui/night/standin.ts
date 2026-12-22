@@ -101,7 +101,7 @@ export function standInDeps(real: NightDeps): NightDeps {
       if (window.popcornStandIn?.noViewer) throw new Error('stand-in: no player');
       const p = player();
       // Ten seconds on either side of the picture, as a cache would have.
-      const movie = { ...p, leadSec: () => 10, held: () => [[Math.max(0, p.video.currentTime - 10), p.video.currentTime + 30]] as [number, number][] } satisfies ViewerMovie;
+      const movie = { ...p, dispose: async () => {}, leadSec: () => 10, held: () => [[Math.max(0, p.video.currentTime - 10), p.video.currentTime + 30]] as [number, number][] } satisfies ViewerMovie;
       if (!window.popcornStandIn?.cache) return movie;
       const cache = await ViewerCache.open();
       const stream = '5a'.repeat(16);

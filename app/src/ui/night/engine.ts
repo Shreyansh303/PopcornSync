@@ -60,6 +60,8 @@ export interface HostMovie extends PlayerHandle {
 }
 
 export interface ViewerMovie extends PlayerHandle {
+  /** Done when everything stored of the movie is deleted: only then does the end screen look whether it is. */
+  dispose(): Promise<void>;
   /** Seconds of movie ready ahead of the playhead. */
   leadSec(): number | null;
   /** The stretches of movie (seconds) already on this laptop. */

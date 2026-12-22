@@ -117,8 +117,9 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
         },
         storage: () => s.cache.stats(),
         dispose: () => {
-          s.leave();
+          const gone = s.leave();
           pictureOf(el)?.dispose();
+          return gone;
         },
         report: () => ({ ...s.stats(), picture: pictureOf(el)?.stats() }),
         disk: cacheDisk(s.cache, () => needBytes(facts.bitrate, spaceBytes())),

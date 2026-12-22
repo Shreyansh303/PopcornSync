@@ -161,7 +161,7 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
         };
         return {
           ...p,
-          dispose: () => (stand.closeMs ? new Promise<void>((done) => clock.setTimeout(() => (close(), done()), stand.closeMs!)) : close()),
+          dispose: () => (stand.closeMs ? new Promise<void>((done) => clock.setTimeout(() => (close(), done()), stand.closeMs!)) : Promise.resolve(close())),
           leadSec: () => stand.lead ?? 10,
           disk,
         } satisfies ViewerMovie;
