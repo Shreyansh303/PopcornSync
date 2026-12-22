@@ -1,5 +1,6 @@
 // The viewer, put together: RemoteProvider (the host over the room) -> ViewerCache (OPFS or memory)
-// -> CachedSource -> ProviderPlayer (MseSink), with the Prefetcher keeping 30 s ahead in the cache.
+// -> CachedSource -> ProviderPlayer (MseSink), with the Prefetcher filling the cache ahead of the
+// playhead as far as it has room.
 // leave() stops everything and purges the cache; the end of the movie, a fatal error and the page going
 // away (pagehide, best effort) purge it too.
 import { ProviderPlayer, type PlayerStateInfo } from '../stream/player.ts';

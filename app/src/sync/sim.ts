@@ -76,6 +76,8 @@ export class SimPlayer implements PlayerPort {
   playing = false;
   rate = 1;
   waiting = false;
+  /** Seconds loaded from the playhead on; null: it does not say. */
+  loaded: number | null = null;
   readonly plays: { g: number; pos: number }[] = [];
   readonly pauses: { g: number; pos: number }[] = [];
   readonly seeks: { g: number; to: number }[] = [];
@@ -121,6 +123,10 @@ export class SimPlayer implements PlayerPort {
 
   duration(): number | null {
     return this.o.durationSec;
+  }
+
+  ahead(): number | null {
+    return this.loaded;
   }
 
   position(): number {

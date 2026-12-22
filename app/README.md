@@ -179,6 +179,9 @@ Where to plug in:
 - **Layout.** `.player__stage` holds the picture and all that is drawn over it, and gets narrower when a panel opens. `--pic-top` and `--pic-h` on it are the picture's place, from the video's own shape (the movie's until the video says). The bottom 20% of the picture is for subtitles; only the control bar shares it.
 - **Pure parts, unit tested:** `keys.ts` (which key does what; chat's and the subtitles' keys come from their engines), `timing.ts` (controls hide, one note at a time, the grace before a card, the countdown), `model.ts` (which trouble, notes in words, the picture's place).
 - **Trouble between the two** gets no card for 5 s, so that a reload (about 3 s) shows none. After that: reconnecting (D13), dropped out (D14), or, with the room linked and the other player not there, "Waiting for {name}". The voice chip says "reconnecting" at once.
+- **Full screen** starts in the lobby (`screens/Lobby.tsx`): Chrome allows it only on a press, so Start and "I'm ready" both take the whole page there, and the player fills it when the movie starts. After Esc or a reload the page tries again, and if Chrome says no, the next press does it.
+- **The globe** (`watch/Connection.tsx`, `Night.connection()`): what is loaded ahead, the speed now (5 s average) and what the movie needs on average. On the laptop with the file the first is about the other laptop, which tells it with its position once a second.
+- **Subtitles** have one button: it turns the control bar into the subtitles bar, with the switch and the timing.
 - **A press** that was needed for full screen, or to start the movie after Chrome refused, does not also pause or seek for both. `Night.pressed()` starts the picture only while the movie is running for both.
 - **Differences from the design:** no "Send the rest ahead" (not built yet), so the catching-up card gives "Back to the lobby" after 10 s; "Back in 2" says "Pause to stay paused" (Space only starts at once); AltGr counts for `[` and `]`, which many keyboards type that way; the controls stay while the keyboard's focus is on one. Added strings are marked in `strings.ts`.
 - **Not claimed:** "their laptop went to sleep" (D15). Sleep, a crash and lost Wi-Fi all just go silent, so D13 and D14 stand for all of them.
@@ -217,7 +220,8 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
-- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture.
+- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. `DIST=<folder>` runs another build, for before and after.
+- `node scripts/link-check.mjs`: how much gets through over the pretend lines, with the lanes or without (`LANES=0`).
 
 All but the last are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
 
@@ -267,7 +271,9 @@ movie windows. What a window contains is up to the caller (bytes in, the same by
 | `room.ts` | `joinRoom(roomName, passphrase, displayName, { role })` returns a `Room`: signaling, retries, exactly two people, reconnects, stats, log. `room.leave()` cleans up everything. App id `popcornsync-app-v1`. |
 | `link.ts` | `Link`: one link session over a control and a bulk channel (hello, ping/pong, requests both ways, cancel, window-done, progress, errors, extension messages). Knows nothing about trystero. |
 | `scheduler.ts` | `SendScheduler`: the sender's queue of outgoing windows and the flow control on the bulk channel. |
-| `reassembler.ts` | `Reassembler`: the receiver's side: frames in, checked whole windows out. |
+| `lanes.ts`, `laneConn.ts` | `Lanes`: the extra connections that carry only the movie, made, answered and replaced over the control channel. `openLane()` is a real one. |
+| `sendLane.ts` | `SendLanes`: which lane gets the next frame, the pace of all together, what has to be sent again. |
+| `reassembler.ts` | `Reassembler`: the receiver's side: frames in, in any order, checked whole windows out. |
 | `protocol.ts` | Message types and validation, frame encode/decode, limits, SHA-256. |
 | `signaling.ts` | The `Signaling` interface Room needs; `trysteroSignaling.ts` implements it with trystero's Nostr strategy. |
 | `media.ts` | `MediaConnection`: the media side of the peer connection (add a track, senders, receivers, remote tracks, getStats), for voice. `mediaOf(pc)` adapts a real RTCPeerConnection. |
@@ -398,7 +404,8 @@ is dropped and logged (the first 20 per link), never thrown.
 | `req` | `items: [{ id, index }]` (1 to 256), `urgent` | Ask for windows. Ids are the asker's, non-zero, never repeated within its room. |
 | `cancel` | `ids`, `all` | Cancel some or all of the asker's requests. |
 | `window-done` | `id`, `index`, `bytes`, `sha256` (hex) | After the window's last frame. |
-| `progress` | `bytes` | Receiver to sender: total bulk bytes received on this link (flow control). |
+| `progress` | `bytes`, `lanes?` (`[lane, bytes]` pairs, at most 64) | Receiver to sender: total bulk bytes received on this link, and on each lane (flow control). |
+| `lane` | `k` (`offer`, `answer`, `ice`, `gone`), `n` (the lane), `sdp?` | Sets up an extra connection for the movie. A page that does not know it drops it, and the movie stays on `bulk`. |
 | `error` | `code`, `message`, `id?` | With an id: that request failed (for example `not-found`, `queue-full`, `too-large`). |
 | `room-full` | | You are the third person (or, on a live link seconds old: this side took someone who was waiting longer; keep looking). |
 | `turned-away` | `client`, `name` | To the other person inside: this side turned someone away. |
@@ -424,7 +431,8 @@ payload. Every chunk carries 65,508 bytes except the last.
 | 24 | 4 | total length of the window |
 
 The receiver keeps only frames with its own session id and a request id it has outstanding; it
-allocates a window's buffer once, from the first frame's total length; frames must arrive in order;
+allocates a window's buffer once, from the first frame's total length; frames may arrive in any order and
+twice (they come over several connections);
 `window-done` may come before or after the last frame (different channels). The window is delivered as
 one `Uint8Array` once length and SHA-256 match. SHA-256 (SubtleCrypto) rather than CRC32: built in, runs
 off the main thread, and catches a mixed-up window as well as corruption.
@@ -435,7 +443,28 @@ most 16 KiB of JSON (a longer one is not sent: `send()` returns false); 256 item
 Receiver: 64 outstanding requests, 256 MiB being assembled in total (more fails with reason `limit`).
 Sender: 256 queued requests (more get `error` `queue-full`).
 
-### Sending: queue and flow control
+### Lanes: many connections for the movie
+
+Chrome's data channels run SCTP, which halves its speed after every lost packet. Over a line that loses
+0.03 to 0.3% of its packets (Wi-Fi, 5G), one connection carries 3 to 17 Mbps however fast the line is, and
+a 4K movie needs about 20. So, once linked, the two sides make 16 more connections straight to each other
+(`LANE_COUNT`; the offers go over `control`, nobody else is needed) and the movie's frames go over all of
+them. Control messages and voice stay on the first connection, which then carries no movie.
+
+- A frame goes to the lane that will be done with it first. A lane that confirms nothing for 0.5 s plus
+  four round trips gets nothing new, and what was on its way there is sent again on others; so is
+  everything on a lane that is gone, which is replaced after 1 to 30 s. With no lane left, `bulk` carries
+  on.
+- The pace of all together starts at 24 Mbps and grows while the ping on `control` shows no queue: held
+  above 40 ms, lowered above 80 ms, at most the 120 Mbps ceiling.
+- Measured with `scripts/link-check.mjs` over pretend lines, one connection against 16: 0.3% loss 6 and
+  42 Mbps; 0.1% loss at 100 ms 7 and 45; a 5G line 4 and 45. About 60 Mbps is the most either way on a
+  thin laptop: Chrome does all of WebRTC on one thread, and it is full then.
+- That thread also does voice, which arrives about 0.1 s later while the movie goes flat out. So once a
+  minute is loaded on the other laptop, the movie eases off to 1.6 times what it needs, until less than
+  40 s is loaded (`watch/easy.ts`; a jump ends it at once).
+
+### Sending: queue and flow control on `bulk`
 
 `SendScheduler` keeps windows in request order; `urgent` requests (seeks) go before everything not
 urgent, even a half-sent window. A window whose bytes are not supplied yet is skipped until they are.
@@ -754,11 +783,12 @@ is missing or fails.
 ### Prefetch
 
 `Prefetcher.update(movieSec, seek)` runs on every playhead change: it keeps the windows from the one
-playing to `PREFETCH_AHEAD_SEC` = 60 s ahead in the cache, at most 8 being fetched at once, nearest
-first. MseSink keeps 30 s appended (`AHEAD_SEC`), so the cache holds a cushion of about 30 s beyond
-MSE's buffered end: during a link outage the player keeps appending from the cache, and playback rides
-out up to about 60 s without the link (an 8 s outage with a wide margin). On a seek it cancels what is no
-longer in that range and asks for the first window at the new place urgently. A short rewind inside
+playing to `PREFETCH_AHEAD_SEC` = 20 minutes ahead in the cache, as far as the cache has room (1 GB is
+about seven minutes of a 20 Mbps movie), at most 8 being fetched at once, always the nearest missing.
+MseSink keeps 30 s appended (`AHEAD_SEC`); during a link outage the player keeps appending from the
+cache. On a seek it cancels what is not among the nearest missing at the new place, even if that is still
+ahead, and asks for the first two windows there urgently. A window on its way is not asked for again
+just because it is slow (`requestTimeoutMs`): only when nothing comes in. A short rewind inside
 the cache (or still in MSE's 10 s back buffer) plays with no requests. A window that failed is not
 asked for again for 5 s. A window the cache had no room for (`noRoom`) is not prefetched again, nor
 anything after it, until the playhead enters another window or seeks (room may have freed); the
@@ -957,7 +987,9 @@ from `since = now`, adopts it and sends `state`:
 
 - **Buffering**: a player that waits while the movie runs holds both after 0.8 s (`buffering`, at
   its own position, `who` = that side). Nothing shows before that. A side reports `waiting` in
-  `status`. Once both report ready for the current `ep`/`ver`, the host releases. The release has the
+  `status`. A side that could play but has little loaded still counts as waiting while held: less than
+  1 s after a jump, less than 6 s after "catching up" (or it would stop again at once), for at most 8 s.
+  Once both report ready for the current `ep`/`ver`, the host releases. The release has the
   2 s countdown when the hold was not a seek and the people want to play.
 - **Seeks**: waiting caused by a seek the session made (a person's seek, a resync jump, the hold's
   seek-back) is "seeking", never "catching up":
@@ -1154,7 +1186,8 @@ until they go on from the same spot.
     `peer-left` reasons -> `linkDown()`.
 - **`watch` messages** (`{ v: 1, t: 'watch', ... }`):
   - `k: 'pos'` once a second while the sync link is up: `at` (shared ms), `pos` (movie seconds),
-    `run` (moving), `rate`, `err` (the sender's clock error bound).
+    `run` (moving), `rate`, `err` (the sender's clock error bound), `ahead?` (seconds loaded from there
+    on, from the side without the file).
   - `k: 'start'` ("I am watching") and `k: 'stop'` ("I stopped watching").
 - **The player side**:
   - `ProviderPlayer` appends the init segments right after opening the MediaSource, so a seek before

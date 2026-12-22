@@ -2,13 +2,15 @@
 //
 // - header(): asks for HEADER_INDEX, checks the envelope and its stream id (once; tried again after a failure).
 // - get(index, { urgent, signal }) / fetch(): one request per window however many ask (de-duplicated);
-//   an urgent ask moves a waiting window up (a request already sent is cancelled and sent again urgent).
+//   an urgent ask moves a waiting window up (a request already sent is cancelled and sent again urgent,
+//   unless the window is coming in already).
 //   When every asker has aborted, the request is cancelled.
 // - At most `maxOutstanding` requests are on the link at once (the net layer allows 64); the rest wait
 //   here, urgent first, then in order.
 // - A link that drops fails its requests with 'link-lost' (and drops partial windows); they wait here
 //   and are sent again once the link is back. So is a request the host has not answered in
-//   `requestTimeoutMs` (a host with no movie open, a lost answer).
+//   `requestTimeoutMs` (a host with no movie open, a lost answer). A slow line is no reason: a window that
+//   is coming in, or waits behind others that are, is left alone, or a slow line would never finish one.
 // - The host's answers that are errors reject with RemoteError (its code: 'bad-index', 'unreadable',
 //   'production-failed', 'closed', ...). A window of another stream rejects with StreamChangedError.
 import { type Clock, realClock } from '../net/channel.ts';
@@ -17,7 +19,7 @@ import type { SinkWindow } from '../media/mseSink.ts';
 import { type GetOptions, type StreamInfo, type WindowProvider, abortError } from '../stream/provider.ts';
 import { HEADER_INDEX, StreamMismatchError, decodeHeaderEnvelope, decodeWireWindow } from '../stream/wire.ts';
 
-export type ViewerRoom = Pick<Room, 'events' | 'request' | 'cancel' | 'linked'>;
+export type ViewerRoom = Pick<Room, 'events' | 'request' | 'cancel' | 'linked'> & Partial<Pick<Room, 'progressOf'>>;
 
 /** The host answered the request with an error. */
 export class RemoteError extends Error {
@@ -67,6 +69,11 @@ export interface RemoteStats {
   queued: number;
   lastError: string | null;
 }
+
+/** Something of the movie came in this recently: the link is delivering. */
+const ARRIVING_MS = 5000;
+/** A request of which nothing has come waits behind others for at most this many timeouts. */
+const MAX_WAITS = 6;
 
 interface Waiter {
   resolve: (f: Fetched) => void;
@@ -190,8 +197,9 @@ export class RemoteProvider implements WindowProvider {
         this.entries.set(index, e);
       } else if (urgent && !e.urgent) {
         e.urgent = true;
-        if (e.id !== null) {
-          this.detach(e); // sent as not urgent: send it again, urgent
+        // Asked for as not urgent: ask again, urgent. Unless it is coming in already: that would start it over.
+        if (e.id !== null && (this.room.progressOf?.(e.id)?.own ?? null) === null) {
+          this.detach(e);
           this.n.resent++;
         }
       }
@@ -245,15 +253,27 @@ export class RemoteProvider implements WindowProvider {
       this.byId.set(e.id, e);
       this.n.requested++;
       onLink++;
-      e.timer = this.clock.setTimeout(() => {
-        e.timer = null;
-        if (this.entries.get(e.index) !== e || e.id === null) return;
-        this.detach(e);
-        this.n.resent++;
-        this.lastError = `window ${e.index}: no answer in ${this.timeoutMs} ms, asked again`;
-        this.send();
-      }, this.timeoutMs);
+      this.watch(e, this.clock.now());
     }
+  }
+
+  /** Asks again for a request with no answer in `timeoutMs`, unless it is only slow. */
+  private watch(e: Entry, askedAt: number): void {
+    e.timer = this.clock.setTimeout(() => {
+      e.timer = null;
+      if (this.entries.get(e.index) !== e || e.id === null) return;
+      const p = this.room.progressOf?.(e.id) ?? null;
+      const coming = p !== null && p.own !== null && p.own < this.timeoutMs;
+      const behindOthers = p !== null && p.own === null && p.any !== null && p.any < ARRIVING_MS && this.clock.now() - askedAt < MAX_WAITS * this.timeoutMs;
+      if (coming || behindOthers) {
+        this.watch(e, askedAt);
+        return;
+      }
+      this.detach(e);
+      this.n.resent++;
+      this.lastError = `window ${e.index}: no answer in ${this.timeoutMs} ms, asked again`;
+      this.send();
+    }, this.timeoutMs);
   }
 
   private settle(e: Entry, result: { ok: true; f: Fetched } | { ok: false; error: unknown }): void {

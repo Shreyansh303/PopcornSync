@@ -374,6 +374,11 @@ export class Room {
     this.link?.cancel(ids);
   }
 
+  /** How a request is getting on (see Link.progressOf); null when not linked. */
+  progressOf(id: number): { own: number | null; any: number | null } | null {
+    return this.link?.progressOf(id) ?? null;
+  }
+
   /**
    * The bytes for a request (pass the 'request' event). False if it can no longer be answered: cancelled,
    * or asked on a link that has since ended (it is never matched to another request).
@@ -760,6 +765,7 @@ export class Room {
       scheduler: this.opts.scheduler,
       limits: this.opts.limits,
       extensions: this.opts.extensions,
+      openLane: channels.openLane,
       active: !this.mainAlive(),
       decide: (peer) => this.decide(entry, peer),
       nextRequestId: this.takeRequestId,

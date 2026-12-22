@@ -197,6 +197,67 @@ describe('sync session', () => {
   });
 
   for (const who of ['viewer', 'host'] as const) {
+    it(`goes on only once the ${who} has a few seconds loaded: a little after a jump, more after catching up`, () => {
+      const p = playing();
+      const side = who === 'viewer' ? p.viewer : p.host;
+      const other = who === 'viewer' ? p.host : p.viewer;
+      other.player.loaded = 30;
+      side.player.loaded = 0.4;
+      p.host.session.seek(600);
+      p.run(3000);
+      expect(side.player.waiting).toBe(false);
+      for (const s of [p.host, p.viewer]) expect(s.session.view.phase).toBe('seeking');
+      expect(side.session.view.loading).toBe('you');
+      expect(other.session.view.loading).toBe('them');
+      side.player.loaded = 1.2;
+      p.run(1500);
+      for (const s of [p.host, p.viewer]) expect(s.session.view.phase).toBe('playing');
+
+      side.player.starve(1500);
+      p.run(1000);
+      for (const s of [p.host, p.viewer]) expect(s.session.view.phase).toBe('catching-up');
+      side.player.loaded = 4; // enough after a jump, not here: it would stop again in seconds
+      p.run(3000);
+      for (const s of [p.host, p.viewer]) expect(s.session.view.phase).toBe('catching-up');
+      side.player.loaded = 6.5;
+      p.run(4000);
+      for (const s of [p.host, p.viewer]) expect(s.session.view.phase).toBe('playing');
+      p.dispose();
+    });
+  }
+
+  it('does not wait for more than there is, or forever: near the end, and when nothing more comes', () => {
+    const p = playing({ hostPlayer: { durationSec: 700 }, viewerPlayer: { durationSec: 700, seekMs: () => 300 } });
+    p.host.player.loaded = 30;
+    p.viewer.player.loaded = 0.7; // all there is, but for the last second
+    p.host.session.seek(698.4);
+    p.run(1000);
+    expect(p.viewer.session.view.phase).toBe('playing');
+    p.host.session.seek(100);
+    p.viewer.player.loaded = 0.2;
+    p.run(6000);
+    expect(p.viewer.session.view.phase).toBe('seeking');
+    p.run(5000); // cushionMaxMs
+    expect(p.viewer.session.view.phase).toBe('playing');
+    p.dispose();
+  });
+
+  it('paused: says who still loads the spot, and nothing holds the pause up', () => {
+    const p = playing({ viewerPlayer: { seekMs: () => 5000 } });
+    p.host.session.pause();
+    p.run(1000);
+    p.host.session.seek(1800);
+    p.run(1500);
+    expect(p.host.session.view.loading).toBe('them');
+    expect(p.viewer.session.view.loading).toBe('you');
+    p.run(5000);
+    expect(p.host.session.view.loading).toBeNull();
+    expect(p.viewer.session.view.loading).toBeNull();
+    expect(p.host.session.state.playing).toBe(false);
+    p.dispose();
+  });
+
+  for (const who of ['viewer', 'host'] as const) {
     it(`buffering on the ${who}: nothing for 0.8 s, then both pause, then "Back in 2" and both resume together`, () => {
       const p = playing();
       const waiting = who === 'viewer' ? p.viewer : p.host;

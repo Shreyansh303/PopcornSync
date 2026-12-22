@@ -313,16 +313,19 @@ describe('Reassembler edge cases (through a Link)', () => {
     expect(t.got[0].bytes).toEqual(bytes);
   });
 
-  it('rejects a hash mismatch, a length mismatch, a missing chunk and a window over the memory cap', async () => {
+  it('rejects a hash mismatch, a length mismatch and a window over the memory cap; one with a piece missing just waits for it', async () => {
     const t = await linkedWithRawSender();
     const [a, b, c, d] = t.a.request([0, 1, 2, 3])!;
     await t.sendWindow(a, 0, randomBytes(100_000), { sha: 'f'.repeat(64) });
     await t.sendWindow(b, 1, randomBytes(100_000), { doneBytes: 99_999 });
     await t.sendWindow(c, 2, randomBytes(200_000), { skipChunk: 1 });
     await t.sendWindow(d, 3, randomBytes(5 * MiB));
-    await t.clock.until(() => t.failed.length === 4);
-    expect(t.failed.map((f) => f.reason).sort()).toEqual(['hash-mismatch', 'length-mismatch', 'limit', 'out-of-order']);
+    await t.clock.until(() => t.failed.length === 3);
+    await t.clock.run(1000);
+    expect(t.failed.map((f) => f.reason).sort()).toEqual(['hash-mismatch', 'length-mismatch', 'limit']);
     expect(t.got).toEqual([]);
+    expect(t.a.stats().assemblingBytes).toBeGreaterThan(0); // c: the piece can still come, on another lane
+    t.a.cancel([c]);
     expect(t.a.stats().assemblingBytes).toBe(0);
   });
 });

@@ -40,6 +40,8 @@ export interface PlayerPort {
   onWaitingChange(fn: (waiting: boolean) => void): () => void;
   /** Length of the movie in seconds, or null while unknown. Near the end, `waiting` is ignored. */
   duration(): number | null;
+  /** Seconds loaded from the position on, or null when it cannot say. */
+  ahead?(): number | null;
 }
 
 export interface SyncTiming {
@@ -49,6 +51,14 @@ export interface SyncTiming {
   bufferHoldMs: number;
   /** "Back in 2" after a pause nobody chose. */
   countdownMs: number;
+  /**
+   * Before a hold ends, each player has this many seconds loaded: after a jump just enough not to stop
+   * again at once, after "catching up" enough that it does not stop every few seconds. Not waited for
+   * longer than cushionMaxMs once it could play.
+   */
+  seekCushionSec: number;
+  bufferCushionSec: number;
+  cushionMaxMs: number;
   /** Reconnecting this long, then "dropped out". */
   droppedOutMs: number;
   /** ←/→: one seek this long after the key is let go (nudgeEnd()), so quick taps add up too... */
@@ -90,6 +100,9 @@ export const DEFAULT_SYNC_TIMING: SyncTiming = {
   tickMs: 250,
   bufferHoldMs: 800,
   countdownMs: 2000,
+  seekCushionSec: 1,
+  bufferCushionSec: 6,
+  cushionMaxMs: 8000,
   droppedOutMs: 60_000,
   nudgeQuietMs: 400,
   nudgeHoldMaxMs: 1500,
@@ -119,6 +132,8 @@ export interface SyncView {
   phase: SyncPhase;
   /** catching-up: who is waiting for data. */
   waiting: Who | null;
+  /** Stopped (paused, or held for a jump): who is still loading the spot the movie stands at. */
+  loading: Who | null;
   /** Shared ms the current hold began, or null. */
   heldSince: number | null;
   /** starting / countdown: shared ms the movie starts. */
@@ -231,6 +246,8 @@ export class SyncSession {
   private holdForWait = false;
   private seekPending = false;
   private seekWaitSince: number | null = null;
+  /** Held, and this player could play since then, but has little loaded. */
+  private thinSince: number | null = null;
   private driftSeekAt: number | null = null;
   private driftSeekWaited = false;
   /** How long a drift seek leaves the player waiting (learned), seconds: drift seeks aim this far ahead. */
@@ -720,8 +737,9 @@ export class SyncSession {
   private sendStatus(repeat: boolean): void {
     if (!this.linked) return;
     // Not ready either while this side's clock is not: a start it cannot time would be out of step.
-    const w = this.player.waiting || !this.clock.ready;
-    const why = this.player.waiting ? (this.seekPending ? 'seek' : 'data') : w ? 'clock' : null;
+    const loading = this.stillLoads();
+    const w = loading || !this.clock.ready;
+    const why = loading ? (this.seekPending ? 'seek' : 'data') : w ? 'clock' : null;
     const key = `${w}|${why}|${this.st.ep}|${this.st.ver}`;
     const t = this.local.now();
     if (key === this.lastStatusKey && (!repeat || t - this.lastStatusAt < this.T.statusRepeatMs)) return;
@@ -1000,6 +1018,22 @@ export class SyncSession {
     }
   }
 
+  /** Not ready to go on: the player waits, or it is held with too little loaded to go on for a while. */
+  private stillLoads(): boolean {
+    const hold = this.st.hold;
+    if (this.player.waiting || !hold) {
+      this.thinSince = null;
+      return this.player.waiting;
+    }
+    const ahead = this.player.ahead?.() ?? null;
+    if (ahead === null) return false;
+    const d = this.player.duration();
+    const left = d !== null && Number.isFinite(d) ? d - this.player.position() - 1 : Infinity;
+    if (ahead >= Math.min(left, hold.why === 'buffering' ? this.T.bufferCushionSec : this.T.seekCushionSec)) return false;
+    this.thinSince ??= this.local.now();
+    return this.local.now() - this.thinSince < this.T.cushionMaxMs;
+  }
+
   /**
    * Host: lift a hold once both sides can play, or the host alone: when it chose to carry on alone, or when
    * nobody has watched with it yet.
@@ -1007,7 +1041,7 @@ export class SyncSession {
   private checkRelease(): void {
     if (this.role !== 'host') return;
     const s = this.st;
-    if (!s.hold || this.player.waiting) return;
+    if (!s.hold || this.stillLoads()) return;
     const ps = this.peerStatus;
     const alone = this.solo || (!this.linked && !this.everLinked);
     const peerOk = alone || (this.linked && this.peerSynced && ps !== null && !ps.waiting && ps.ep === s.ep && ps.ver === s.ver);
@@ -1053,6 +1087,7 @@ export class SyncSession {
     return {
       phase,
       waiting: phase === 'catching-up' && s.hold ? this.whoOf(s.hold.who) : null,
+      loading: phase === 'paused' || phase === 'seeking' ? this.whoLoads() : null,
       heldSince: s.hold ? s.at : null,
       startsAt: phase === 'countdown' || phase === 'starting' ? s.at : null,
       choices: dropped && !this.waitChosen ? (this.role === 'host' ? ['wait', 'alone'] : ['wait']) : [],
@@ -1061,6 +1096,12 @@ export class SyncSession {
       linked: this.linked,
       clockReady: this.clock.ready,
     };
+  }
+
+  private whoLoads(): Who | null {
+    if (this.stillLoads()) return 'you';
+    const ps = this.peerStatus;
+    return this.linked && ps !== null && ps.waiting && ps.why !== 'clock' && ps.ep === this.st.ep && ps.ver === this.st.ver ? 'them' : null;
   }
 
   private updateView(): void {

@@ -1,5 +1,5 @@
 // The cache in front of the RemoteProvider, and the prefetch policy that keeps it filled ahead.
-import { AHEAD_SEC, type SinkWindow } from '../media/mseSink.ts';
+import type { SinkWindow } from '../media/mseSink.ts';
 import { windowIndexAtSec } from '../media/streamHeader.ts';
 import { type GetOptions, type StreamInfo, type WindowProvider, isAbort } from '../stream/provider.ts';
 import { decodeWireWindow } from '../stream/wire.ts';
@@ -106,21 +106,25 @@ export class CachedSource implements WindowProvider {
 
 export interface PrefetchOptions {
   /**
-   * Seconds kept in the cache ahead of the playhead. Default PREFETCH_AHEAD_SEC: the MSE buffer's
-   * 30 s plus 30 s more, so the cache holds a cushion beyond what is already appended.
+   * Seconds kept in the cache ahead of the playhead, as far as the cache has room. Default
+   * PREFETCH_AHEAD_SEC: with a 4K movie the cache's size is the limit (1 GB is about seven minutes).
    */
   aheadSec?: number;
   /** Prefetch requests at once (default 8; the RemoteProvider and the net layer have their own limits). */
   maxInFlight?: number;
 }
 
-/** The cache's lead: what MSE keeps appended (AHEAD_SEC) plus 30 s beyond it. */
-export const PREFETCH_AHEAD_SEC = AHEAD_SEC + 30;
+/** The longest lead the cache builds up: a bad stretch of the connection shorter than that is never seen. */
+export const PREFETCH_AHEAD_SEC = 20 * 60;
+/** Of the cache's room, for windows to come: the rest is for what was just watched, and for windows larger than expected. */
+const ROOM_SHARE = 0.92;
 
 /**
- * Keeps the windows from the playhead to `aheadSec` ahead in the cache. On every playhead update it
- * cancels prefetches that fell out of that range (after a seek) and asks for what is missing, nearest
- * first; after a seek the window at the new position is asked for urgently.
+ * Keeps the windows from the playhead to `aheadSec` ahead in the cache. On every playhead update it asks
+ * for what is missing, nearest first. What it is fetching is always the nearest missing: after a seek,
+ * prefetches for the old spot are cancelled even when they are still ahead, or the new spot would wait
+ * behind them. The window at the new spot and the one after it are asked for urgently (the spot can be at
+ * the very end of its window).
  */
 export class Prefetcher {
   private readonly source: CachedSource;
@@ -155,16 +159,28 @@ export class Prefetcher {
     this.lastFrom = from;
     if (this.noRoom && (seek || this.noRoom.from !== from)) this.noRoom = null; // the playhead moved: room may have freed
     const limit = this.noRoom ? Math.min(to, this.noRoom.index - 1) : to;
+    const failed = (i: number) => (this.failedUntil.get(i) ?? 0) > Date.now();
+    let last = from; // the furthest of the nearest `maxInFlight` that are missing
+    for (let i = from, n = 0; i <= limit && n < this.maxInFlight; i++) {
+      if (!this.inFlight.has(i) && (this.source.cached(i) || failed(i))) continue;
+      last = i;
+      n++;
+    }
     for (const [i, ac] of this.inFlight) {
-      if (i < from || i > to) {
+      if (i < from || i > last) {
         ac.abort();
         this.inFlight.delete(i);
         this.n.cancelled++;
       }
     }
+    // Only what the cache can keep: a window fetched and thrown away is the line's time wasted.
+    let room = this.source.cache.roomAhead() - (1 - ROOM_SHARE) * this.source.cache.cap;
+    for (const i of this.inFlight.keys()) room -= windows[i].sourceBytes;
     for (let i = from; i <= limit && this.inFlight.size < this.maxInFlight; i++) {
-      if (this.inFlight.has(i) || this.source.cached(i) || (this.failedUntil.get(i) ?? 0) > Date.now()) continue;
-      this.start(i, seek && i === from);
+      if (this.inFlight.has(i) || this.source.cached(i) || failed(i)) continue;
+      room -= windows[i].sourceBytes;
+      if (room < 0 && i > from + 1) break;
+      this.start(i, seek && i <= from + 1);
     }
   }
 

@@ -20,6 +20,8 @@ export const MAX_CHUNKS = Math.ceil(MAX_WINDOW_BYTES / CHUNK_PAYLOAD_BYTES);
 export const MAX_CONTROL_CHARS = 16 * 1024;
 /** Most request items in one req, and ids in one cancel. */
 export const MAX_ITEMS_PER_MESSAGE = 256;
+/** Most lanes in one progress message. */
+export const MAX_LANES = 64;
 export const MAX_NAME_CHARS = 64;
 /** Longest error code and message; longer ones make the whole error message invalid. */
 export const MAX_ERROR_CODE_CHARS = 64;
@@ -56,15 +58,20 @@ export interface ReqMsg { v: 1; t: 'req'; items: ReqItem[]; urgent: boolean }
 export interface CancelMsg { v: 1; t: 'cancel'; ids: number[]; all: boolean }
 export interface WindowDoneMsg { v: 1; t: 'window-done'; id: number; index: number; bytes: number; sha256: string }
 export interface ErrorMsg { v: 1; t: 'error'; code: string; message: string; id?: number }
-/** Receiver to sender: total bulk bytes received on this link so far (drives the sender's flow control). */
-export interface ProgressMsg { v: 1; t: 'progress'; bytes: number }
+/**
+ * Receiver to sender: total bulk bytes received on this link so far (drives the sender's flow control):
+ * on the bulk channel, and on each lane that brought something ([lane, bytes], see lanes.ts).
+ */
+export interface ProgressMsg { v: 1; t: 'progress'; bytes: number; lanes?: [number, number][] }
+/** Making the extra connections (lanes.ts). An older page drops these unread and simply gets no lanes. */
+export interface LaneMsg { v: 1; t: 'lane'; k: 'offer' | 'answer' | 'ice' | 'gone'; n: number; sdp?: string }
 export interface RoomFullMsg { v: 1; t: 'room-full' }
 /** To the other person in the room: this side turned a third person away (so both can say so). */
 export interface TurnedAwayMsg { v: 1; t: 'turned-away'; client: string; name: string }
 /** page: sent as the page goes away (closed or reloading), not by Leave: the seat is kept for a few seconds. */
 export interface ByeMsg { v: 1; t: 'bye'; page?: true }
 
-export type CoreMessage = HelloMsg | PingMsg | ReqMsg | CancelMsg | WindowDoneMsg | ProgressMsg | ErrorMsg | RoomFullMsg | TurnedAwayMsg | ByeMsg;
+export type CoreMessage = HelloMsg | PingMsg | ReqMsg | CancelMsg | WindowDoneMsg | ProgressMsg | ErrorMsg | RoomFullMsg | TurnedAwayMsg | ByeMsg | LaneMsg;
 export type CoreType = CoreMessage['t'];
 
 /** A later message type (sync, chat, dev tools) carried in v1: { v: 1, t: '<type>', ...fields }. */
@@ -86,6 +93,7 @@ const isId = (x: unknown): x is number => isU32(x) && x !== 0;
 /** A window index the protocol accepts: an integer from 0 to MAX_WINDOW_INDEX. */
 export const isIndex = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= MAX_WINDOW_INDEX;
 const isFiniteNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isBytes = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
 const TYPE_RE = /^[a-z][a-z0-9.-]{0,31}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -122,7 +130,14 @@ function validCore(m: Obj): CoreMessage | null {
         ? { v: 1, t: 'window-done', id: m.id, index: m.index, bytes: m.bytes, sha256: m.sha256 }
         : null;
     case 'progress':
-      return Number.isSafeInteger(m.bytes) && (m.bytes as number) >= 0 ? { v: 1, t: 'progress', bytes: m.bytes as number } : null;
+      return isBytes(m.bytes) && (m.lanes === undefined || (Array.isArray(m.lanes) && m.lanes.length <= MAX_LANES && m.lanes.every((l) => Array.isArray(l) && l.length === 2 && isId(l[0]) && isBytes(l[1]))))
+        ? { v: 1, t: 'progress', bytes: m.bytes, ...(m.lanes ? { lanes: m.lanes as [number, number][] } : {}) }
+        : null;
+    case 'lane': {
+      if ((m.k !== 'offer' && m.k !== 'answer' && m.k !== 'ice' && m.k !== 'gone') || !isId(m.n)) return null;
+      if (m.k === 'gone') return { v: 1, t: 'lane', k: 'gone', n: m.n };
+      return isStr(m.sdp, MAX_CONTROL_CHARS) ? { v: 1, t: 'lane', k: m.k, n: m.n, sdp: m.sdp } : null;
+    }
     case 'error': {
       if (!isStr(m.code, MAX_ERROR_CODE_CHARS) || !isStr(m.message, MAX_ERROR_MESSAGE_CHARS) || (m.id !== undefined && !isId(m.id))) return null;
       const e: ErrorMsg = { v: 1, t: 'error', code: m.code, message: m.message };
@@ -141,7 +156,7 @@ function validCore(m: Obj): CoreMessage | null {
   }
 }
 
-const CORE_TYPES: ReadonlySet<string> = new Set<CoreType>(['hello', 'hello-ack', 'ping', 'pong', 'req', 'cancel', 'window-done', 'progress', 'error', 'room-full', 'turned-away', 'bye']);
+const CORE_TYPES: ReadonlySet<string> = new Set<CoreType>(['hello', 'hello-ack', 'ping', 'pong', 'req', 'cancel', 'window-done', 'progress', 'error', 'room-full', 'turned-away', 'bye', 'lane']);
 
 /** Parses and validates one control channel message. Never throws. */
 export function parseControl(data: unknown, extensions?: Extensions): ParseResult {

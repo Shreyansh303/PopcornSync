@@ -3,10 +3,10 @@
 // Only frames for requests this side made in this session are kept: a frame with another session id
 // (an old link) or an unknown request id (cancelled, failed or never asked for) is counted and dropped.
 // A window's buffer is allocated once, from the first frame's total length, which the protocol caps at
-// 64 MiB; on top of that, the sum of all windows being assembled is capped. Frames must arrive in
-// order (the channel is ordered). The window-done message comes on the control channel, so it can
-// arrive before or after the last frame; the window is delivered once both are in and the length and
-// SHA-256 match.
+// 64 MiB; on top of that, the sum of all windows being assembled is capped. Frames come over several
+// connections side by side (lanes.ts), so in any order, and one may come twice (a lane that stalled). The
+// window-done message comes on the control channel, so it can arrive before or after the last frame; the
+// window is delivered once both are in and the length and SHA-256 match.
 
 import { realClock, type Clock } from './channel.ts';
 import { CHUNK_PAYLOAD_BYTES, decodeFrame, sha256Hex, type WindowDoneMsg } from './protocol.ts';
@@ -37,7 +37,7 @@ export interface WindowReceived {
 export interface WindowFailed {
   id: number;
   index: number;
-  /** 'cancelled', 'link-lost', 'hash-mismatch', 'length-mismatch', 'out-of-order', 'limit', 'peer-error: <code>', ... */
+  /** 'cancelled', 'link-lost', 'hash-mismatch', 'length-mismatch', 'limit', 'peer-error: <code>', ... */
   reason: string;
 }
 
@@ -54,7 +54,9 @@ interface Pending {
   buf: Uint8Array<ArrayBuffer> | null;
   total: number;
   chunkCount: number;
-  next: number;
+  /** The chunks that are in, and how many. */
+  have: Uint8Array | null;
+  got: number;
   done: WindowDoneMsg | null;
   verifying: boolean;
   lastFrameAt: number;
@@ -106,12 +108,18 @@ export class Reassembler {
   /** Registers a request this side is about to send. */
   expect(id: number, index: number): boolean {
     if (!this.canExpect() || this.pending.has(id)) return false;
-    this.pending.set(id, { id, index, requestedAt: this.clock.now(), buf: null, total: 0, chunkCount: 0, next: 0, done: null, verifying: false, lastFrameAt: 0, maxGapMs: 0 });
+    this.pending.set(id, { id, index, requestedAt: this.clock.now(), buf: null, total: 0, chunkCount: 0, have: null, got: 0, done: null, verifying: false, lastFrameAt: 0, maxGapMs: 0 });
     return true;
   }
 
   has(id: number): boolean {
     return this.pending.has(id);
+  }
+
+  /** Milliseconds since a piece of this request's window last came in; null when none has. */
+  sincePiece(id: number): number | null {
+    const p = this.pending.get(id);
+    return p && p.got > 0 ? this.clock.now() - p.lastFrameAt : null;
   }
 
   outstanding(): { id: number; index: number }[] {
@@ -175,10 +183,6 @@ export class Reassembler {
       return 'wrong window index';
     }
     if (!p.buf) {
-      if (h.chunkIndex !== 0) {
-        this.fail(p.id, 'out-of-order');
-        return 'out-of-order';
-      }
       if (p.done && p.done.bytes !== h.totalLength) {
         this.fail(p.id, 'length-mismatch');
         return 'length-mismatch';
@@ -190,20 +194,19 @@ export class Reassembler {
       p.buf = new Uint8Array(h.totalLength);
       p.total = h.totalLength;
       p.chunkCount = h.chunkCount;
+      p.have = new Uint8Array(h.chunkCount);
       this.assemblingBytes += h.totalLength;
     } else if (h.totalLength !== p.total) {
       this.fail(p.id, 'length-mismatch');
       return 'length-mismatch';
     }
-    if (h.chunkIndex !== p.next) {
-      this.fail(p.id, 'out-of-order');
-      return 'out-of-order';
-    }
+    if (p.have![h.chunkIndex]) return 'a frame that is here already';
+    p.have![h.chunkIndex] = 1;
     p.buf.set(r.payload, h.chunkIndex * CHUNK_PAYLOAD_BYTES);
     const now = this.clock.now();
-    if (p.next > 0) p.maxGapMs = Math.max(p.maxGapMs, now - p.lastFrameAt);
+    if (p.got > 0) p.maxGapMs = Math.max(p.maxGapMs, now - p.lastFrameAt);
     p.lastFrameAt = now;
-    p.next++;
+    p.got++;
     this.maybeFinish(p);
     return null;
   }
@@ -227,7 +230,7 @@ export class Reassembler {
   }
 
   private maybeFinish(p: Pending): void {
-    if (!p.buf || !p.done || p.next < p.chunkCount) return;
+    if (!p.buf || !p.done || p.got < p.chunkCount) return;
     p.verifying = true;
     const buf = p.buf;
     const expected = p.done.sha256;

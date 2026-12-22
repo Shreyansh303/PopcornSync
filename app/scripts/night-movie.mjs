@@ -3,21 +3,30 @@
 // shown, with them hidden, and with the bare picture (everything over it taken away), the viewer
 // reloads, and 10 s more. Chrome's fake microphone only. Run after `npm run build`:
 //
-//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end]
+//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end|jump|line|skip]
 //
 // The first argument says who hosts. With `end`, instead of the measuring: the last seconds of the
-// movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
+// movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). With
+// `jump`: paused, a jump far ahead by either person, and what each laptop loads before anyone presses play
+// (a minute). With `line`: a minute of the movie over a pretend internet line (LINE, default 5g; see
+// net-emu.mjs), every stall and how far ahead the viewer has loaded. With `skip`: over the same line, big
+// skips while it plays, by either person; it has to carry on by itself. These two use a browser per
+// person. DIST=/other/build plays another build (to compare). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
 // although Chrome reports the HDR picture as unsupported. About two and a half minutes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { EMU_CHROME_ARGS, LINES, startLine } from './net-emu.mjs';
 import { absStats } from './watch-stats.mjs';
 import { root, sample, sleep, writeFakeVoice } from './watch-lib.mjs';
 
 const hosting = process.argv[2] === 'joiner' ? 'joiner' : 'maker';
 const toTheEnd = process.argv.includes('end');
+const jumping = process.argv.includes('jump');
+const lineMode = process.argv.includes('line');
+const skipping = process.argv.includes('skip');
 const port = Number(process.env.E2E_PORT ?? 4203);
 const base = `http://localhost:${port}/`;
 const app = `${base}?ui=1${process.env.E2E_HDR === 'ignore' ? '&hdr=ignore' : ''}`;
@@ -27,7 +36,8 @@ if (!fs.existsSync(process.env.MOVIE_PATH ?? '')) {
 }
 let failed = 0;
 let server = null;
-let browser = null;
+const browsers = [];
+let line = null;
 const errors = [];
 const started = Date.now();
 const at = () => `${String(Math.round((Date.now() - started) / 1000)).padStart(3)} s`;
@@ -139,22 +149,248 @@ async function theEnd(host, viewer) {
   await inSync('the second time', host, viewer, 5);
 }
 
+const loaded = (page) => page.evaluate(() => {
+  const v = document.querySelector('.player__video video');
+  const s = window.popcornSync.stats();
+  const off = v.currentTime - s.positionSec;
+  const ranges = [...Array(v.buffered.length)].map((_, i) => [v.buffered.start(i) - off, v.buffered.end(i) - off]);
+  const here = ranges.find(([a, b]) => a <= s.positionSec + 0.3 && b > s.positionSec);
+  return { at: Math.round(s.positionSec), paused: v.paused, seeking: v.seeking, ready: v.readyState, ahead: here ? Math.round(here[1] - s.positionSec) : 0, bar: [...document.querySelectorAll('.seek__buffered')].map((b) => b.getAttribute('style')).join(' ') };
+});
+
+/** Paused: a jump of half an hour is loaded on both laptops while still paused, and play then starts at once. */
+async function jumps(host, viewer) {
+  for (const [who, page] of [['the host', host], ['the viewer', viewer]]) {
+    if (await moving(host)) await page.keyboard.press('k');
+    await until(`${who} paused it, on both`, async () => !(await moving(host)) && !(await moving(viewer)), 5000);
+    await sleep(1500);
+    const from = (await loaded(host)).at;
+    await page.mouse.move(400, 300);
+    const bar = await page.locator('.seek').boundingBox();
+    const length = await night(page).then((s) => s.movie.durationSec);
+    await page.mouse.click(bar.x + (bar.width * (from + 1800)) / length, bar.y + bar.height / 2);
+    const jumped = Date.now();
+    const seen = {};
+    for (const t of [500, 1000, 2000, 4000, 8000]) {
+      await sleep(jumped + t - Date.now());
+      const [h, v] = [await loaded(host), await loaded(viewer)];
+      seen[t] = v;
+      console.log(`      ${t} ms after: host ${JSON.stringify(h)}\n               viewer ${JSON.stringify(v)}`);
+    }
+    const v = seen[8000];
+    check(`${who} jumped while paused: the viewer has it loaded, still paused`, v.paused && !v.seeking && v.ready >= 3 && v.ahead >= 10 && v.at > from + 1700, v);
+    await page.bringToFront();
+    await page.evaluate(() => document.querySelector('.player').focus());
+    const pressed = Date.now();
+    await page.keyboard.press('k');
+    await until('play starts on both', async () => (await moving(host)) && (await moving(viewer)), 20_000);
+    check('at once', Date.now() - pressed < 1500, Date.now() - pressed);
+    await sleep(3000);
+  }
+}
+
+/** Seconds of the movie the viewer has from here on, without a gap. */
+const leadOf = (page) => page.evaluate(() => {
+  const s = window.popcornSync.stats();
+  const total = window.popcornNight.state().movie.durationSec;
+  let end = s.positionSec;
+  const parts = [...document.querySelectorAll('.seek__buffered')].map((b) => [parseFloat(b.style.left), parseFloat(b.style.width)].map((x) => (x * total) / 100)).sort((a, b) => a[0] - b[0]);
+  for (const [from, length] of parts) if (from <= end + 0.5) end = Math.max(end, from + length);
+  return Math.round(end - s.positionSec);
+});
+const cards = (page) => page.evaluate(() => [...document.querySelectorAll('.layer-card, .card')].map((c) => c.textContent.trim()).filter(Boolean).join(' / ').slice(0, 80));
+
+/** Watches both for `seconds`: every stretch in which either stands still. */
+async function watchStalls(host, viewer, seconds) {
+  const stalls = [];
+  const leads = [];
+  const heard = { host: [], viewer: [] };
+  let open = null;
+  const t0 = Date.now();
+  for (let i = 0; Date.now() - t0 < seconds * 1000; i++) {
+    const t = Date.now() - t0;
+    const [h, v] = [await moving(host), await moving(viewer)];
+    if (!(h && v) && !open) open = { at: Math.round(t / 100) / 10, who: h ? 'viewer' : v ? 'host' : 'both', card: await cards(viewer) };
+    if (h && v && open) {
+      stalls.push({ ...open, ms: t - open.at * 1000 });
+      open = null;
+    }
+    if (i % 10 === 0) leads.push(await leadOf(viewer));
+    if (i % 10 === 5) {
+      for (const [who, p] of [['host', host], ['viewer', viewer]]) {
+        const v = await p.evaluate(() => { const s = window.popcornVoice?.stats(); return s?.inbound && { conceal: s.inbound.concealPct, buffer: s.inbound.jitterBufferMs, rtt: s.rttMs, ceiling: s.health.ceilingBps }; });
+        if (v) heard[who].push(v);
+      }
+    }
+    await sleep(200);
+  }
+  if (open) stalls.push({ ...open, ms: seconds * 1000 - open.at * 1000 });
+  return { stalls, leads, heard };
+}
+
+async function overTheLine(host, viewer) {
+  for (const p of [host, viewer]) await p.mouse.move(400, 300);
+  const seconds = Number(process.env.SECONDS ?? 60);
+  const before = await line.stats();
+  const { stalls, leads, heard } = await watchStalls(host, viewer, seconds);
+  const after = await line.stats();
+  const mine = hosting === 'maker' ? 'a' : 'b';
+  const bytes = after[mine].bytes - before[mine].bytes;
+  console.log(`      seconds loaded ahead, every 2 s: ${leads.join(' ')}`);
+  console.log(`      ${Math.round((bytes * 8) / seconds / 1e6)} Mbps went over the line`);
+  console.log(`      host: ${JSON.stringify(await host.evaluate(() => window.popcornNight.netLog().filter((e) => /lane/.test(e.type ?? e.t ?? '')).slice(-6)))}`);
+  for (const [who, list] of Object.entries(heard)) {
+    const col = (k) => list.map((v) => v[k]).filter((x) => x !== null).sort((a, b) => a - b);
+    const at = (k, q) => { const c = col(k); return c.length ? Math.round(c[Math.min(c.length - 1, Math.floor(c.length * q))] * 10) / 10 : null; };
+    console.log(`      voice heard by the ${who}: made up ${at('conceal', 0.5)}% (worst ${at('conceal', 1)}%), delay ${at('buffer', 0.5)} ms (worst ${at('buffer', 1)}), round trip ${at('rtt', 0.5)} ms (worst ${at('rtt', 1)}), pace held at ${at('ceiling', 0) ?? 'nothing'}`);
+    if (process.env.VERBOSE) console.log(`        delay every 2 s: ${list.map((v) => Math.round(v.buffer ?? 0)).join(' ')}\n        round trip:      ${list.map((v) => Math.round(v.rtt ?? 0)).join(' ')}`);
+  }
+  if (process.env.SHOTS && !process.env.DIST) {
+    fs.mkdirSync(process.env.SHOTS, { recursive: true });
+    for (const [who, p] of [['host', host], ['viewer', viewer]]) {
+      await p.bringToFront();
+      await p.mouse.move(500, 300);
+      await p.getByRole('button', { name: 'Connection', exact: true }).hover();
+      await sleep(500);
+      console.log(`      ${who}: ${(await p.locator('.conn__card').innerText()).replace(/\s+/g, ' ')}`);
+      await p.screenshot({ path: path.join(process.env.SHOTS, `globe-${who}.png`) });
+    }
+  }
+  const still = stalls.reduce((n, s) => n + s.ms, 0);
+  check(`${seconds} s of the movie without a stop`, stalls.length === 0, { stops: stalls.length, stillMs: Math.round(still), stalls: stalls.slice(0, 8) });
+}
+
+/** Big skips while it plays: it has to carry on by itself, on both. */
+async function skips(host, viewer) {
+  const length = (await night(host)).movie.durationSec;
+  const skip = async (name, page, how) => {
+    if (!(await moving(host)) || !(await moving(viewer))) await until('it plays before the skip', async () => (await moving(host)) && (await moving(viewer)), 20_000).catch(() => {});
+    const from = (await loaded(host)).at;
+    await page.bringToFront();
+    const to = await how(page, from);
+    const t0 = Date.now();
+    let steady = 0;
+    let first = null;
+    while (Date.now() - t0 < 30_000 && steady < 10) {
+      const on = (await moving(host)) && (await moving(viewer)) && Math.abs((await loaded(host)).at - to) < 60;
+      if (on) first ??= Date.now() - t0;
+      else first = null;
+      steady = on ? steady + 1 : 0;
+      await sleep(200);
+    }
+    const ok = steady >= 10;
+    check(`${name}: both carry on by themselves`, ok, { afterMs: first });
+    if (ok) return;
+    for (const [who, p] of [['host', host], ['viewer', viewer]]) {
+      console.log(`      ${who}: ${JSON.stringify(await loaded(p))} ${JSON.stringify(await p.evaluate(() => { const v = window.popcornSync.view(); return { view: v, stats: window.popcornSync.stats().expectedSec }; }))} card ${await cards(p)}`);
+    }
+    await page.keyboard.press('k');
+    await sleep(1500);
+    await page.keyboard.press('k');
+    await sleep(3000);
+  };
+  const click = (sec) => async (page) => {
+    await page.mouse.move(400, 300);
+    await page.mouse.move(420, 320);
+    const bar = await page.locator('.seek').boundingBox();
+    await page.mouse.click(bar.x + (bar.width * sec) / length, bar.y + bar.height / 2);
+    return sec;
+  };
+  const arrows = (key, times, step) => async (page, from) => {
+    await page.evaluate(() => document.querySelector('.player').focus());
+    for (let i = 0; i < times; i++) {
+      await page.keyboard.press(key);
+      await sleep(150);
+    }
+    return from + times * step;
+  };
+  if (process.env.BURSTS !== 'only') {
+  await skip('the host skips 25 minutes on', host, click(1500));
+  await skip('the viewer skips 40 minutes on', viewer, click(3900));
+  await skip('the host presses the arrow twelve times', host, arrows('ArrowRight', 12, 10));
+  await skip('the viewer skips three times in a row', viewer, async (page) => {
+    await click(5000)(page);
+    await sleep(700);
+    await click(6200)(page);
+    await sleep(700);
+    return click(7000)(page);
+  });
+  await skip('back by an hour', host, click(3000));
+  }
+
+  // Anything goes: bursts of skips by both, close together. After each burst it has to carry on by itself.
+  let seed = Number(process.env.SEED ?? 1);
+  const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  const burst = async (n) => {
+    const did = [];
+    for (let i = 0; i < n; i++) {
+      const page = random() < 0.5 ? host : viewer;
+      const who = page === host ? 'h' : 'v';
+      const kind = random();
+      if (kind < 0.5) {
+        const sec = Math.round(random() * (length - 600));
+        await click(sec)(page);
+        did.push(`${who}:${sec}`);
+      } else {
+        const key = ['ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowRight'][Math.floor(random() * 4)];
+        const times = 1 + Math.floor(random() * 6);
+        await page.evaluate(() => document.querySelector('.player').focus());
+        for (let k = 0; k < times; k++) await page.keyboard.press(key, { delay: 20 });
+        did.push(`${who}:${key === 'ArrowLeft' ? '-' : '+'}${times}`);
+      }
+      await sleep(random() * random() * 2500);
+    }
+    return did.join(' ');
+  };
+  const times = [];
+  for (let r = 0; r < Number(process.env.ROUNDS ?? 8); r++) {
+    const did = await burst(2 + Math.floor(random() * 5));
+    const t0 = Date.now();
+    let steady = 0;
+    while (Date.now() - t0 < 20_000 && steady < 8) {
+      steady = (await moving(host)) && (await moving(viewer)) ? steady + 1 : 0;
+      await sleep(150);
+    }
+    if (steady >= 8) {
+      times.push(Date.now() - t0 - 1200);
+      await sleep(random() * 2000);
+      continue;
+    }
+    check(`burst ${r + 1} (${did}): both carry on by themselves`, false);
+    for (const [who, p] of [['host', host], ['viewer', viewer]]) {
+      console.log(`      ${who}: ${JSON.stringify(await loaded(p))} ${JSON.stringify(await p.evaluate(() => { const { peer, seeks, ...st } = window.popcornSync.stats(); return { view: window.popcornSync.view(), st, last: seeks.slice(-3) }; }))} card ${await cards(p)}`);
+      if (process.env.REPORTS) fs.writeFileSync(`${process.env.REPORTS}-${who}.json`, JSON.stringify(await p.evaluate(() => ({ ...window.popcornNight.report?.(), trace: window.__trace, now: performance.now() })), null, 1));
+    }
+    return;
+  }
+  check(`${times.length} bursts of skips by both: it carried on by itself every time`, times.length > 0, { afterMs: times });
+}
+
 async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use`);
-  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock', ...(process.env.DIST ? ['--outDir', process.env.DIST] : [])], { cwd: root, stdio: 'ignore' });
   await until('the preview server is up', async () => (await fetch(base)).ok);
   const voice = writeFakeVoice(path.join(os.tmpdir(), 'night-movie-voice.wav'));
-  browser = await chromium.launch({
+  const overLine = lineMode || skipping;
+  if (overLine) line = await startLine(LINES[process.env.LINE ?? '5g']);
+  const launch = () => chromium.launch({
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     headless: process.env.E2E_HEADLESS === '1',
     args: [
       '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${voice}`,
-      '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion',
-      '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+      '--autoplay-policy=no-user-gesture-required',
+      ...(overLine ? EMU_CHROME_ARGS : ['--disable-features=WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']),
     ],
   });
+  browsers.push(await launch());
+  if (overLine) browsers.push(await launch());
   const laptop = async (who, left) => {
-    const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+    const context = await browsers[who === 'joiner' ? browsers.length - 1 : 0].newContext({ viewport: { width: 960, height: 600 } });
+    if (line) {
+      await context.grantPermissions(['microphone'], { origin: new URL(base).origin });
+      await line.attach(context, who === 'maker' ? 'a' : 'b');
+    }
+    if (process.env.REPORTS) await context.addInitScript(() => { window.__trace = []; });
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => {
@@ -190,18 +426,24 @@ async function main() {
   await host.evaluate(() => window.popcornNight.chooseTestMovie());
   await is(`the ${hosting} chose the movie and hosts`, host, (s) => s.role === 'host' && s.movie !== null);
   await is('it plays on the other laptop', host, (s) => s.canPlay.them === true);
-  await is('the connection was measured', host, (s) => s.speed.measured !== null, 40_000);
+  if (process.env.SPEEDTEST !== '0') await is('the connection was measured', host, (s) => s.speed.measured !== null, 40_000);
   const lobby = await night(host);
-  console.log(`      link ${Math.round((lobby.speed.measured * 8) / 1e6)} Mbps, movie ${Math.round((lobby.speed.need * 8) / 1e6)} Mbps, subtitles ${lobby.subs.file ? 'attached' : 'none'}`);
+  console.log(`      link ${Math.round(((lobby.speed.measured ?? 0) * 8) / 1e6)} Mbps, movie ${Math.round((lobby.speed.need * 8) / 1e6)} Mbps, subtitles ${lobby.subs.file ? 'attached' : 'none'}`);
   await viewer.bringToFront();
   await viewer.keyboard.press('r');
   await is('ready', host, (s) => s.start.allowed);
   await host.bringToFront();
+  const pressed = Date.now();
+  const anyway = host.getByRole('button', { name: 'Stream anyway', exact: true });
+  if (await anyway.isVisible()) await anyway.click(); // the lobby's warning about a slow connection
   await host.getByRole('button', { name: 'Start the movie', exact: true }).click();
-  await until('the movie plays on both', async () => (await moving(host)) && (await moving(viewer)), 30_000);
-  check('full screen on the laptop that pressed Start', await host.evaluate(() => document.fullscreenElement?.classList.contains('player') ?? false));
-  // One screen here: the host's full-screen window would cover the other one.
-  await host.evaluate(() => document.exitFullscreen());
+  await until('the movie plays on both', async () => (await moving(host)) && (await moving(viewer)), 60_000);
+  console.log(`      ${Date.now() - pressed} ms after the press`);
+  const fullNow = (p) => p.evaluate(() => Boolean(document.fullscreenElement && document.querySelector('.player')));
+  const fulls = [await fullNow(host), await fullNow(viewer)];
+  check('full screen on both, with no other press', fulls.every(Boolean) || process.env.DIST !== undefined, fulls);
+  // One screen here: two full-screen windows would cover each other.
+  for (const p of [host, viewer]) await p.evaluate(() => document.fullscreenElement && document.exitFullscreen());
   await viewer.bringToFront();
   await viewer.evaluate(() => {
     window.fullCalls = 0;
@@ -217,12 +459,22 @@ async function main() {
       });
     };
   });
+  if (lineMode || skipping) {
+    await (lineMode ? overTheLine(host, viewer) : skips(host, viewer));
+    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    return;
+  }
   await viewer.keyboard.press('f');
   await sleep(2000);
   const full = await viewer.evaluate(() => [document.fullscreenElement?.classList.contains('player') ?? false, window.fullCalls, window.fullErrors, window.keysSeen, document.hasFocus(), document.querySelector('.layer-notes')?.textContent]);
-  check('and on the other after its next key', full[0], full.slice(1));
+  check('and F brings it back', full[0], full.slice(1));
   await sleep(3000);
   const both = [host, viewer];
+  if (jumping) {
+    await jumps(host, viewer);
+    check('no page or console errors', errors.length === 0, errors.slice(0, 8));
+    return;
+  }
   if (toTheEnd) {
     await theEnd(host, viewer);
     check('no page or console errors', errors.length === 0, errors.slice(0, 8));
@@ -250,7 +502,8 @@ async function main() {
 
 const watchdog = setTimeout(async () => {
   console.log('night-movie: timed out');
-  await browser?.close().catch(() => {});
+  await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  line?.close();
   server?.kill();
   process.exit(1);
 }, 220_000);
@@ -258,10 +511,11 @@ try {
   await main();
 } catch (e) {
   check('the run', false, e.message);
-  for (const context of browser?.contexts() ?? []) for (const p of context.pages()) console.log(JSON.stringify(await night(p).catch(() => null)));
+  for (const context of browsers.flatMap((b) => b.contexts())) for (const p of context.pages()) console.log(JSON.stringify(await night(p).catch(() => null)));
 } finally {
   clearTimeout(watchdog);
-  await browser?.close().catch(() => {});
+  await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  line?.close();
   server?.kill();
 }
 console.log(`\n${failed ? `FAIL: ${failed} check(s)` : 'PASS'} in ${Math.round((Date.now() - started) / 1000)} s, ${hosting} hosting`);

@@ -24,6 +24,8 @@ export interface PosMsg {
   rate: number;
   /** The sender's clock error bound, ms (0 on the host). */
   err: number;
+  /** Seconds of the movie loaded from there on (the side without the file). */
+  ahead?: number;
 }
 
 export interface PresenceMsg {
@@ -44,7 +46,7 @@ export function parseWatchMessage(m: unknown): WatchMessage | null {
   if (r.k === 'stop' || r.k === 'start') return { v: 1, t: WATCH_TYPE, k: r.k };
   if (r.k !== 'pos') return null;
   if (!finite(r.at, -1e15, 1e15) || !finite(r.pos, 0, 1e6) || typeof r.run !== 'boolean' || !finite(r.rate, 0.5, 2) || !finite(r.err, 0, 1e9)) return null;
-  return { v: 1, t: WATCH_TYPE, k: 'pos', at: r.at, pos: r.pos, run: r.run, rate: r.rate, err: r.err };
+  return { v: 1, t: WATCH_TYPE, k: 'pos', at: r.at, pos: r.pos, run: r.run, rate: r.rate, err: r.err, ...(finite(r.ahead, 0, 1e6) ? { ahead: r.ahead } : {}) };
 }
 
 /** Register in RoomOptions.extensions: the sync messages and the watch message. */

@@ -4,6 +4,7 @@
 
 import type { ChannelLike } from './channel.ts';
 import type { StatsLike } from './candidates.ts';
+import type { LaneConn } from './lanes.ts';
 import type { MediaConnection } from './media.ts';
 
 export interface PeerChannels {
@@ -18,6 +19,8 @@ export interface PeerChannels {
   controlPriority: string | null;
   /** The connection's media side (voice). Left out by fakes that have none. */
   media?: MediaConnection;
+  /** Another connection to the same person, for the movie only (lanes.ts). Left out by fakes that have none. */
+  openLane?(): LaneConn;
 }
 
 export interface SignalingError {

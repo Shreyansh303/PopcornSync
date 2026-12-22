@@ -33,6 +33,8 @@ export interface WatchTogetherOptions {
   initial?: PlaybackState;
   /** How often each side sends its position (ms). */
   posIntervalMs?: number;
+  /** Seconds loaded ahead, told to the other side with the position. */
+  aheadSec?: () => number | null;
   timing?: SyncSessionOptions['timing'];
   clockConfig?: SyncSessionOptions['clockConfig'];
   driftConfig?: SyncSessionOptions['driftConfig'];
@@ -116,6 +118,7 @@ export class WatchTogether {
   private posTimer: unknown = null;
   private seekTimer: unknown = null;
   private readonly posIntervalMs: number;
+  private readonly aheadSec: () => number | null;
   private peerPos: (PosMsg & { receivedAt: number }) | null = null;
   private gaps: number[] = [];
   private lastGap: number | null = null;
@@ -128,10 +131,12 @@ export class WatchTogether {
     this.port = o.port;
     this.clock = o.clock ?? realClock;
     this.posIntervalMs = o.posIntervalMs ?? 1000;
+    this.aheadSec = o.aheadSec ?? (() => null);
     const port = o.port;
     // The session sees the port through this, so every seek it commands is timed.
     const seen: PlayerPort = {
       position: () => port.position(),
+      ahead: () => port.ahead?.() ?? null,
       get waiting() {
         return port.waiting;
       },
@@ -172,6 +177,13 @@ export class WatchTogether {
   /** How long ago the other side last said where it is (ms), or null: their player is not watching. */
   get peerAgeMs(): number | null {
     return this.peerPos ? this.clock.now() - this.peerPos.receivedAt : null;
+  }
+
+  /** Seconds the other side has loaded from its position on, or null: it does not say, or not yet since a jump. */
+  get peerAheadSec(): number | null {
+    const p = this.peerPos;
+    if (p?.ahead === undefined || Math.abs(p.pos - this.session.positionNow()) > 10) return null;
+    return p.ahead;
   }
 
   /** Whether the sync link is up (the other side is watching and the room is linked). */
@@ -309,6 +321,7 @@ export class WatchTogether {
       if (this.disposed) return;
       if (this.linked) {
         const s = this.session.stats();
+        const ahead = this.aheadSec();
         this.room.send({
           v: 1,
           t: WATCH_TYPE,
@@ -318,6 +331,7 @@ export class WatchTogether {
           run: this.isMoving(),
           rate: this.port.rate ?? 1,
           err: Math.min(1e9, Number.isFinite(s.errorBoundMs) ? s.errorBoundMs : 1e9),
+          ...(ahead === null ? {} : { ahead: Math.round(ahead * 10) / 10 }),
         } satisfies PosMsg);
       }
       this.schedulePos();

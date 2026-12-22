@@ -215,7 +215,7 @@ describe('CachedSource and Prefetcher', () => {
     await t.clock.run(100);
     const asked = t.requests.slice(before);
     expect(asked.map((r) => r.index)).toEqual([10, 11, 12, 13]);
-    expect(asked.map((r) => r.urgent)).toEqual([true, false, false, false]);
+    expect(asked.map((r) => r.urgent)).toEqual([true, true, false, false]); // the spot can be at the end of its window
     expect(t.remote.stats().cancelled).toBe(4);
     t.src.release();
     await t.clock.until(() => v.prefetch.pending.length === 0, 10_000);
@@ -250,14 +250,73 @@ describe('fix cycle 1', () => {
     expect(t.requests.length).toBe(later);
   });
 
-  it('the cache leads MSE: by default it keeps 30 s beyond what MSE keeps appended', async () => {
-    expect(PREFETCH_AHEAD_SEC).toBe(AHEAD_SEC + 30);
+  it('the cache leads MSE by far: by default it takes all the cache has room for', async () => {
+    expect(PREFETCH_AHEAD_SEC).toBeGreaterThan(20 * AHEAD_SEC);
     const t = await setup();
     const v = await withCache(t);
     const prefetch = new Prefetcher(v.source, { maxInFlight: 4 }); // the default lead
     prefetch.update(0);
-    await t.clock.until(() => prefetch.pending.length === 0 && v.cache.indexes().length >= 15, 20_000);
-    expect(v.cache.indexes()).toEqual([...Array(WINDOWS).keys()].filter((i) => i * 4 <= 60)); // windows to 60 s
+    await t.clock.until(() => prefetch.pending.length === 0 && v.cache.indexes().length >= WINDOWS, 20_000);
+    expect(v.cache.indexes()).toEqual([...Array(WINDOWS).keys()]);
+  });
+
+  it('does not start windows the cache could not keep', async () => {
+    const t = await setup();
+    const size = (await t.direct(0)).length;
+    const v = await withCache(t, 1200, Math.floor(size * 6.2));
+    v.cache.setPlayhead(0);
+    v.prefetch.update(0);
+    await t.clock.run(5000);
+    const kept = v.cache.indexes();
+    expect(kept.length).toBeGreaterThanOrEqual(4);
+    expect(kept).toEqual([...Array(kept.length).keys()]);
+    // Here a window is twice the size of its part of the file (tiny pictures), so one or two may still be too many.
+    expect(v.prefetch.n.noRoom).toBeLessThanOrEqual(1);
+    expect(t.requests.filter((r) => r.index < WINDOWS).length).toBeLessThanOrEqual(kept.length + 2);
+    expect(v.cache.stats().evictions).toBe(0);
+  });
+
+  it('after a jump to a spot whose old prefetches are still ahead, what is needed now goes first', async () => {
+    const t = await setup();
+    const v = await withCache(t, 1200);
+    t.src.hold();
+    v.prefetch.update(40); // windows 10 to 13
+    await t.clock.run(100);
+    const before = t.requests.length;
+    v.prefetch.update(8, true); // back to window 2: 10 to 13 are ahead of it, within the 20 minutes
+    expect(v.prefetch.pending.sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
+    await t.clock.run(100);
+    expect(t.requests.slice(before).map((r) => [r.index, r.urgent])).toEqual([[2, true], [3, true], [4, false], [5, false]]);
+    // A short jump on keeps what is still among the next ones.
+    const kept = t.requests.length;
+    v.prefetch.update(12, true); // window 3
+    expect(v.prefetch.pending.sort((a, b) => a - b)).toEqual([3, 4, 5, 6]);
+    await t.clock.run(100);
+    expect(t.requests.slice(kept).map((r) => r.index)).toEqual([6]);
+    t.src.release();
+  });
+
+  it('a window that comes in slowly is not thrown away and asked for again', async () => {
+    const t = await setup({ hub: { bandwidthBytesPerSec: 4000 }, remote: { requestTimeoutMs: 1500 } }); // over two seconds a window
+    expect((await t.direct(3)).length / 4000).toBeGreaterThan(2);
+    await drive(t.clock, t.remote.header(), 60_000);
+    const resent = t.remote.stats().resent;
+    const all = [3, 4, 5].map((i) => t.remote.get(i)); // the last waits behind the others for longer than the limit
+    await drive(t.clock, Promise.all(all), 60_000);
+    expect(t.remote.stats().resent).toBe(resent);
+    expect(t.requests.filter((r) => r.index === 3)).toHaveLength(1);
+  });
+
+  it('an urgent ask does not start a window over that is coming in already', async () => {
+    const size = (await (await setup()).direct(3)).length;
+    const t = await setup({ hub: { bandwidthBytesPerSec: size / 4 } });
+    await drive(t.clock, t.remote.header(), 60_000);
+    const first = t.remote.get(3);
+    await t.clock.until(() => (t.viewer.stats().link?.assemblingBytes ?? 0) > 0, 10_000);
+    const again = t.remote.get(3, { urgent: true });
+    await drive(t.clock, Promise.all([first, again]), 30_000);
+    expect(t.requests.filter((r) => r.index === 3)).toHaveLength(1);
+    expect(t.remote.stats().cancelled).toBe(0);
   });
 
   it('the player and the prefetch asking at once share one request, one count and one write', async () => {

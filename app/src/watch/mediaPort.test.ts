@@ -12,6 +12,10 @@ class FakeMedia extends EventTarget implements MediaLike {
   paused = true;
   ended = false;
   refusePlay = false;
+  ranges: [number, number][] = [];
+  get buffered() {
+    return { length: this.ranges.length, start: (i: number) => this.ranges[i][0], end: (i: number) => this.ranges[i][1] };
+  }
   reads = 0;
   get currentTime(): number {
     this.reads++;
@@ -73,6 +77,18 @@ function setup(offsetSec = 0.5, durationSec: number | null = 600) {
 }
 
 describe('MediaPort', () => {
+  it('says how much is loaded from the playhead on, not counting pieces after a gap', () => {
+    const { media, port } = setup();
+    expect(port.ahead()).toBe(0);
+    media.ranges = [[0, 4], [10, 20.5], [24, 90]];
+    media.currentTime = 12.5;
+    expect(port.ahead()).toBe(8);
+    media.currentTime = 9.95; // a frame before the piece begins: the element plays on from there
+    expect(port.ahead()).toBeCloseTo(10.55, 6);
+    media.currentTime = 22;
+    expect(port.ahead()).toBe(0);
+  });
+
   it('reports movie time: the element time minus the MSE offset, never below 0', () => {
     const { media, port } = setup(10);
     expect(port.position()).toBe(0);

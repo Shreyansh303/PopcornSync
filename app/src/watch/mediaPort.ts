@@ -18,6 +18,7 @@ export interface MediaLike {
   readonly readyState: number;
   readonly paused: boolean;
   readonly ended: boolean;
+  readonly buffered?: { readonly length: number; start(i: number): number; end(i: number): number };
   play(): Promise<void> | void;
   pause(): void;
   addEventListener(type: string, fn: () => void): void;
@@ -81,6 +82,14 @@ export class MediaPort implements PlayerPort {
 
   position(): number {
     return Math.max(0, this.media.currentTime - this.target.offsetSec());
+  }
+
+  /** Seconds loaded from the playhead on; null when the element does not say. */
+  ahead(): number | null {
+    const { buffered: b, currentTime: t } = this.media;
+    if (!b) return null;
+    for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) > t) return b.end(i) - t;
+    return 0;
   }
 
   duration(): number | null {

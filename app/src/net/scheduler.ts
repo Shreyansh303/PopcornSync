@@ -41,12 +41,16 @@
 //   measured before (never below startRateBps), and ramps from there as usual.
 // - A progress total above what was sent (a peer counting bytes it should not) is taken as "everything
 //   sent arrived": the error is bounded and can never stop sending.
+// - Lanes: once extra connections are up (lanes.ts), all frames go over them instead and this channel stays
+//   free; everything above is then replaced by SendLanes (sendLane.ts). When the last lane is gone, this
+//   channel carries the movie again.
 // - Cancel removes queued frames at once. Up to maxBufferedBytes already handed to the channel can still
 //   arrive; the receiver discards them (unknown request id).
 
 import { every, errText, realClock, type ChannelLike, type Clock } from './channel.ts';
 import { CHUNK_PAYLOAD_BYTES, chunkCountFor, encodeFrame, FRAME_HEADER_BYTES, MAX_FRAME_BYTES, MAX_WINDOW_BYTES, sha256Hex } from './protocol.ts';
 import { RateMeter, WindowedExtreme } from './rate.ts';
+import { SendLanes } from './sendLane.ts';
 
 export interface SchedulerConfig {
   maxBufferedBytes: number;
@@ -134,7 +138,7 @@ const ACK_CLOCK_BYTES = 2 * (FRAME_HEADER_BYTES + CHUNK_PAYLOAD_BYTES);
 const LATE_TIMER_MS = 50;
 const MAX_MARKS = 8192;
 
-export type FlowMode = 'startup' | 'steady' | 'drain' | 'probe-rtt';
+export type FlowMode = 'startup' | 'steady' | 'drain' | 'probe-rtt' | 'lanes';
 
 export interface DoneInfo { id: number; index: number; bytes: number; sha256: string }
 
@@ -156,6 +160,13 @@ interface Entry {
   chunkCount: number;
   nextChunk: number;
   hash: Promise<string> | null;
+  cancelled: boolean;
+}
+
+/** One frame of a window. */
+interface Piece {
+  entry: Entry;
+  chunk: number;
 }
 
 export interface SchedulerStats {
@@ -179,6 +190,9 @@ export interface SchedulerStats {
   mode: FlowMode;
   windowsSent: number;
   framesSent: number;
+  /** Extra connections in use, and frames sent again because one stalled or was lost. */
+  lanes: number;
+  framesResent: number;
 }
 
 export type RequestResult = 'ok' | 'duplicate' | 'queue-full';
@@ -254,6 +268,7 @@ export class SendScheduler {
   private dataRtt: number | null = null;
   private queueMs: number | null = null;
   private maxBufferedSeen = 0;
+  private readonly lanes: SendLanes<Piece>;
   private windowsSent = 0;
   private framesSent = 0;
 
@@ -278,6 +293,7 @@ export class SendScheduler {
     this.intervalStart = now;
     this.modeSince = now;
     this.minDataRttAt = now;
+    this.lanes = new SendLanes<Piece>(now);
     this.ackHistory = [{ at: now, acked: 0, appLimited: false }];
     channel.bufferedAmountLowThreshold = this.cfg.lowWaterBytes;
     channel.addEventListener('bufferedamountlow', this.onLow);
@@ -297,7 +313,7 @@ export class SendScheduler {
     if (this.closed) return 'queue-full';
     if (this.queue.some((e) => e.id === id)) return 'duplicate';
     if (this.queue.length >= this.cfg.maxQueuedRequests) return 'queue-full';
-    const entry: Entry = { id, index, urgent, bytes: null, chunkCount: 0, nextChunk: 0, hash: null };
+    const entry: Entry = { id, index, urgent, bytes: null, chunkCount: 0, nextChunk: 0, hash: null, cancelled: false };
     if (urgent) {
       // After the urgent ones already queued, before everything else.
       const at = this.queue.findIndex((e) => !e.urgent);
@@ -329,12 +345,14 @@ export class SendScheduler {
   cancel(ids: Iterable<number>): number {
     const drop = new Set(ids);
     const before = this.queue.length;
+    for (const e of this.queue) if (drop.has(e.id)) e.cancelled = true;
     this.queue = this.queue.filter((e) => !drop.has(e.id));
     return before - this.queue.length;
   }
 
   cancelAll(): number {
     const n = this.queue.length;
+    for (const e of this.queue) e.cancelled = true;
     this.queue = [];
     return n;
   }
@@ -369,9 +387,31 @@ export class SendScheduler {
     this.pump();
   }
 
-  /** A control channel RTT sample (ping/pong). Used for the in-flight bound until data RTTs exist. */
+  /** A control channel RTT sample (ping/pong). Used for the in-flight bound until data RTTs exist, and to see the lanes' queue. */
   noteControlRtt(ms: number): void {
-    if (Number.isFinite(ms) && ms >= 0) this.controlRttMin.add(this.clock.now(), ms);
+    if (!Number.isFinite(ms) || ms < 0) return;
+    this.controlRttMin.add(this.clock.now(), ms);
+    this.lanes.ping(ms, this.clock.now());
+  }
+
+  /** An extra connection is up: from now on the movie goes over the lanes. */
+  addLane(id: number, channel: ChannelLike): void {
+    if (this.closed) return;
+    this.lanes.add(id, channel, this.clock.now());
+    this.pump();
+  }
+
+  /** It is gone: what was on its way there is sent again. */
+  removeLane(id: number): void {
+    this.lanes.remove(id);
+    this.pump();
+  }
+
+  /** The receiver's progress message: total bytes received per lane ([lane, bytes]). */
+  onLaneProgress(totals: readonly (readonly [number, number])[]): void {
+    const now = this.clock.now();
+    for (const [id, bytes] of totals) this.lanes.confirm(id, bytes, now);
+    this.pump();
   }
 
   close(): void {
@@ -391,12 +431,33 @@ export class SendScheduler {
       if (e.bytes) queuedBytes += Math.max(0, e.bytes.byteLength - e.nextChunk * CHUNK_PAYLOAD_BYTES);
     }
     const minRtt = this.minRtt(now);
-    return {
+    const common = {
       queueLength: this.queue.length,
       queuedBytes,
-      bufferedAmount: this.channel.bufferedAmount,
       maxBufferedSeen: this.maxBufferedSeen,
       sendBps: this.meter.rate(now),
+      windowsSent: this.windowsSent,
+      framesSent: this.framesSent,
+      lanes: this.lanes.size,
+      framesResent: this.lanes.resent,
+    };
+    if (this.lanes.size > 0) {
+      return {
+        ...common,
+        bufferedAmount: this.lanes.bufferedAmount(),
+        pacingBps: this.lanes.paceBps,
+        inFlightBytes: this.lanes.onTheWay(now),
+        inFlightCapBytes: Math.round(this.lanes.totalCap(now)),
+        deliveryBps: Math.round(this.lanes.deliveredBps(now)),
+        minRttMs: Math.round(this.lanes.rttMs * 10) / 10,
+        dataRttMs: null,
+        queueMs: Math.round(this.lanes.queueMs(now)),
+        mode: 'lanes',
+      };
+    }
+    return {
+      ...common,
+      bufferedAmount: this.channel.bufferedAmount,
       pacingBps: this.rate,
       inFlightBytes: this.sentBytes - this.ackedBytes,
       inFlightCapBytes: Math.round(this.inFlightCap(now)),
@@ -405,8 +466,6 @@ export class SendScheduler {
       dataRttMs: this.dataRtt === null ? null : Math.round(this.dataRtt * 10) / 10,
       queueMs: this.queueMs === null ? null : Math.round(this.queueMs),
       mode: this.mode,
-      windowsSent: this.windowsSent,
-      framesSent: this.framesSent,
     };
   }
 
@@ -610,11 +669,62 @@ export class SendScheduler {
     this.startInterval(now);
   }
 
+  private frameOf({ entry, chunk }: Piece): ArrayBuffer {
+    const bytes = entry.bytes!;
+    const start = chunk * CHUNK_PAYLOAD_BYTES;
+    return encodeFrame(
+      { session: this.session, requestId: entry.id, windowIndex: entry.index, chunkIndex: chunk, chunkCount: entry.chunkCount, totalLength: bytes.byteLength },
+      bytes.subarray(start, Math.max(start, Math.min(start + CHUNK_PAYLOAD_BYTES, bytes.byteLength))),
+    );
+  }
+
+  /** The next piece to go out: what a lane lost first (unless something urgent is new), then the next window's. */
+  private nextPiece(): (Piece & { again: boolean }) | null {
+    let lost = this.lanes.peekAgain();
+    while (lost?.entry.cancelled) {
+      this.lanes.takeAgain();
+      lost = this.lanes.peekAgain();
+    }
+    const entry = this.next();
+    if (lost && (lost.entry.urgent || !entry?.urgent)) return { ...lost, again: true };
+    return entry ? { entry, chunk: entry.nextChunk, again: false } : null;
+  }
+
+  private pumpLanes(now: number): void {
+    this.lanes.adjust(now, this.cfg.maxRateBps ?? Infinity, this.cfg.minRateBps);
+    for (let p = this.nextPiece(); p; p = this.nextPiece()) {
+      const start = p.chunk * CHUNK_PAYLOAD_BYTES;
+      const len = FRAME_HEADER_BYTES + Math.max(0, Math.min(CHUNK_PAYLOAD_BYTES, p.entry.bytes!.byteLength - start));
+      const lane = this.lanes.pick(len, now);
+      if (lane === null) return; // progress wakes us
+      if (typeof lane === 'number') {
+        this.armCreditTimer(lane);
+        return;
+      }
+      try {
+        lane.channel.send(this.frameOf(p));
+      } catch (e) {
+        this.onError('lane.send', errText(e));
+        return;
+      }
+      this.lanes.sent(lane, { entry: p.entry, chunk: p.chunk }, len, now);
+      this.framesSent++;
+      this.meter.add(now, len);
+      if (p.again) this.lanes.takeAgain();
+      else if (++p.entry.nextChunk >= p.entry.chunkCount) this.finish(p.entry);
+    }
+  }
+
   pump(): void {
     if (this.closed) return;
     const ch = this.channel;
     if (ch.readyState !== 'open') return;
     const now = this.clock.now();
+    if (this.lanes.size > 0) {
+      this.pumpLanes(now);
+      return;
+    }
+    this.resendHere();
     let entry = this.next();
     if (entry && now - this.lastWorkAt > this.cfg.idleResetMs) {
       // A seek after a pause should not wait for the gentle start: resume near the rate the link had.
@@ -653,19 +763,8 @@ export class SendScheduler {
           return;
         }
       }
-      const frame = encodeFrame(
-        {
-          session: this.session,
-          requestId: entry.id,
-          windowIndex: entry.index,
-          chunkIndex: chunk,
-          chunkCount: entry.chunkCount,
-          totalLength: bytes.byteLength,
-        },
-        bytes.subarray(start, start + Math.max(0, payloadLen)),
-      );
       try {
-        ch.send(frame);
+        ch.send(this.frameOf({ entry, chunk }));
       } catch (e) {
         this.onError('bulk.send', errText(e));
         return;
@@ -687,6 +786,15 @@ export class SendScheduler {
     // Nothing (more) ready to send: this interval says little about the link's capacity.
     this.appLimited = true;
     this.freezeCredit();
+  }
+
+  /** The last lane is gone: windows with pieces lost there go out again from the first such piece, on this channel. */
+  private resendHere(): void {
+    for (let p = this.lanes.takeAgain(); p; p = this.lanes.takeAgain()) {
+      if (p.entry.cancelled) continue;
+      p.entry.nextChunk = Math.min(p.entry.nextChunk, p.chunk);
+      if (!this.queue.includes(p.entry)) this.queue.unshift(p.entry);
+    }
   }
 
   private finish(entry: Entry): void {

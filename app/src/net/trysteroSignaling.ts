@@ -10,6 +10,7 @@
 import { getRelaySockets, joinRoom, setRelayConnectivity } from 'trystero';
 import type { RoomError } from 'trystero';
 import type { StatsLike } from './candidates.ts';
+import { openLane } from './laneConn.ts';
 import { mediaOf } from './media.ts';
 import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError } from './signaling.ts';
@@ -76,5 +77,6 @@ function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
     },
     controlPriority: typeof reported === 'string' ? reported : null,
     media: mediaOf(pc),
+    openLane: () => openLane(pc.getConfiguration()),
   };
 }

@@ -3,6 +3,7 @@
 // It knows nothing about trystero: Room makes a new Link (with a fresh session id) for every connection
 // attempt, and tests run it on fake channels.
 
+import { Lanes, type LaneConn } from './lanes.ts';
 import { Emitter, every, errText, randomU32, realClock, type ChannelLike, type Clock } from './channel.ts';
 import {
   encodeControl,
@@ -32,6 +33,8 @@ export const PING_INTERVAL_MS = 1000;
 export const PROGRESS_INTERVAL_MS = 50;
 /** ...or after this many bytes, whichever comes first. */
 export const PROGRESS_BYTES = 1024 * 1024;
+/** Pings while the movie goes over lanes. */
+const BUSY_PING_MS = 100;
 const RTT_WINDOW_MS = 10_000;
 const MAX_LOGGED_DROPS = 20;
 
@@ -88,6 +91,9 @@ export interface LinkOptions {
   decide?: (peer: PeerHello) => HelloDecision;
   /** Ids for this side's requests. Room passes one counter for all its links, so an id never repeats in a room. Default: 1, 2, 3, ... per link. */
   nextRequestId?: () => number;
+  /** Makes an extra connection to the same person (lanes.ts). Left out: the movie goes over `bulk` only. */
+  openLane?: () => LaneConn;
+  lanes?: number;
   log?: (type: string, data?: LogData) => void;
 }
 
@@ -117,6 +123,9 @@ export interface LinkStats {
   queuedBytes: number;
   outstandingRequests: number;
   assemblingBytes: number;
+  /** Extra connections in use, and frames sent again because one stalled or was lost. */
+  lanes: number;
+  framesResent: number;
   windowsSent: number;
   windowsReceived: number;
   framesDropped: DropCounts;
@@ -158,7 +167,13 @@ export class Link {
   private readonly rttSamples: { at: number; ms: number }[] = [];
   private controlDropped = 0;
   private versionReported = false;
+  private lanes: Lanes | null = null;
+  /** Per lane: bytes received, and how many of them the other side was told of. */
+  private readonly laneRx = new Map<number, { bytes: number; told: number }>();
+  private pingAt = -Infinity;
+  /** Received on all channels, and how much of it on lanes. */
   private rxBytes = 0;
+  private laneBytes = 0;
   private progressSentBytes = 0;
   private progressSentAt = -Infinity;
   private progressTimer: unknown = null;
@@ -294,6 +309,7 @@ export class Link {
     this.stopHello?.();
     this.stopPing?.();
     this.scheduler?.close();
+    this.lanes?.close();
     this.reassembler.close('link-lost');
     this.sendCore({ t: 'room-full' });
     this.clock.setTimeout(() => this.close('room full (sent)'), 1000);
@@ -311,9 +327,39 @@ export class Link {
       onDone: (d) => this.sendCore({ t: 'window-done', id: d.id, index: d.index, bytes: d.bytes, sha256: d.sha256 }),
       onError: (where, message) => this.log('send-error', { where, message }),
     });
-    this.stopPing = every(this.clock, PING_INTERVAL_MS, () => this.sendCore({ t: 'ping', n: ++this.pingN, ts: this.clock.now() }));
-    this.sendCore({ t: 'ping', n: ++this.pingN, ts: this.clock.now() });
+    this.stopPing = every(this.clock, PING_INTERVAL_MS, () => this.ping());
+    this.ping();
+    if (this.confirmed) this.startLanes();
     this.events.emit('linked', peer);
+  }
+
+  private ping(): void {
+    this.pingAt = this.clock.now();
+    this.sendCore({ t: 'ping', n: ++this.pingN, ts: this.pingAt });
+  }
+
+  /** Once both sides have accepted each other: the extra connections for the movie (lanes.ts). */
+  private startLanes(): void {
+    const { openLane } = this.opts;
+    if (this.lanes || !openLane || !this.peer || this.state !== 'linked' || this.rejecting) return;
+    this.lanes = new Lanes({
+      clock: this.clock,
+      open: openLane,
+      // One of the two makes the offers; which one does not matter.
+      leads: this.sessionId < this.peer.sid,
+      count: this.opts.lanes,
+      send: (m) => this.sendCore(m),
+      onUp: (id, channel) => {
+        channel.binaryType = 'arraybuffer';
+        channel.addEventListener('message', (e) => this.onBulk((e as MessageEvent).data, id));
+        this.scheduler?.addLane(id, channel);
+      },
+      onDown: (id) => {
+        this.laneRx.delete(id);
+        this.scheduler?.removeLane(id);
+      },
+      log: this.log,
+    });
   }
 
   // ---- receiving --------------------------------------------------------------------------------
@@ -345,7 +391,10 @@ export class Link {
   }
 
   private onCore(msg: CoreMessage): void {
-    if (this.state === 'linked' && msg.t !== 'hello' && msg.t !== 'room-full' && msg.t !== 'turned-away') this.confirmed = true;
+    if (this.state === 'linked' && msg.t !== 'hello' && msg.t !== 'room-full' && msg.t !== 'turned-away') {
+      this.confirmed = true;
+      this.startLanes();
+    }
     switch (msg.t) {
       case 'hello':
       case 'hello-ack':
@@ -399,16 +448,40 @@ export class Link {
         return;
       case 'progress':
         this.scheduler!.onProgress(msg.bytes);
+        if (msg.lanes) {
+          this.scheduler!.onLaneProgress(msg.lanes);
+          // The lanes' queue shows on the ping. Sent from here, not a timer: a hidden tab's timers are slow.
+          if (this.clock.now() - this.pingAt >= BUSY_PING_MS) this.ping();
+        }
+        return;
+      case 'lane':
+        this.lanes?.onMessage(msg);
         return;
     }
   }
 
-  private onBulk(data: unknown): void {
+  /** Movie bytes received on this link. */
+  get received(): number {
+    return this.rxBytes;
+  }
+
+  /** When the last piece of a window came in. */
+  lastBulkAt = -Infinity;
+
+  private onBulk(data: unknown, lane = 0): void {
     if (this.state === 'closed') return;
     const now = this.clock.now();
     this.lastHeardAt = now;
     if (this.state !== 'linked') return;
-    this.rxBytes += data instanceof ArrayBuffer ? data.byteLength : 0;
+    this.lastBulkAt = now;
+    const size = data instanceof ArrayBuffer ? data.byteLength : 0;
+    this.rxBytes += size;
+    if (lane) {
+      const rx = this.laneRx.get(lane);
+      if (rx) rx.bytes += size;
+      else this.laneRx.set(lane, { bytes: size, told: 0 });
+      this.laneBytes += size;
+    }
     this.reassembler.onFrame(data);
     // Event-driven (no timer while data keeps coming), so a hidden tab's timer throttling does not slow it.
     if (now - this.progressSentAt >= PROGRESS_INTERVAL_MS || this.rxBytes - this.progressSentBytes >= PROGRESS_BYTES) this.sendProgress();
@@ -423,7 +496,13 @@ export class Link {
   private sendProgress(): void {
     this.progressSentAt = this.clock.now();
     this.progressSentBytes = this.rxBytes;
-    this.sendCore({ t: 'progress', bytes: this.rxBytes });
+    const lanes: [number, number][] = [];
+    for (const [id, rx] of this.laneRx) {
+      if (rx.bytes === rx.told) continue;
+      rx.told = rx.bytes;
+      lanes.push([id, rx.bytes]);
+    }
+    this.sendCore({ t: 'progress', bytes: this.rxBytes - this.laneBytes, ...(lanes.length ? { lanes } : {}) });
   }
 
   // ---- sending ----------------------------------------------------------------------------------
@@ -553,7 +632,7 @@ export class Link {
       rttMaxMs: rttMax,
       sendBps: s?.sendBps ?? 0,
       recvBps: this.reassembler.receiveBps(),
-      bufferedAmount: this.bulk.bufferedAmount,
+      bufferedAmount: s?.bufferedAmount ?? this.bulk.bufferedAmount,
       controlBufferedAmount: this.control.bufferedAmount,
       maxBufferedSeen: s?.maxBufferedSeen ?? 0,
       pacingBps: s ? s.pacingBps : null,
@@ -567,6 +646,8 @@ export class Link {
       queuedBytes: s?.queuedBytes ?? 0,
       outstandingRequests: this.reassembler.outstanding().length,
       assemblingBytes: this.reassembler.assembling(),
+      lanes: s?.lanes ?? 0,
+      framesResent: s?.framesResent ?? 0,
       windowsSent: s?.windowsSent ?? 0,
       windowsReceived: this.reassembler.windowsReceived,
       framesDropped: { ...this.reassembler.drops },
@@ -580,6 +661,11 @@ export class Link {
     return this.reassembler.outstanding();
   }
 
+  /** How a request is getting on: milliseconds since the last piece of its own window, and of any window (null: none yet). */
+  progressOf(id: number): { own: number | null; any: number | null } {
+    return { own: this.reassembler.sincePiece(id), any: this.lastBulkAt === -Infinity ? null : this.clock.now() - this.lastBulkAt };
+  }
+
   /** Ends the link: timers stop, queued windows are dropped, outstanding requests fail with 'link-lost'. */
   close(reason: string): void {
     if (this.state === 'closed') return;
@@ -588,6 +674,7 @@ export class Link {
     this.stopPing?.();
     if (this.progressTimer !== null) this.clock.clearTimeout(this.progressTimer);
     this.scheduler?.close();
+    this.lanes?.close();
     this.reassembler.close('link-lost');
     this.detach();
     for (const ch of [this.control, this.bulk]) {
