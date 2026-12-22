@@ -53,14 +53,23 @@ export interface MicEvents {
   devices: DeviceInfo[];
 }
 
+/** A track that ends by itself within this of its start did not work, rather than being unplugged. */
+export const QUICK_END_MS = 5000;
+/** So many of those in a row, and it stops asking by itself: Try again. */
+export const MAX_QUICK_ENDS = 3;
+
 /**
  * What getUserMedia asks for. Echo cancellation 'all' asks the canceller to remove everything the
- * browser and the system play, the movie included (Chrome 159 offers it: capabilities
- * [true, false, 'remote-only', 'all']). It has to be asked for here: applyConstraints on a live track
- * does not change it. A browser that only knows true/false reads the string as true.
+ * browser and the system play (Chrome 159 offers it: capabilities [true, false, 'remote-only', 'all']);
+ * true: what Chrome plays, the movie included. It has to be asked for here: applyConstraints on a live
+ * track does not change it. A browser that only knows true/false reads the string as true.
+ *
+ * Not on macOS: there 'all' needs the "System Audio Recording" permission for Chrome. Without it
+ * getUserMedia still succeeds, and the track then ends within moments (macOS 15 on) or has no echo
+ * cancellation at all (macOS 14), with nothing to tell (https://issues.chromium.org/issues/479234114).
  */
-export function micConstraints(deviceId: string | null): Record<string, unknown> {
-  const c: Record<string, unknown> = { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+export function micConstraints(deviceId: string | null, systemEcho = true): Record<string, unknown> {
+  const c: Record<string, unknown> = { echoCancellation: systemEcho ? 'all' : true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   if (deviceId) c.deviceId = { exact: deviceId };
   return c;
 }
@@ -82,14 +91,21 @@ export class Microphone {
   echoModes: string[] = [];
   echoMode: string | null = null;
   private chosen: string | null;
+  /** Whether to ask for echo cancellation 'all' (see micConstraints). */
+  private systemEcho: boolean;
+  private startedAt = 0;
+  private quickEnds = 0;
   private busy: Promise<void> | null = null;
   private stopped = false;
   private permission: Awaited<ReturnType<PermissionWatch>> = null;
   private readonly md: MediaDevicesLike;
   private readonly store: KeyStore | null;
   private readonly watchPermission: PermissionWatch | null;
+  private readonly now: () => number;
 
-  constructor(md: MediaDevicesLike, opts: { store?: KeyStore | null; permission?: PermissionWatch | null } = {}) {
+  constructor(md: MediaDevicesLike, opts: { store?: KeyStore | null; permission?: PermissionWatch | null; systemEcho?: boolean; now?: () => number } = {}) {
+    this.systemEcho = opts.systemEcho ?? true;
+    this.now = opts.now ?? (() => performance.now());
     this.md = md;
     this.store = opts.store ?? null;
     this.watchPermission = opts.permission ?? null;
@@ -104,11 +120,13 @@ export class Microphone {
 
   /** Asks for the microphone (call from a click: the browser's prompt follows). */
   start(): Promise<void> {
+    this.quickEnds = 0;
     return this.acquire('ask');
   }
 
   /** Try again (blocked, busy, no device, error). */
   retry(): Promise<void> {
+    this.quickEnds = 0;
     return this.acquire('ask');
   }
 
@@ -171,6 +189,7 @@ export class Microphone {
       this.readEchoMode(track);
       const old = this.track;
       this.track = track;
+      this.startedAt = this.now();
       track.addEventListener('ended', this.onEnded);
       this.error = null;
       this.fallback = fallback;
@@ -192,7 +211,7 @@ export class Microphone {
   }
 
   private async getTrack(deviceId: string | null): Promise<MicTrack> {
-    const stream = await this.md.getUserMedia({ audio: micConstraints(deviceId) });
+    const stream = await this.md.getUserMedia({ audio: micConstraints(deviceId, this.systemEcho) });
     const [track, ...rest] = stream.getAudioTracks();
     for (const t of rest) t.stop();
     if (!track) throw Object.assign(new Error('no audio track'), { name: 'NotFoundError' });
@@ -242,6 +261,12 @@ export class Microphone {
     if (t) t.removeEventListener('ended', this.onEnded);
     this.track = null;
     this.events.emit('track', null);
+    // Ended right after it started: asking again at once, the same way, could go on for ever, and each
+    // round opens the audio device again.
+    const quick = this.now() - this.startedAt < QUICK_END_MS;
+    if (quick && this.systemEcho) this.systemEcho = false;
+    else this.quickEnds = quick ? this.quickEnds + 1 : 0;
+    if (this.quickEnds >= MAX_QUICK_ENDS) return this.fail(new Error('it keeps stopping'), 'ask');
     this.setState('lost');
     void this.acquire('recover');
   };

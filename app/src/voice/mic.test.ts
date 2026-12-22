@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { realTick } from '../net/fakeClock.ts';
 import { FakeMicDevices, FakePermission } from './fakeMedia.ts';
 import type { MicState } from './messages.ts';
-import { MIC_KEY, Microphone, type KeyStore } from './mic.ts';
+import { systemEchoWorks } from './browser.ts';
+import { MAX_QUICK_ENDS, MIC_KEY, Microphone, micConstraints, QUICK_END_MS, type KeyStore } from './mic.ts';
 
 const settle = async () => {
   for (let i = 0; i < 10; i++) await realTick();
@@ -19,6 +20,59 @@ function mic(devices = new FakeMicDevices(), opts: { store?: KeyStore; permissio
   m.events.on('state', (s) => states.push(s));
   return { m, devices, states };
 }
+
+describe('a track that ends right after it starts (Chrome on a Mac, echo cancellation "all")', () => {
+  it('on a Mac "all" is not asked for', () => {
+    expect(systemEchoWorks({ platform: 'MacIntel' })).toBe(false);
+    expect(systemEchoWorks({ platform: 'MacIntel', userAgentData: { platform: 'macOS' } })).toBe(false);
+    expect(systemEchoWorks({ platform: 'Win32', userAgentData: { platform: 'Windows' } })).toBe(true);
+    expect([micConstraints(null).echoCancellation, micConstraints(null, false).echoCancellation]).toEqual(['all', true]);
+  });
+
+  it('it asks again without "all", once, and stays on', async () => {
+    const devices = new FakeMicDevices();
+    const m = new Microphone(devices, { now: () => 0 });
+    await m.start();
+    devices.tracks[0]!.end();
+    await settle();
+    expect(devices.calls.map((c) => c.echoCancellation)).toEqual(['all', true]);
+    expect([m.state, m.echoMode]).toEqual(['on', 'true']);
+  });
+
+  it('it gives up after a few instead of going on for ever; Try again starts over', async () => {
+    const devices = new FakeMicDevices();
+    let broken = true;
+    const real = devices.getUserMedia.bind(devices);
+    devices.getUserMedia = async (c) => {
+      const s = await real(c);
+      const t = devices.tracks.at(-1)!;
+      if (broken) setTimeout(() => t.end(), 0);
+      return s;
+    };
+    const m = new Microphone(devices, { now: () => 0 });
+    await m.start();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(devices.calls.length).toBe(1 + MAX_QUICK_ENDS);
+    expect([m.state, m.track]).toEqual(['error', null]);
+    broken = false;
+    await m.retry();
+    expect(m.state).toBe('on');
+  });
+
+  it('one that ran for a while and ends is asked for again as before', async () => {
+    const devices = new FakeMicDevices();
+    let now = 0;
+    const m = new Microphone(devices, { now: () => now });
+    await m.start();
+    for (let i = 0; i < 10; i++) {
+      now += QUICK_END_MS;
+      devices.live()[0]!.end();
+      await settle();
+    }
+    expect(m.state).toBe('on');
+    expect(devices.calls.every((c) => c.echoCancellation === 'all')).toBe(true);
+  });
+});
 
 describe('Microphone', () => {
   it('asks with echo cancellation, noise suppression and auto gain on', async () => {
