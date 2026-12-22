@@ -1,27 +1,64 @@
-// The watching screen, as far as T21 goes: the bare picture in the one full-screen container, the
-// press Chrome may ask for, and the states in which there is no picture. T22 draws the rest into
-// `.player`, never onto the video.
-import { useEffect, useRef, useState } from 'react';
-import { formatTime } from '../../sync/notes.ts';
+// The watching screen (docs/design/screens.md, 4): the picture in the one full-screen container, never
+// the bare video, and over it the controls, the note, chat, subtitles, the voice chips and the state
+// cards. H and S belong to the panels; everything else on the keyboard is handled here.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { isTextField } from '../../chat/keys.ts';
+import { realClock } from '../../net/channel.ts';
+import { Holder, STEP_MS } from '../../subs/keys.ts';
+import { usePanels } from '../panels/context.ts';
+import { useSubsPrefs } from '../panels/prefs.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import { t } from '../strings.ts';
+import { cardFor } from '../watch/Cards.tsx';
+import { Controls, type Control } from '../watch/Controls.tsx';
+import { useNotes, usePicture, useSync, useUnreadTitle, useVoice } from '../watch/hooks.ts';
+import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
+import type { Seats } from '../watch/model.ts';
+import { Help, MicHelp, Notes, Subtitles, TopBar, type Chip } from '../watch/Overlays.tsx';
+import { AutoHide } from '../watch/timing.ts';
+import { LobbyChat } from './LobbyChat.tsx';
 import type { Choose } from './Marquee.tsx';
+import { SidePanel } from './Panels.tsx';
 
 /** Keys that never stand for "go on". */
-const NOT_A_PRESS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+const NOT_A_PRESS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
-/** Out of a movie that can't go on, for both, from either laptop. */
-const Leave = ({ night }: { night: Night }) => (
-  <button type="button" className="btn btn--secondary" onClick={() => night.backToLobby()}>{t('watch.backToLobby')}</button>
-);
-
-export function WatchScreen({ night, snapshot: s, name, choose }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose }) {
+export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose }) {
+  const name = peerName || t('invite.stubTitle');
   const player = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
-  const video = night.parts().video as HTMLVideoElement | null;
+  const parts = night.parts();
+  const video = parts.video as (HTMLVideoElement & { volume: number }) | null;
+  const together = parts.together;
   const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
   /** Full screen is waiting for a press on this laptop. Never again once it has been there. */
   const [wanted, setWanted] = useState(false);
+  const refused = useRef(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [timing, setTiming] = useState(false);
+  const [micHelp, setMicHelp] = useState(false);
+  /** M or the mic button was pressed: if Chrome says no, say how to fix it. */
+  const askedMic = useRef(false);
+  const [shown, setShown] = useState(true);
+  const hide = useRef<AutoHide | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const toTimingButton = useRef(false);
+
+  const panels = usePanels();
+  const [prefs, setPrefs] = useSubsPrefs();
+  const now = useSync(together, s);
+  const voice = useVoice(night.voice);
+  const seats: Seats = { me: s.seat === 'maker' ? 'a' : 'b', them: s.seat === 'maker' ? 'b' : 'a', name, you: t('lobby.you') };
+  const note = useNotes(together, night.subs, night.voice, night.chat, seats);
+  usePicture(stage, video, s.movie);
+  useUnreadTitle(night.chat, s.movie?.title ?? '', name);
+
+  const card = cardFor({ night, s, now, name, choose, hasVideo: video !== null });
+  const controls = video !== null && together !== null && !s.needFile && s.stage === 'watching';
+  const offset = s.subs.file?.ready ? s.subs.offsetMs : null;
+  const micProblem = voice.mic === 'blocked' ? 'blocked' : voice.mic === 'no-device' ? 'none' : voice.mic === 'error' || voice.mic === 'busy' || voice.mic === 'lost' ? 'failed' : null;
 
   useEffect(() => {
     const el = holder.current;
@@ -48,53 +85,282 @@ export function WatchScreen({ night, snapshot: s, name, choose }: { night: Night
     };
   }, [night]);
 
+  // ---- the controls and the pointer ----
+
   useEffect(() => {
-    if (!wanted && !s.needPress) return;
-    const press = (e: Event) => {
-      if (e instanceof KeyboardEvent && (NOT_A_PRESS.has(e.key) || e.ctrlKey || e.metaKey || e.altKey)) return;
-      night.pressed();
-      // Asked for again on the next press if Chrome says no.
-      if (wanted) void player.current?.requestFullscreen().then(() => setWanted(false), () => {});
-    };
-    document.addEventListener('keydown', press);
-    document.addEventListener('pointerdown', press);
+    const h = new AutoHide(realClock, setShown);
+    hide.current = h;
+    return () => h.dispose();
+  }, []);
+  useEffect(() => {
+    hide.current?.hold('paused', !now.playing || now.phase === 'countdown');
+    hide.current?.hold('timing', timing);
+    hide.current?.hold('mic', micHelp);
+  }, [now.playing, now.phase, timing, micHelp]);
+  // Controls taken away from under the pointer say no goodbye to it.
+  useEffect(() => {
+    if (!controls) hide.current?.hold('pointer', false);
+  }, [controls]);
+  // A control with the keyboard on it, or a field being typed in, keeps them.
+  const focusIn = (target: HTMLElement) => {
+    hide.current?.hold('field', isTextField(target));
+    hide.current?.hold('keys', Boolean(target.closest('.controls')) && target.matches(':focus-visible'));
+  };
+  const over = (on: boolean) => () => hide.current?.hold('pointer', on);
+
+  const pointer = useRef({ x: -1, y: -1 });
+  const moved = (e: ReactPointerEvent) => {
+    if (pointer.current.x === e.clientX && pointer.current.y === e.clientY) return;
+    pointer.current = { x: e.clientX, y: e.clientY };
+    hide.current?.activity();
+  };
+
+  // ---- what people do ----
+
+  const session = () => night.parts().together?.session;
+  const setVolume = (v: number) => {
+    const next = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+    if (night.voice) night.voice.setMovieVolume(next);
+    else if (video) video.volume = next;
+  };
+  const loud = useRef(1);
+  const toggleMic = () => {
+    if (!night.voice) return;
+    askedMic.current = true;
+    const state = night.voice.stats().mic;
+    if (state === 'on') night.voice.toggleMute();
+    else if (state === 'idle') night.askMic();
+    else if (state !== 'asking') setMicHelp((open) => !open);
+  };
+  useEffect(() => {
+    if (voice.mic === 'on') setMicHelp(false);
+    else if (micProblem && askedMic.current) setMicHelp(true);
+    if (voice.mic !== 'asking' && voice.mic !== 'idle') askedMic.current = false;
+  }, [voice.mic, micProblem]);
+
+  const openChat = () => {
+    setChatOpen(true);
+    player.current?.querySelector<HTMLInputElement>('.layer-chat input')?.focus();
+  };
+  const closeChat = () => {
+    night.chat?.typingStop();
+    setChatOpen(false);
+  };
+  const toggleHelp = () => {
+    if (!help) opener.current = document.activeElement as HTMLElement | null;
+    setHelp(!help);
+  };
+  useEffect(() => {
+    if (help || !opener.current) return;
+    if (opener.current.isConnected) opener.current.focus();
+    opener.current = null;
+  }, [help]);
+  const goFull = () => void player.current?.requestFullscreen().then(() => setWanted(false), () => { refused.current = true; });
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else goFull();
+  };
+  const openTiming = (keyboard: boolean) => {
+    setTiming(true);
+    if (keyboard) requestAnimationFrame(() => player.current?.querySelector<HTMLElement>('[data-timing="back"]')?.focus());
+  };
+  const closeTiming = (keyboard: boolean) => {
+    toTimingButton.current = keyboard;
+    setTiming(false);
+  };
+  useLayoutEffect(() => {
+    if (timing || !toTimingButton.current) return;
+    toTimingButton.current = false;
+    player.current?.querySelector<HTMLElement>('[data-timing="open"]')?.focus();
+  }, [timing]);
+  useEffect(() => {
+    if (offset === null) setTiming(false);
+  }, [offset]);
+
+  // Held arrows and [ ]: every 250 ms after 500 ms, and one shared action once let go.
+  const held = useRef<Holder | null>(null);
+  held.current ??= new Holder(realClock, () => {
+    night.parts().together?.session.nudgeEnd();
+    night.subs.releaseTiming();
+  });
+
+  /**
+   * A press while full screen or the movie's start was waiting for one. True if the press did that: it
+   * does not then also move or stop the movie for both. Not on a card or a panel: Chrome gives a press to
+   * one thing only, and their buttons may need it (the file window would not open).
+   */
+  const press = (target: EventTarget | null) => {
+    if ((target as Element | null)?.closest?.('.state-card, .panel, dialog')) return false;
+    let used = s.needPress && night.pressed();
+    // Asked for again on the next press if Chrome says no.
+    if (wanted) {
+      used ||= !refused.current;
+      goFull();
+    }
+    return used;
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    hide.current?.activity();
+    // Any other key ends a hold: with Shift or Cmd down, the held key's own release can go missing.
+    if (!e.repeat) held.current!.up();
+    if (e.defaultPrevented || e.isComposing) return;
+    const dialog = document.querySelector('dialog[open]') !== null;
+    if (e.key === 'Escape') {
+      if (dialog) return;
+      // In the design's order: the chat box, a popover, the panel (its own, on the window), the list.
+      if (chatOpen) closeChat();
+      else if (micHelp) setMicHelp(false);
+      else if (timing) closeTiming(true);
+      else if (help && !panels.open) setHelp(false);
+      else return;
+      e.preventDefault();
+      return;
+    }
+    // The list is modal: H and S wait until it is closed.
+    if (help && (e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 's')) return e.preventDefault();
+    const altGraph = e.getModifierState('AltGraph');
+    const used = !NOT_A_PRESS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && press(e.target);
+    const action = watchKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat, target: e.target, altGraph }, { dialog, help });
+    if (!action) return;
+    e.preventDefault();
+    if (used && (isShared(action) || action.do === 'fullscreen')) return;
+    if (action.do === 'help') return toggleHelp();
+    if (action.do === 'chat') return openChat();
+    if (action.do === 'fullscreen') return toggleFull();
+    if (action.do === 'volume') return setVolume((night.voice?.stats().volumes.movie ?? video?.volume ?? 1) + Math.sign(action.delta) * VOLUME_STEP);
+    if (action.do === 'mute') return toggleMic();
+    if (action.do === 'subs') return setPrefs({ on: !prefs.on });
+    if (!controls) return;
+    if (action.do === 'play') session()?.togglePlay();
+    else if (action.do === 'to') session()?.seek(action.where === 'start' ? 0 : (s.movie?.durationSec ?? 0));
+    else if (e.repeat) return;
+    else if (action.do === 'seek') held.current!.down(e.key, () => session()?.nudge(action.delta));
+    else if (action.do === 'timing' && offset !== null) {
+      held.current!.down(e.key, () => {
+        night.subs.holdTiming(); // the first step, too
+        night.subs.nudge(action.dir * STEP_MS);
+      });
+    }
+  };
+
+  const handlers = useRef({ onKeyDown, press });
+  handlers.current = { onKeyDown, press };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => handlers.current.onKeyDown(e);
+    const up = () => held.current?.up();
+    const click = (e: MouseEvent) => void handlers.current.press(e.target);
+    document.addEventListener('keydown', down);
+    document.addEventListener('keyup', up);
+    window.addEventListener('blur', up);
+    document.addEventListener('click', click);
     return () => {
-      document.removeEventListener('keydown', press);
-      document.removeEventListener('pointerdown', press);
+      held.current?.up();
+      document.removeEventListener('keydown', down);
+      document.removeEventListener('keyup', up);
+      window.removeEventListener('blur', up);
+      document.removeEventListener('click', click);
     };
-  }, [night, wanted, s.needPress]);
+  }, []);
+
+  // A card or a control that had the focus went away: never to nowhere.
+  useEffect(() => {
+    const keep = () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const el = player.current;
+      (el?.querySelector<HTMLElement>('.state-card [data-autofocus]') ?? el)?.focus({ preventScroll: true });
+    };
+    keep();
+    const tick = setInterval(keep, 200);
+    return () => clearInterval(tick);
+  }, []);
+  // Hidden controls keep no focus: Enter would press a button nobody can see.
+  useEffect(() => {
+    if (!shown && document.activeElement?.closest('.controls')) player.current?.focus();
+  }, [shown]);
+
+  // ---- drawing ----
+
+  const visible = shown && controls;
+  const away: Chip['away'] = s.stage !== 'watching' ? undefined : now.solo || now.trouble === 'lost' ? 'left' : !s.linked || now.trouble === 'friend' ? 'reconnecting' : undefined;
+  const chips: Chip[] = [
+    { seat: seats.me, name: seats.you, muted: voice.muted, speaking: voice.speaking.self, blocked: voice.mic === 'blocked' },
+    { seat: seats.them, name, muted: voice.peerMuted, speaking: voice.speaking.peer, away },
+  ];
+  const control: Control = {
+    playing: now.playing,
+    volume: voice.volume,
+    mic: voice.mic === 'on' ? (voice.muted ? 'muted' : 'on') : micProblem ? 'blocked' : 'off',
+    subsOn: prefs.on,
+    offsetMs: offset,
+    chatOpen,
+    helpOpen: help,
+    full,
+    timing,
+    // The button says Pause during "Back in 2", and does that; Space starts at once.
+    play: () => (now.phase === 'countdown' ? session()?.pause() : session()?.togglePlay()),
+    setVolume,
+    toggleVolume: () => {
+      if (voice.volume > 0) {
+        loud.current = voice.volume;
+        setVolume(0);
+      } else setVolume(loud.current || 1);
+    },
+    toggleMic,
+    toggleSubs: () => setPrefs({ on: !prefs.on }),
+    openTiming,
+    closeTiming,
+    toggleChat: () => (chatOpen ? closeChat() : openChat()),
+    toggleHelp,
+    toggleFull,
+  };
+  const top = visible || (card !== null && card.dim) || micHelp;
+  const idle = !visible && s.stage === 'watching' && card === null && !help && !chatOpen && !panels.open;
 
   return (
-    <div ref={player} className="player" tabIndex={-1}>
-      <h1 id="lobby-h" className="sr-only">{s.movie?.title}</h1>
-      <div ref={holder} className="player__video" />
-      <div className="player__lines" role="status">
-        {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
-          : wanted && !full && <p className="player__line">{t('watch.fullscreenHint')}</p>}
-        {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
+    <div ref={player} className={`player${visible ? ' has-controls' : ''}${idle ? ' is-idle' : ''}`} tabIndex={-1}
+      onPointerMove={moved} onPointerDown={() => hide.current?.activity()}
+      onFocus={(e) => focusIn(e.target as HTMLElement)}
+      onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
+      <div ref={stage} className="player__stage">
+        <div ref={holder} className="player__video" />
+        <Subtitles subs={night.subs} position={parts.position} prefs={prefs} />
+        {card?.dim && <div className="player__dim" />}
+        <div className={top ? 'player__chrome' : 'player__chrome is-hidden'} onPointerEnter={over(true)} onPointerLeave={over(false)}>
+          <div className="scrim-top" />
+          <TopBar title={s.movie?.title ?? ''} chips={chips} />
+        </div>
+        <Notes note={note}>
+          {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
+            : wanted && !full && !s.needFile && <p className="player__line">{t('watch.fullscreenHint')}</p>}
+          {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
+        </Notes>
+        {night.chat && <LobbyChat watching chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => { setChatOpen(false); player.current?.focus(); }} />}
+        {controls && (
+          <div className={visible ? 'player__chrome' : 'player__chrome is-hidden'}>
+            <div className="scrim-bottom" />
+            <div className="controls" onPointerEnter={over(true)} onPointerLeave={over(false)}
+              // After a mouse click the keys go back to the movie; someone using the keyboard keeps their place.
+              onClick={(e) => { if (e.detail > 0 && e.currentTarget.contains(document.activeElement)) player.current?.focus(); }}>
+              <Controls c={control} subs={night.subs} name={name} duration={s.movie?.durationSec ?? 0}
+                seek={{
+                  position: parts.position,
+                  heading: () => session()?.pendingSeekTarget ?? null,
+                  held: () => (s.role === 'host' ? [[0, s.movie?.durationSec ?? 0]] : (night.parts().viewer?.held?.() ?? [])),
+                  seek: (sec) => session()?.seek(sec),
+                }} />
+            </div>
+          </div>
+        )}
+        {card && <div key={card.key} className="player__card">{card.node}</div>}
+        {micHelp && micProblem && (
+          <MicHelp kind={micProblem} full={full}
+            onLater={() => { setMicHelp(false); player.current?.focus(); }}
+            onRetry={() => { askedMic.current = true; night.askMic(); }} />
+        )}
+        {help && <Help onClose={() => setHelp(false)} />}
       </div>
-      {s.needFile ? (
-        <div className="state-card" role="alertdialog" aria-labelledby="file-h">
-          <h2 id="file-h" className="mq">{t('file.title')}</h2>
-          <p>{t('file.body', { time: formatTime(s.needFile.resumeSec) })}</p>
-          {s.checking && <p>{t('lobby.checking')}</p>}
-          {s.notice === 'wrongFile' && <p role="alert">{t('file.wrongFile', { filename: s.needFile.title })}</p>}
-          {s.failure && <p role="alert">{t(`fail.${s.failure.reason}.body`)}</p>}
-          {s.notice === 'noMovie' && <p role="alert">{t('lobby.noMovie')}</p>}
-          <button type="button" className="btn btn--primary" autoFocus disabled={s.checking} onClick={choose.files}>{t('file.choose')}</button>
-          <Leave night={night} />
-        </div>
-      ) : s.waitingForFile ? (
-        <div className="state-card" role="status"><p>{t('file.viewer', { name, time: formatTime(s.waitingForFile.resumeSec) })}</p><Leave night={night} /></div>
-      ) : s.stage === 'ended' ? (
-        <div className="state-card">
-          <button type="button" className="btn btn--primary" autoFocus onClick={() => night.backToLobby()}>{t('watch.backToLobby')}</button>
-        </div>
-      ) : s.playerError ? (
-        <div className="state-card" role="alert"><p>{t('watch.playerError')}</p><Leave night={night} /></div>
-      ) : !video && (
-        <div className="state-card" role="status"><p>{t('watch.loading')}</p></div>
-      )}
+      <SidePanel />
     </div>
   );
 }

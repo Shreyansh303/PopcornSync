@@ -393,6 +393,75 @@ export const STRINGS = {
   'confirm.chat.body': 'They’re deleted from this laptop and from {name}’s. This can’t be undone.',
   'confirm.chat.cancel': 'Keep them',
   'confirm.chat.ok': 'Delete for both',
+
+  // The watching screen
+  'ctl.play': 'Play (Space)',
+  'ctl.pause': 'Pause (Space)',
+  'ctl.seek': 'Seek',
+  'ctl.seekValue': '{time} of {length}',
+  'ctl.volume': 'Movie volume',
+  'ctl.mute': 'Mute your voice (M)',
+  'ctl.unmute': 'Unmute your voice (M)',
+  'ctl.micBlocked': 'Microphone blocked. Show how to fix it',
+  'ctl.subs': 'Subtitles (C)',
+  'ctl.timing': 'Subtitle timing',
+  'ctl.timingLabel': 'Subtitle timing, shared with {name}',
+  'ctl.chat': 'Chat (T)',
+  'ctl.help': 'Keyboard shortcuts (?)',
+  'ctl.fullscreen': 'Full screen (F)',
+  'ctl.exitFullscreen': 'Exit full screen (F)',
+  'ctl.presence': 'Who is watching',
+  'presence.talking': '{name} is talking',
+  'presence.muted': '{name} is muted',
+  'presence.reconnecting': '{name} reconnecting',
+  'presence.left': '{name} left',
+  'timing.title': 'Subtitle timing',
+  'timing.back': 'Back to the controls',
+  'timing.hintLater': 'Showing {n} s later',
+  'timing.hintEarlier': 'Showing {n} s earlier',
+  'timing.hintZero': 'As the file says',
+  'timing.shared': '{name} sees the same timing. Shortcut: [ and ]',
+  'timing.done': 'Done',
+  'note.muted': 'You muted. Press M to talk.',
+  'note.unmuted': 'You’re talking again',
+  'buffer.title': 'Catching up',
+  'buffer.bodyThem': 'Paused for both of you while the next part of the movie reaches {name}.',
+  'buffer.bodyYou': 'Paused for both of you while the next part of the movie reaches this laptop.',
+  'buffer.bodyHost': 'Paused for both of you while your laptop reads the next part of the movie.',
+  'resume.title': 'Back in {n}',
+  'mic.steps': '1. Press F to leave full screen. 2. Click the icon at the left of the address bar. 3. Turn Microphone on, then come back here.',
+  'reconnect.title': 'Reconnecting to {name}',
+  'reconnect.body': 'Paused at {time} for both of you. It picks up from here as soon as you’re connected again. Usually a few seconds.',
+  'lost.title': '{name} dropped out',
+  'lost.body': '{name}’s laptop stopped answering a minute ago. It could be their Wi-Fi, or the tab was closed. When {name} opens the invite again, they come straight back here.',
+  'lost.wait': 'Wait for {name}',
+  'lost.alone': 'Keep watching alone',
+  'lost.bodyViewer': '{name}’s laptop stopped answering a minute ago. The movie is paused here at {time} and carries on when {name} is back.',
+  'help.title': 'Keyboard shortcuts',
+  'help.close': 'Close (Esc)',
+  'help.playPause': 'Play or pause, for both',
+  'help.seek': 'Back or ahead 10 s',
+  'help.volume': 'Movie volume',
+  'help.mute': 'Mute or unmute your voice',
+  'help.subs': 'Subtitles on or off',
+  'help.timing': 'Subtitles earlier or later, for both',
+  'help.chat': 'Chat',
+  'help.history': 'Chat history',
+  'help.fullscreen': 'Full screen',
+  'help.settings': 'Settings',
+  'help.list': 'This list',
+  'help.esc': 'Close whatever is open',
+  'help.footer': 'Shortcuts pause while you’re typing a message.',
+  'tab.chatUnread': '({count}) {movie} with {name}',
+  'resume.body': 'Space to start now. Pause to stay paused.', // microcopy.md: "Space to start now, or to stay paused."; Space only starts
+  'buffer.bodyTheirHost': 'Paused for both of you while {name}’s laptop reads the next part of the movie.', // not in microcopy.md
+  'buffer.slow': 'This is taking a while. You can keep waiting, or go back to the lobby.', // not in microcopy.md: sending ahead is not there yet
+  'lost.bodyLeft': '{name} left, or their tab was closed. When {name} opens the invite again, they come straight back here.', // not in microcopy.md
+  'lost.bodyLeftViewer': '{name} left, or their tab was closed. The movie is paused here at {time} and carries on when {name} is back.', // not in microcopy.md
+  'lost.waiting': 'Waiting for {name}', // not in microcopy.md
+  'friend.title': 'Waiting for {name}', // not in microcopy.md
+  'friend.body': 'The movie is not running on {name}’s laptop yet. It may still be loading there.', // not in microcopy.md
+  'chat.hintWatching': 'Enter to send. Esc to close. The movie keeps playing.', // chat.hint; the lobby’s has no movie
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

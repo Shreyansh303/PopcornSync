@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import type { SyncNote } from '../../sync/notes.ts';
+import { mergeRanges, PEER_FRESH_MS, pictureIn, split, syncNote, troubleOf, type Seats } from './model.ts';
+
+const seats: Seats = { me: 'a', them: 'b', name: 'Alex', you: 'You' };
+const action = (more: Partial<Extract<SyncNote, { type: 'action' }>>): SyncNote =>
+  ({ type: 'action', id: 3, kind: 'pause', who: 'them', at: 4323, merged: false, justAfter: null, ...more });
+
+describe('trouble', () => {
+  const at = { linked: true, phase: 'playing' as const, solo: false, peerAgeMs: 500 };
+  it('names what is wrong', () => {
+    expect(troubleOf(at)).toBeNull();
+    expect(troubleOf({ ...at, linked: false, phase: 'reconnecting' })).toBe('reconnecting');
+    expect(troubleOf({ ...at, linked: false, phase: 'dropped-out' })).toBe('lost');
+    // Linked, and their player is not there: loading, failed or stopped.
+    expect(troubleOf({ ...at, peerAgeMs: null, phase: 'paused' })).toBe('friend');
+    expect(troubleOf({ ...at, peerAgeMs: PEER_FRESH_MS + 1 })).toBe('friend');
+    expect(troubleOf({ ...at, phase: 'dropped-out' })).toBe('friend');
+    expect(troubleOf({ ...at, linked: false, solo: true, peerAgeMs: null })).toBeNull();
+  });
+});
+
+describe('notes in words', () => {
+  it('puts the name on its ticket', () => {
+    expect(syncNote(action({}), seats)).toMatchObject({ key: 'sync3', who: { seat: 'b', name: 'Alex' }, what: 'paused at 1:12:03', icon: 'pause' });
+    expect(syncNote(action({ kind: 'seek', who: 'you', at: 3760, from: 4323 }), seats)).toMatchObject({ who: { seat: 'a', name: 'You' }, what: 'jumped back to 1:02:40', aside: 'from 1:12:03', icon: 'back' });
+    expect(syncNote(action({ kind: 'seek', merged: true, at: 70, from: 100 }), seats)).toMatchObject({ what: 'jumped back 30 s' });
+    expect(syncNote(action({ justAfter: { kind: 'play', who: 'you' } }), seats)!.what).toBe('paused, just after you pressed play');
+  });
+
+  it('says nothing for the movie starting, but does for play later', () => {
+    expect(syncNote(action({ kind: 'play', at: 0 }), seats)).toBeNull();
+    expect(syncNote(action({ kind: 'play', at: 12 }), seats)!.what).toBe('pressed play');
+  });
+
+  it('leaves a sentence with no name whole', () => {
+    expect(split('x', 'Alexandra is here', seats)).toEqual({ key: 'x', who: null, what: 'Alexandra is here' });
+  });
+});
+
+describe('the picture', () => {
+  it('is letterboxed to its own shape', () => {
+    expect(pictureIn(1440, 900, 2.4)).toEqual({ left: 0, top: 150, width: 1440, height: 600 });
+    expect(pictureIn(1000, 500, 4 / 3)).toMatchObject({ top: 0, height: 500, width: 500 * (4 / 3) });
+    expect(pictureIn(1600, 900, 0).height).toBe(900);
+  });
+
+  it('merges what is held into stretches', () => {
+    expect(mergeRanges([[8, 12], [0, 4], [4, 8], [20, 24]])).toEqual([[0, 12], [20, 24]]);
+  });
+});

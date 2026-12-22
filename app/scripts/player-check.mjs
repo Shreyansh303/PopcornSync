@@ -1,0 +1,657 @@
+// The watching screen (?ui=1) in headless Chrome, two people with separate profiles, with night-check's
+// stand-in movie (src/ui/night/standin.ts: a box that keeps time, no video to decode): keyboard only on
+// both sides, the notes, the chat lane, the timing bar, mute, full screen, what may enter the bottom 20%
+// of the picture, a reload, a player that fails, a laptop that dies and comes back. Three parts, each
+// with its own Chrome and room, side by side. Run after `npm run build`; needs playwright-core. About a
+// minute and a half (one part waits out the 60 s a silent drop takes). SHOTS=<folder> also saves
+// pictures of the design's states at 1440x900 and 1280x720.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { buildSyntheticMkv } from '../src/test/synthMkv.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const port = Number(process.env.E2E_PORT ?? 4205);
+const base = `http://localhost:${port}/`;
+const app = `${base}?ui=1`;
+const shots = process.env.SHOTS ? path.resolve(process.env.SHOTS) : null;
+const only = process.argv[2];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+let server;
+const browsers = [];
+const errors = [];
+
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === '' ? '' : ` (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`);
+};
+async function until(fn, ms = 10_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await fn().catch(() => false)) return true;
+    if (Date.now() > end) return false;
+    await sleep(100);
+  }
+}
+
+const text = (page) => page.locator('body').innerText().then((s) => s.replace(/\s+/g, ' ').toLowerCase());
+const says = (page, words, ms) => until(async () => (await text(page)).includes(words.toLowerCase()), ms);
+const night = (page) => page.evaluate(() => window.popcornNight?.state() ?? null);
+const is = (page, test, ms = 30_000) => until(async () => test(await night(page)), ms);
+const sync = (page) => page.evaluate(() => {
+  const h = window.popcornSync;
+  if (!h) return null;
+  const s = h.stats();
+  return { pos: s.positionSec, moving: s.moving, phase: s.phase, playing: h.state().playing, ver: h.state().ver };
+});
+const plays = (page, on, ms) => until(async () => (await sync(page))?.playing === on, ms);
+const moving = (page, on = true, ms = 30_000) => until(async () => (await sync(page))?.moving === on, ms);
+const note = (page, words, ms = 4000) => until(async () => (await page.locator('.note').innerText({ timeout: 200 })).replace(/\s+/g, ' ').toLowerCase().includes(words.toLowerCase()), ms);
+const card = (page) => page.locator('.state-card').innerText({ timeout: 200 }).then((s) => s.replace(/\s+/g, ' ').toLowerCase(), () => '');
+const cardSays = (page, words, ms) => until(async () => (await card(page)).includes(words.toLowerCase()), ms);
+const full = (page) => page.evaluate(() => Boolean(document.fullscreenElement?.classList.contains('player')));
+const focus = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  return !el || el === document.body ? 'nowhere' : el.classList.contains('player') ? 'player' : (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40);
+});
+const focusIs = async (page, want, ms = 3000) => (await until(async () => (await focus(page)) === want, ms)) || (await focus(page));
+const controlsShown = (page) => page.evaluate(() => {
+  const c = document.querySelector('.controls');
+  return Boolean(c) && !c.closest('.is-hidden');
+});
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'player-check-'));
+const file = (name, bytes) => {
+  const p = path.join(dir, name);
+  fs.writeFileSync(p, bytes);
+  return p;
+};
+const long = 'We should have left before the frost came down over the whole orchard,';
+const films = {
+  one: file('The.Quiet.Orchard.2019.2160p.mkv', buildSyntheticMkv(6)),
+  subs: file('The.Quiet.Orchard.2019.2160p.en.srt', `1\n00:00:00,000 --> 00:10:00,000\n${long}\nand I kept the lantern lit for you, just in case you came back.\n`),
+};
+
+function videoSupport() {
+  const real = window.MediaSource?.isTypeSupported.bind(window.MediaSource);
+  if (real) window.MediaSource.isTypeSupported = (type) => (/hvc1|hev1|mp4a/.test(type) ? true : real(type));
+  if (navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo = async () => ({ supported: true, smooth: true, powerEfficient: true });
+}
+
+async function chrome() {
+  const browser = await chromium.launch({
+    channel: process.env.E2E_CHANNEL ?? 'chrome',
+    headless: process.env.E2E_HEADLESS !== '0',
+    args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+  });
+  browsers.push(browser);
+  return browser;
+}
+
+async function laptop(browser, who, { size = [3840, 1608], viewport = { width: 1280, height: 720 } } = {}) {
+  const context = await browser.newContext({ viewport });
+  await context.addInitScript(videoSupport);
+  await context.addInitScript((s) => (window.popcornStandIn = { speed: 10e6, size: s }), size);
+  const page = await context.newPage();
+  watchErrors(page, who);
+  return page;
+}
+const watchErrors = (page, who) => page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+
+/** Ann makes a room and chooses the movie, Bo joins and is ready, Ann starts: both watching. */
+async function watching({ names = ['Ann', 'Bo'], boInit, ...options } = {}) {
+  const browser = await chrome();
+  const ann = await laptop(browser, 'Ann', options);
+  const bo = await laptop(browser, 'Bo', options);
+  if (boInit) await bo.addInitScript(boInit);
+  await ann.goto(app);
+  await ann.locator('#setup-you').fill(names[0]);
+  await ann.keyboard.press('Tab');
+  await ann.keyboard.type(names[1]);
+  await ann.keyboard.press('Enter');
+  const link = await ann.locator('#invite-link').inputValue({ timeout: 20_000 });
+  await bo.goto(link);
+  await bo.locator('#invite-name').press('Enter', { timeout: 20_000 });
+  await until(async () => (await night(ann))?.synced, 40_000);
+  if (!(await ann.locator('.lobby').count())) await ann.goto(app);
+  if (!(await is(ann, (s) => s.synced, 40_000)) || !(await is(bo, (s) => s.synced, 40_000))) throw new Error('the two never linked');
+  await ann.locator('.movie-input').setInputFiles([films.one, films.subs]);
+  await is(bo, (s) => s.canPlay.you === true && s.subs.file?.ready);
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await ann.evaluate(() => document.activeElement?.blur());
+  await ann.keyboard.press('Enter');
+  if (!(await moving(ann)) || !(await moving(bo))) throw new Error('the movie never played on both');
+  return { browser, ann, bo, link };
+}
+
+/**
+ * What shows in the bottom 20% of the picture besides the subtitles and the control bar: everything in
+ * the player that paints something (text, a box, a border, an icon), clipped by what scrolls it.
+ * Scrims, the dimming behind a card and the list's dimming are shades, not things; the panel is beside
+ * the picture.
+ */
+const intruders = (page) => page.evaluate(() => {
+  const stage = document.querySelector('.player__stage');
+  const box = stage.getBoundingClientRect();
+  const top = parseFloat(stage.style.getPropertyValue('--pic-top'));
+  const height = parseFloat(stage.style.getPropertyValue('--pic-h'));
+  const line = box.top + top + height * 0.8;
+  const found = [];
+  for (const el of stage.querySelectorAll('*')) {
+    if (el.closest('.subtitle, .controls, .scrim-top, .scrim-bottom, .player__dim, .player__video, .sr-only') || el.matches('.help-backdrop, .player__card, .player__chrome')) continue;
+    const css = getComputedStyle(el);
+    if (css.visibility === 'hidden' || css.display === 'none') continue;
+    let opacity = 1;
+    let r = el.getBoundingClientRect();
+    let bottom = r.bottom;
+    let visibleTop = r.top;
+    for (let p = el; p && p !== stage; p = p.parentElement) {
+      const c = getComputedStyle(p);
+      opacity *= Number(c.opacity);
+      if (p !== el && c.overflowY !== 'visible') {
+        const clip = p.getBoundingClientRect();
+        bottom = Math.min(bottom, clip.bottom);
+        visibleTop = Math.max(visibleTop, clip.top);
+      }
+    }
+    if (opacity < 0.05 || !r.width || bottom <= visibleTop) continue;
+    const paints = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || /^(svg|input|button|kbd)$/i.test(el.tagName)
+      || css.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(css.borderTopWidth) > 0 || css.boxShadow !== 'none';
+    if (paints && bottom > line + 0.5) found.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class')} +${Math.round(bottom - line)}px`);
+  }
+  return found;
+});
+/** Animations (a slide or a fade in) are over before anything is measured. */
+const clean = async (page, name) => {
+  await sleep(500);
+  const found = await intruders(page);
+  check(`nothing in the subtitle zone: ${name}`, found.length === 0, found.slice(0, 5));
+};
+
+const shot = async (page, name) => {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  const was = page.viewportSize();
+  const wasFull = await full(page);
+  if (wasFull) await page.evaluate(() => document.exitFullscreen());
+  for (const [w, h] of [[1440, 900], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.addStyleTag({ content: '.player__video > div { position: absolute; inset: 0; background: linear-gradient(160deg, #3b4a5a, #6b5346 55%, #1d2622) no-repeat center var(--pic-top) / 100% var(--pic-h); }' });
+    await sleep(600);
+    await page.screenshot({ path: path.join(shots, `${name}-${w}.png`) });
+  }
+  await page.setViewportSize(was);
+};
+
+// ------------------------------------------------------------------------------------------------
+
+async function keyboard() {
+  const { ann, bo } = await watching();
+  await ann.evaluate(() => document.exitFullscreen().catch(() => {}));
+  check('who did not press Start is asked for a press', await says(bo, 'press any key or click to go full screen'));
+  await bo.keyboard.press(' ');
+  check('that press goes full screen', await until(() => full(bo), 3000));
+  await sleep(500);
+  check('and does not pause the movie for both', (await sync(ann)).playing && (await sync(bo)).playing);
+  check('the focus is in the player', (await focus(bo)) === 'player', await focus(bo));
+
+  await sleep(1200); // or it is "just after" the movie starting
+  await bo.keyboard.press(' ');
+  check('Space pauses both', (await plays(ann, false)) && (await plays(bo, false)));
+  check('both say who', (await note(ann, 'Bo paused at 0:00')) && (await note(bo, 'You paused at 0:00')), [await ann.locator('.layer-notes').innerHTML(), await bo.locator('.layer-notes').innerHTML()]);
+  check('the controls show while paused', (await controlsShown(ann)) && (await controlsShown(bo)));
+  await shot(ann, 'D5-who-paused');
+  await ann.keyboard.press('k');
+  check('K plays both again', (await moving(ann)) && (await moving(bo)));
+  await bo.mouse.move(600, 300);
+  await bo.keyboard.press('Shift');
+  await sleep(3600);
+  check('the controls hide 3 s after the last move or key, with the pointer', !(await controlsShown(bo)) && (await bo.locator('.player.is-idle').count()) === 1);
+  await shot(ann, 'D2-hidden');
+  await bo.mouse.move(640, 320);
+  check('a move brings them back', await until(() => controlsShown(bo), 2000));
+  await shot(bo, 'D1-controls');
+  await bo.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+
+  // Held arrows: one action for both, when let go.
+  await ann.keyboard.press(' ');
+  await plays(bo, false);
+  await sleep(700);
+  const before = await sync(ann);
+  await ann.keyboard.down('ArrowRight');
+  await sleep(1150);
+  check('while held nothing is sent', (await sync(bo)).ver === (await sync(ann)).ver && (await sync(ann)).ver === before.ver, [before.ver, (await sync(ann)).ver]);
+  await ann.keyboard.up('ArrowRight');
+  check('let go, both jump', await until(async () => (await sync(bo)).pos > before.pos + 25 && (await sync(ann)).pos > before.pos + 25, 4000), [before.pos, (await sync(bo))?.pos]);
+  const after = await sync(ann);
+  check('once', after.ver === before.ver + 1, [before.ver, after.ver]);
+  const jumped = after.pos - before.pos;
+  check('by 10 s a step: at once, after 500 ms, then every 250 ms', jumped >= 39 && jumped <= 51, jumped);
+  check('the other is told where from', (await note(bo, 'Ann jumped ahead to 0:00:')) && (await note(bo, 'from 0:00:')), await text(bo));
+  await shot(bo, 'D7-jumped');
+
+  // Just after each other.
+  await sleep(1800);
+  await ann.keyboard.press(' ');
+  await plays(bo, true);
+  await sleep(250);
+  await bo.keyboard.press(' ');
+  check('"just after" when the two act within a second', (await note(ann, 'Bo paused, just after you pressed play')) && (await note(bo, 'You paused, just after Ann pressed play')), [await text(ann), await text(bo)]);
+  await shot(ann, 'D6-just-after');
+
+  // The seek bar is a slider.
+  await ann.locator('.seek').focus();
+  await ann.keyboard.press('Home');
+  check('Home on the seek bar jumps to the start', await until(async () => (await sync(bo)).pos < 1, 4000), (await sync(bo))?.pos);
+  await ann.keyboard.press('PageUp');
+  check('PageUp a minute on', await until(async () => Math.abs((await sync(bo)).pos - 60) < 1, 4000), (await sync(bo))?.pos);
+  await ann.keyboard.press('PageDown');
+  check('PageDown a minute back', await until(async () => (await sync(bo)).pos < 1, 4000), (await sync(bo))?.pos);
+  await ann.keyboard.press('PageUp');
+  await plays(bo, false);
+  await until(async () => (await sync(ann)).pos > 59, 4000);
+  const spoken = await ann.locator('.seek').getAttribute('aria-valuetext');
+  check('and says where it is', spoken === '0:01:00 of 0:10:00', spoken);
+  const held = await bo.locator('.seek__buffered').count();
+  check('what the viewer holds is drawn, the host holds it all', held >= 1 && (await ann.locator('.seek__buffered').evaluate((e) => e.style.width)) === '100%', held);
+
+  // Volumes.
+  await ann.evaluate(() => document.querySelector('.player').focus());
+  const voiceBefore = await ann.evaluate(() => window.popcornVoice.stats().volumes);
+  await ann.keyboard.press('ArrowDown');
+  await ann.keyboard.press('ArrowDown');
+  const volumes = await ann.evaluate(() => window.popcornVoice.stats().volumes);
+  check('down turns the movie down, by tenths, and leaves the voice', Math.abs(volumes.movie - (voiceBefore.movie - 0.2)) < 0.001 && volumes.voice === voiceBefore.voice, [voiceBefore, volumes]);
+  check('on the movie itself', await ann.evaluate((v) => Math.abs(document.querySelector('.player__video > *').volume - v) < 0.001, volumes.movie));
+  check('and not on the other laptop', (await bo.evaluate(() => window.popcornVoice.stats().volumes.movie)) === 1);
+
+  // Voice.
+  await ann.keyboard.press('m');
+  if (!(await until(() => ann.evaluate(() => window.popcornVoice.stats().mic === 'on'), 5000))) check('M turns the microphone on', false);
+  if (!(await ann.evaluate(() => window.popcornVoice.stats().muted))) await ann.keyboard.press('m');
+  check('M mutes', await until(() => ann.evaluate(() => window.popcornVoice.stats().muted), 3000));
+  check('with a note here', await note(ann, 'muted. Press M to talk.'), await text(ann));
+  check('and the chip says so on the other laptop', await until(async () => (await bo.locator('.presence').innerText()).toLowerCase().includes('ann') && (await bo.locator('.presence__chip--a .sr-only').innerText({ timeout: 200 })) === 'Ann is muted', 5000));
+  await shot(ann, 'D11-muted');
+  await ann.keyboard.press('m');
+  check('M again unmutes', await note(ann, 'talking again'));
+
+  // Subtitles.
+  check('the subtitles are on the picture', (await bo.locator('.subtitle').count()) === 1);
+  await bo.keyboard.press('c');
+  check('C hides them here only', (await until(async () => (await bo.locator('.subtitle').count()) === 0, 2000)) && (await ann.locator('.subtitle').count()) === 1);
+  await bo.keyboard.press('c');
+  await ann.keyboard.press(']');
+  await ann.keyboard.press(']');
+  check('] moves them later for both', await is(bo, (s) => s.subs.offsetMs === 200, 4000), (await night(bo)).subs);
+  check('with a note', await note(bo, 'Ann moved subtitles 0.2 s later'), await text(bo));
+  await ann.locator('[data-timing="open"]').focus();
+  await ann.keyboard.press('Enter');
+  check('the control bar becomes the timing bar, the focus in it', (await focusIs(ann, 'Back to the controls')) === true && (await ann.locator('.timing-row').count()) === 1, await focus(ann));
+  await ann.getByRole('button', { name: 'Show subtitles earlier, [' }).click();
+  check('its buttons move them too', await is(bo, (s) => s.subs.offsetMs === 100, 4000));
+  await sleep(3600);
+  check('and it stays while open', await controlsShown(ann));
+  check('with what the other sees', await says(ann, 'Showing 0.1 s later'));
+  await shot(ann, 'D10-timing');
+  await ann.getByRole('button', { name: 'Reset', exact: true }).click();
+  check('Reset', await is(bo, (s) => s.subs.offsetMs === 0, 4000));
+  await ann.locator('[data-timing="back"]').focus();
+  await ann.keyboard.press('Escape');
+  check('Esc closes it, the focus back on its button', (await ann.locator('.timing-row').count()) === 0 && (await focusIs(ann, 'Subtitle timing, shared with Bo')) === true, await focus(ann));
+
+  // Chat.
+  await ann.evaluate(() => document.querySelector('.player').focus());
+  await bo.evaluate(() => (window.hiddenFake = true) && Object.defineProperty(document, 'hidden', { get: () => window.hiddenFake, configurable: true }));
+  await ann.keyboard.press('t');
+  check('T opens the chat box', (await focusIs(ann, 'Message to Bo')) === true, await focus(ann));
+  const was = await sync(ann);
+  const held2 = await ann.evaluate(() => window.popcornVoice.stats().muted);
+  await ann.keyboard.type('km c [] f? s h ');
+  await ann.keyboard.press('ArrowLeft');
+  await ann.keyboard.press('ArrowUp');
+  await sleep(1300);
+  check('in the box, keys type', (await ann.locator('.layer-chat input').inputValue()) === 'km c [] f? s h ' && (await sync(ann)).ver === was.ver
+    && (await ann.evaluate(() => window.popcornVoice.stats().muted)) === held2 && (await ann.locator('.panel, .help').count()) === 0 && (await night(ann)).subs.offsetMs === 0);
+  check('the other sees the typing', await says(bo, 'Ann is typing', 3000));
+  await ann.keyboard.press('Escape');
+  check('Esc closes it', (await ann.locator('.layer-chat form').count()) === 0 && (await focusIs(ann, 'player')) === true, await focus(ann));
+  await ann.keyboard.press('Enter');
+  check('Enter opens it again, the draft kept', (await ann.locator('.layer-chat input').inputValue({ timeout: 2000 })) === 'km c [] f? s h ');
+  await ann.keyboard.press('Control+a');
+  await ann.keyboard.type('the lanterns!!');
+  await ann.keyboard.press('Enter');
+  check('Enter sends, and it pops up on both', (await says(bo, 'the lanterns!!')) && (await says(ann, 'the lanterns!!')));
+  check('unread in the tab title while hidden', await until(async () => (await bo.title()) === '(1) The Quiet Orchard with Ann', 3000), await bo.title());
+  await bo.evaluate(() => {
+    window.hiddenFake = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  check('cleared when seen', (await bo.title()) !== '(1) The Quiet Orchard with Ann', await bo.title());
+  check('the movie kept playing or paused as it was', (await sync(ann)).playing === was.playing);
+  await shot(ann, 'D4-writing');
+  await ann.keyboard.press('Escape');
+  await shot(bo, 'D3-chat');
+
+  // Panels, the list, full screen, Esc order.
+  await bo.keyboard.press('h');
+  check('H opens the chat history beside the picture', (await bo.locator('.panel').count()) === 1 && (await bo.evaluate(() => document.querySelector('.player__stage').clientWidth < window.innerWidth)));
+  await bo.keyboard.press('t');
+  await bo.keyboard.press('Escape');
+  check('Esc closes the chat box first', (await bo.locator('.layer-chat form').count()) === 0 && (await bo.locator('.panel').count()) === 1);
+  await bo.keyboard.press('Escape');
+  check('then the panel', (await bo.locator('.panel').count()) === 0);
+  await bo.keyboard.press('s');
+  check('S opens the settings', (await bo.locator('.panel').count()) === 1);
+  await bo.keyboard.press('s');
+  check('and closes them, the focus not nowhere', (await bo.locator('.panel').count()) === 0 && (await focus(bo)) !== 'nowhere');
+  await bo.evaluate(() => document.querySelector('.player').focus());
+  const paused = await sync(bo);
+  await bo.keyboard.press('?');
+  check('? shows the shortcuts, the focus on Close', (await bo.locator('.help').count()) === 1 && (await focusIs(bo, 'Close (Esc)')) === true, await focus(bo));
+  await bo.keyboard.press('Tab');
+  await bo.keyboard.press('k');
+  await bo.keyboard.press('h');
+  await sleep(500);
+  check('the list is modal', (await focus(bo)) === 'Close (Esc)' && (await sync(bo)).ver === paused.ver && (await bo.locator('.panel').count()) === 0);
+  await shot(bo, 'D19-shortcuts');
+  await bo.keyboard.press('Escape');
+  check('Esc closes it, the focus back', (await bo.locator('.help').count()) === 0 && (await focus(bo)) === 'player', await focus(bo));
+  await bo.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+  await until(() => full(bo), 2000);
+  await bo.keyboard.press('f');
+  check('F leaves full screen', await until(async () => !(await full(bo)), 3000));
+  await bo.keyboard.press('f');
+  check('and F goes back', await until(() => full(bo), 3000));
+  // A mouse click on a control gives the keys back to the movie.
+  await bo.mouse.move(100, 100);
+  await bo.getByRole('button', { name: 'Subtitles (C)' }).click();
+  await bo.getByRole('button', { name: 'Subtitles (C)' }).click();
+  const v = (await sync(bo)).playing;
+  await bo.keyboard.press(' ');
+  check('after a click on a button, Space is still play and pause', await plays(ann, !v), [v, (await sync(ann)).playing]);
+  // With the keyboard on a button, Space presses that button.
+  await bo.getByRole('button', { name: 'Subtitles (C)' }).focus();
+  const state = (await sync(bo)).playing;
+  await bo.keyboard.press(' ');
+  await sleep(500);
+  check('on a focused button Space presses it', (await bo.locator('.subtitle').count()) === 0 && (await sync(bo)).playing === state);
+  await bo.keyboard.press('c');
+  // Both press at the same moment.
+  await bo.evaluate(() => document.querySelector('.player').focus());
+  await Promise.all([ann.keyboard.press('k'), bo.keyboard.press('k')]);
+  await sleep(1500);
+  const both = [await sync(ann), await sync(bo)];
+  check('both pressing at once ends the same on both', both[0].playing === both[1].playing && both[0].ver === both[1].ver, both);
+
+  // The mouse on the seek bar: a drag is one jump, where it is let go.
+  await ann.mouse.move(400, 300);
+  const bar = await ann.locator('.seek').boundingBox();
+  await ann.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2);
+  const ver = (await sync(ann)).ver;
+  await ann.mouse.down();
+  await ann.mouse.move(bar.x + bar.width * 0.5, bar.y + bar.height / 2, { steps: 5 });
+  check('nothing sent while dragging', (await sync(ann)).ver === ver);
+  await ann.mouse.up();
+  check('let go, both are there', await until(async () => Math.abs((await sync(bo)).pos - 300) < 8, 5000), (await sync(bo))?.pos);
+  check('and the keys are the movie’s again', (await focus(ann)) === 'player', await focus(ann));
+
+  // End ends the movie for both: a card with the way out, the focus on it.
+  await ann.locator('.seek').focus();
+  await ann.keyboard.press('End');
+  check('End ends it, with the way back on both', (await cardSays(ann, 'back to the lobby', 6000)) && (await cardSays(bo, 'back to the lobby', 6000)), await card(ann));
+  check('the focus on it', (await focusIs(ann, 'Back to the lobby')) === true, await focus(ann));
+}
+
+async function zones() {
+  const names = ['Bartholomew-Maximilian Feather', 'Wilhelmina-Alexandra Longname'];
+  // Bo's Chrome says no to the microphone.
+  const noMic = () => {
+    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+  };
+  const { ann, bo } = await watching({ names, size: [3840, 1608], boInit: noMic });
+  const says500 = (n) => `${n} ${'we really should have left before the frost came down over the orchard '.repeat(8)}`.slice(0, 490);
+  const shape = (page, size) => page.evaluate((s) => {
+    window.popcornStandIn.size = s;
+    document.querySelector('.player__video > *').dispatchEvent(new Event('resize'));
+  }, size);
+  for (let i = 1; i <= 3; i++) {
+    await ann.keyboard.press('t');
+    await ann.locator('.layer-chat input').fill(says500(i));
+    await ann.keyboard.press('Enter');
+  }
+  await ann.keyboard.type('and typing a fourth one');
+  await bo.keyboard.press('t');
+  await bo.keyboard.type('me too');
+  await says(ann, 'is typing', 4000);
+  await ann.locator('.layer-chat .chat-lane').hover();
+  for (const [name, size] of [['2.39:1', [3840, 1608]], ['1.85:1', [3840, 2076]], ['16:9', [3840, 2160]]]) {
+    await shape(ann, size);
+    for (const [w, h] of [[1280, 720], [1440, 900]]) {
+      await ann.evaluate(() => document.exitFullscreen().catch(() => {}));
+      await ann.setViewportSize({ width: w, height: h });
+      await ann.mouse.move(300 + (w % 7), 200);
+      check('the two subtitle lines are there', (await ann.locator('.subtitle').innerText({ timeout: 2000 })).includes('lantern'));
+      await clean(ann, `${name} in a ${w}x${h} window, three long messages and the box`);
+      await ann.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+      await until(() => full(ann), 2000);
+      await clean(ann, `${name} full screen at ${w}x${h}`);
+    }
+    // Paused by the other: the note with its long name, the controls, the box.
+    await bo.evaluate(() => document.querySelector('.player').focus());
+    await bo.keyboard.press(' ');
+    await note(ann, 'paused');
+    await clean(ann, `${name} with a long note`);
+    await bo.keyboard.press(' ');
+    await plays(ann, true);
+  }
+  await ann.evaluate(() => document.exitFullscreen().catch(() => {}));
+  await ann.setViewportSize({ width: 1280, height: 720 });
+  await ann.keyboard.press('Escape');
+  await shape(ann, [3840, 1608]);
+
+  // The panel beside the picture.
+  await ann.keyboard.press('s');
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('h');
+  await clean(ann, 'with the history panel open');
+  await ann.keyboard.press('h');
+  await ann.evaluate(() => document.querySelector('.player').focus());
+  await ann.keyboard.press('?');
+  for (const [name, size] of [['2.39:1', [3840, 1608]], ['16:9', [3840, 2160]]]) {
+    await shape(ann, size);
+    await clean(ann, `the shortcut list over ${name}`);
+  }
+  await ann.keyboard.press('Escape');
+  await shape(ann, [3840, 1608]);
+
+  // A microphone Chrome blocks (D12).
+  await bo.evaluate(() => document.querySelector('.player').focus());
+  if (await bo.locator('.layer-chat form').count()) await bo.locator('.layer-chat input').press('Escape');
+  await bo.keyboard.press('m');
+  check('M with the microphone blocked says how to fix it', await until(async () => (await bo.locator('.mic-popover').innerText()).includes('Chrome is blocking your microphone'), 5000));
+  check('the focus on "Not now"', (await focusIs(bo, 'Not now')) === true, await focus(bo));
+  check('with the steps for full screen or a window', (await bo.locator('.mic-popover').innerText()).includes((await full(bo)) ? 'Press F to leave full screen' : 'Click the icon at the left'));
+  await clean(bo, 'the microphone help');
+  await shot(bo, 'D12-mic-blocked');
+  await bo.keyboard.press('Escape');
+  check('Esc closes it, the focus back in the player', (await bo.locator('.mic-popover').count()) === 0 && (await focusIs(bo, 'player')) === true, await focus(bo));
+  check('the button keeps its mark', (await bo.locator('.icon-btn.has-alert').count()) === 1);
+
+  // Reduced motion: nothing slides, fades or spins.
+  await ann.emulateMedia({ reducedMotion: 'reduce' });
+  await ann.keyboard.press('t');
+  await ann.locator('.layer-chat input').fill('still');
+  await ann.keyboard.press('Enter');
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('m');
+  await ann.keyboard.press('m');
+  await until(async () => (await ann.locator('.note').count()) === 1, 4000);
+  const motion = await ann.evaluate(() => [...document.querySelectorAll('.note, .bubble, .player__chrome, .controls, .seek__track')].map((e) => {
+    const c = getComputedStyle(e);
+    const still = (list) => list.split(',').every((d) => parseFloat(d) === 0);
+    return (c.animationName === 'none' || still(c.animationDuration)) && (c.transitionProperty === 'none' || still(c.transitionDuration)) ? null : e.className;
+  }).filter(Boolean));
+  check('reduced motion: nothing slides or fades', motion.length === 0, motion);
+  await ann.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // The viewer's player runs out of data: catching up, the reason after 10 s, then "Back in 2".
+  await bo.keyboard.press('Escape');
+  const starve = (on) => bo.evaluate((s) => {
+    const v = document.querySelector('.player__video > *');
+    if (s) v.dataset.starved = '1';
+    else delete v.dataset.starved;
+    v.dispatchEvent(new Event(s ? 'waiting' : 'canplay'));
+  }, on);
+  await starve(true);
+  await sleep(150);
+  check('nothing for the first 0.8 s', (await card(ann)) === '' && (await card(bo)) === '', await card(ann));
+  check('then both are paused with the card', (await cardSays(ann, 'reaches Wilhelmina', 3000)) && (await cardSays(bo, 'reaches this laptop', 3000)), [await card(ann), await card(bo)]);
+  check('with no way out yet', !(await card(ann)).includes('back to the lobby'));
+  check('after 10 s it gives the reason and a way out', (await cardSays(ann, 'taking a while', 12_000)) && (await card(ann)).includes('back to the lobby'), await card(ann));
+  for (const size of [[3840, 1608], [3840, 2160]]) {
+    await shape(ann, size);
+    await clean(ann, `the catching-up card over ${size[1] === 2160 ? '16:9' : '2.39:1'}`);
+  }
+  await shape(ann, [3840, 1608]);
+  await shot(ann, 'D8-catching-up');
+  await starve(false);
+  check('then "Back in 2"', await cardSays(ann, 'Back in 2', 3000), await card(ann));
+  await shot(ann, 'D9-back-in');
+  check('and it plays on', (await moving(ann)) && (await moving(bo)) && (await until(async () => (await card(ann)) === '', 3000)));
+
+  await starve(true);
+  await cardSays(ann, 'Catching up', 4000);
+  await starve(false);
+  await cardSays(ann, 'Back in', 3000);
+  await ann.getByRole('button', { name: 'Pause (Space)' }).click();
+  await sleep(3000);
+  check('the pause button during "Back in" keeps it paused, as the card says', !(await sync(ann)).playing && !(await sync(bo)).moving, [await sync(ann), await sync(bo)]);
+  await ann.keyboard.press(' ');
+  check('Space plays again', (await moving(ann)) && (await moving(bo)));
+}
+
+async function drops() {
+  const { ann, bo, browser } = await watching();
+  // A reload is shorter than any card.
+  await ann.evaluate(() => {
+    window.cards = [];
+    new MutationObserver(() => {
+      const t = document.querySelector('.state-card')?.textContent;
+      if (t && !window.cards.includes(t)) window.cards.push(t);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await bo.reload();
+  check('the viewer reloads straight back', (await is(bo, (s) => s.stage === 'watching', 40_000)) && (await moving(bo)) && (await moving(ann)));
+  await sleep(1500);
+  const cards = await ann.evaluate(() => window.cards);
+  check('and the host saw no card for it, but "Back in"', cards.every((c) => c.startsWith('Back in')), cards);
+
+  // Their player fails: a card, not silence.
+  await bo.context().addInitScript(() => (window.popcornStandIn.noViewer = true));
+  await bo.reload();
+  check('the viewer whose player fails is told', await cardSays(bo, 'could not start here', 40_000), await card(bo));
+  check('with a way out', (await card(bo)).includes('back to the lobby'));
+  check('the host gets a card too', await cardSays(ann, 'not running on Bo’s laptop', 15_000), await card(ann));
+  check('with a way out', (await card(ann)).includes('back to the lobby'), await card(ann));
+  await shot(ann, 'friend-player');
+  await ann.getByRole('button', { name: 'Back to the lobby' }).click();
+  check('which takes both to the lobby, the focus not lost', (await is(ann, (s) => s.stage === 'lobby')) && (await is(bo, (s) => s.stage === 'lobby')) && (await focus(ann)) !== 'nowhere');
+
+  // Back to watching, then the friend's laptop dies without a word.
+  await bo.context().addInitScript(() => (window.popcornStandIn.noViewer = false));
+  await bo.close();
+  let friend = await bo.context().newPage();
+  watchErrors(friend, 'Bo');
+  await friend.goto(app);
+  await is(friend, (s) => s.canPlay.you === true, 40_000);
+  await friend.locator('.lobby').click({ position: { x: 5, y: 5 } });
+  await friend.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await ann.getByRole('button', { name: 'Start the movie', exact: true }).click();
+  if (!(await moving(ann)) || !(await moving(friend))) return check('watching again', false);
+  await sleep(1500);
+  const cdp = await friend.context().newCDPSession(friend);
+  const died = Date.now();
+  cdp.send('Page.crash').catch(() => {});
+  check('a dead link pauses the movie', await plays(ann, true, 100) && (await moving(ann, false, 20_000)));
+  check('the chip says so at once', await says(ann, 'Bo reconnecting', 20_000));
+  check('the card after a few seconds', await cardSays(ann, 'Reconnecting to Bo', 20_000), await card(ann));
+  check('with where it stopped', /paused at 0:00:\d\d for both/.test(await card(ann)), await card(ann));
+  await clean(ann, 'the reconnecting card');
+  await shot(ann, 'D13-reconnecting');
+  await ann.keyboard.press('t');
+  await ann.keyboard.type('are you there');
+  check('60 s on, "dropped out"', await cardSays(ann, 'Bo dropped out', 75_000), [await card(ann), Date.now() - died]);
+  check('a card does not take the focus out of a half typed message', (await focus(ann)) === 'Message to Bo', await focus(ann));
+  await ann.keyboard.press('Enter');
+  check('which is kept for later', await says(ann, 'Not sent. It goes when you’re connected again.'));
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('Tab');
+  await ann.getByRole('button', { name: 'Wait for Bo' }).focus();
+  await clean(ann, 'the dropped-out card');
+  await shot(ann, 'D14-dropped-out');
+  await ann.keyboard.press('Enter');
+  check('Wait keeps the choice to go on alone', await cardSays(ann, 'Waiting for Bo'), await card(ann));
+  check('and the focus is not lost', await until(async () => (await focus(ann)) !== 'nowhere', 2000));
+  await ann.getByRole('button', { name: 'Keep watching alone' }).click();
+  check('alone it plays on, with no card', (await moving(ann)) && (await until(async () => (await card(ann)) === '', 3000)) && (await says(ann, 'Bo left')));
+  check('the focus is back in the player', (await focusIs(ann, 'player')) === true, await focus(ann));
+  await friend.close().catch(() => {});
+  friend = await friend.context().newPage();
+  watchErrors(friend, 'Bo again');
+  await friend.goto(app);
+  check('the friend comes back to where the host is', (await is(friend, (s) => s.stage === 'watching', 40_000)) && (await moving(friend)) && (await until(async () => Math.abs((await sync(friend)).pos - (await sync(ann)).pos) < 1.5, 8000)));
+  check('and the host is told', await note(ann, 'is back', 8000), await text(ann));
+
+  // The host's reload: the file again, the other waits.
+  await ann.reload();
+  check('the host who reloads is asked for the file, the button focused', (await cardSays(ann, 'Choose it again', 40_000)) && (await focusIs(ann, 'Choose the file', 3000)) === true, [await card(ann), await focus(ann)]);
+  check('the other is told', await cardSays(friend, 'needs to find the movie file again', 10_000), await card(friend));
+  await clean(ann, 'the file card');
+  await shot(ann, 'D18-file');
+  // The one press opens the file window: Chrome gives a press to only one thing.
+  for (const how of ['Enter', 'a click']) {
+    const chooser = ann.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null);
+    if (how === 'Enter') await ann.keyboard.press('Enter');
+    else await ann.getByRole('button', { name: 'Choose the file' }).click();
+    check(`${how} on the button opens the file window, and not full screen`, (await chooser) !== null && !(await full(ann)), await full(ann));
+  }
+  await ann.locator('.movie-input').setInputFiles([films.one]);
+  check('chosen again, both carry on', (await moving(ann)) && (await moving(friend)));
+  check('the focus is in the player', (await focus(ann)) !== 'nowhere', await focus(ann));
+
+  // The host is gone for good.
+  await ann.close();
+  check('the viewer is told the host left', await cardSays(friend, 'left, or their tab was closed', 20_000), await card(friend));
+  await friend.getByRole('button', { name: 'Back to the lobby' }).click({ timeout: 2000 }).catch(() => {});
+  check('and has a way out', await is(friend, (s) => s.stage === 'lobby', 4000), await card(friend));
+}
+
+async function main() {
+  if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+  if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
+  const all = { keyboard, zones, drops };
+  const parts = await Promise.allSettled((only ? [all[only]] : Object.values(all)).map((f) => f()));
+  for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 4).join(' | '));
+  check('no page errors', errors.length === 0, errors.slice(0, 5));
+}
+
+const started = Date.now();
+try {
+  await main();
+} catch (e) {
+  check('the check ran', false, e.message);
+} finally {
+  await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  server?.kill();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${failed ? `FAIL: ${failed} check(s)` : 'PASS'} in ${Math.round((Date.now() - started) / 1000)} s`);
+process.exit(failed ? 1 : 0);

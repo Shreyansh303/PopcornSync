@@ -1,11 +1,12 @@
 // The movie night (?ui=1) with a real movie, two people, a window each, muted: invite, join, choose,
-// ready, Start, 20 s of the gap between the two, the viewer reloads, and 10 s more. Chrome's fake
-// microphone only. Run after `npm run build`:
+// ready, Start, then 20 s each of the gap between the two and of dropped frames with the controls
+// shown, with them hidden, and with the bare picture (everything over it taken away), the viewer
+// reloads, and 10 s more. Chrome's fake microphone only. Run after `npm run build`:
 //
 //   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner]
 //
 // The argument says who hosts. SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
-// although Chrome reports the HDR picture as unsupported. About two minutes.
+// although Chrome reports the HDR picture as unsupported. About two and a half minutes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,6 +55,33 @@ async function inSync(name, host, viewer, seconds) {
   }
   const g = absStats(gaps);
   check(`${name}: gap p95 under 50 ms over ${seconds} s`, g.samples >= seconds * 3 && g.p95Ms < 50, g);
+}
+
+const frames = (page) => page.evaluate(() => {
+  const q = document.querySelector('.player__video video').getVideoPlaybackQuality();
+  return { total: q.totalVideoFrames, dropped: q.droppedVideoFrames };
+});
+
+/** 20 s as the screen is: the gap, and each laptop's frames. */
+async function stretch(name, host, viewer) {
+  const before = [await frames(host), await frames(viewer)];
+  await inSync(name, host, viewer, 20);
+  const after = [await frames(host), await frames(viewer)];
+  const [h, v] = after.map((a, i) => ({ frames: a.total - before[i].total, dropped: a.dropped - before[i].dropped }));
+  console.log(`      ${name}: host ${h.dropped} of ${h.frames} frames dropped, viewer ${v.dropped} of ${v.frames}`);
+  return h.dropped + v.dropped;
+}
+
+/** The pointer on the control bar holds it; anywhere else it goes 3 s after the last move. */
+async function controls(pages, shown) {
+  for (const page of pages) {
+    const size = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
+    await page.mouse.move(size[0] / 2, shown ? size[1] - 40 : size[1] / 3, { steps: 3 });
+  }
+  await sleep(shown ? 500 : 4000);
+  for (const page of pages) {
+    check(`the controls are ${shown ? 'shown' : 'hidden'}`, (await page.evaluate(() => Boolean(document.querySelector('.controls') && !document.querySelector('.controls').closest('.is-hidden')))) === shown);
+  }
 }
 
 async function main() {
@@ -134,10 +162,18 @@ async function main() {
   });
   await viewer.keyboard.press('f');
   await sleep(2000);
-  const full = await viewer.evaluate(() => [document.fullscreenElement?.classList.contains('player') ?? false, window.fullCalls, window.fullErrors, document.querySelector('.player__lines')?.textContent]);
+  const full = await viewer.evaluate(() => [document.fullscreenElement?.classList.contains('player') ?? false, window.fullCalls, window.fullErrors, document.querySelector('.layer-notes')?.textContent]);
   check('and on the other after its next key', full[0], full.slice(1));
   await sleep(3000);
-  await inSync('playing', host, viewer, 20);
+  const both = [host, viewer];
+  await controls(both, true);
+  const shown = await stretch('controls shown', host, viewer);
+  await controls(both, false);
+  const hidden = await stretch('controls hidden', host, viewer);
+  for (const page of both) await page.addStyleTag({ content: '.player__stage > :not(.player__video) { display: none !important; }' });
+  const bare = await stretch('bare picture', host, viewer);
+  // A frame or two either way is the laptop, not the screen.
+  check('no more frames dropped with the player than with the bare picture', shown <= bare + 5 && hidden <= bare + 5, { shown, hidden, bare });
 
   await viewer.reload();
   await until('the viewer reloads straight back into the movie', async () => (await night(viewer))?.stage === 'watching' && (await moving(viewer)) && (await moving(host)), 40_000);
@@ -155,7 +191,7 @@ const watchdog = setTimeout(async () => {
   await browser?.close().catch(() => {});
   server?.kill();
   process.exit(1);
-}, 150_000);
+}, 220_000);
 try {
   await main();
 } catch (e) {

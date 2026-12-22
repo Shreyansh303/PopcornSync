@@ -364,6 +364,25 @@ describe('Start and watching', () => {
     expect(b.s.needPress).toBe(false);
   });
 
+  it('a press never starts one side while the other is paused', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    b.stand.autoplayBlocked = true;
+    await w.ready(a, b);
+    a.night.start();
+    await w.until('refused', () => b.s.needPress, 20_000);
+    a.night.parts().together!.session.pause();
+    await w.until('paused on both', () => !b.night.parts().together!.session.state.playing && !playing(a), 5000);
+    for (const m of b.stand.media) m.blocked = false;
+    expect(b.night.pressed()).toBe(false);
+    await w.clock.run(2000);
+    expect([playing(a), playing(b), b.s.needPress]).toEqual([false, false, false]);
+    // Chrome has had its press: play for both now starts both.
+    b.night.parts().together!.session.play();
+    await w.until('both playing', () => playing(a) && playing(b), 5000);
+  });
+
   it('after dispose nothing runs: no timers of its own, players, streams or listeners', async () => {
     const w = nightWorld();
     const a = w.open('maker');

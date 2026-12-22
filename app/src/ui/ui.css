@@ -110,10 +110,75 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 /* The bare picture (T22 adds to it) */
 .player { position: fixed; inset: 0; height: auto; }
 .player:focus { outline: none; }
+.player__stage { position: absolute; inset: 0; }
 .player__video, .player__video video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .player__video video { object-fit: contain; }
-.player__lines { position: absolute; top: 92px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: var(--z-notes); }
 .player__line { padding: 8px 14px; border-radius: var(--radius-s); background: var(--color-glass); font-size: var(--text-base); }
+.player.is-idle, .player.is-idle * { cursor: none; }
+/* The top bar and the controls, with their scrims: they come and go together. Hidden, they can't be
+   clicked, but Tab still finds them (and shows them). */
+.player__chrome { opacity: 1; transition: opacity var(--dur-base); }
+.player__chrome .scrim-top, .player__chrome .scrim-bottom { pointer-events: none; }
+/* Under the subtitles: it is there for the controls, and turned the lower line grey. */
+.player__chrome .scrim-bottom { z-index: 5; }
+.player__chrome.is-hidden { opacity: 0; }
+.player__chrome.is-hidden, .player__chrome.is-hidden * { pointer-events: none; }
+.player-top__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence__chip { min-width: 0; }
+.presence__name { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence__chip.is-away { max-width: 22em; overflow: hidden; white-space: nowrap; }
+/* Notes: top centre, long names and all inside the window. */
+.layer-notes { flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.layer-notes .note { max-width: calc(100% - 80px); white-space: normal; transition: opacity 400ms; animation: fade-in var(--dur-slow) var(--ease-out); }
+.layer-notes .note.is-fading { opacity: 0; }
+.note__who { max-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; align-content: center; }
+@media (prefers-reduced-motion: reduce) { .layer-notes .note { transition: none; } .player__chrome { transition: none; } }
+/* Chat: the right lane, its bottom 16 px above the subtitle zone, never up into the notes. What does not
+   fit is cut off at the top: the history has it all. */
+.layer-chat { max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 16px - 140px); width: min(360px, calc(100% - 80px)); pointer-events: none; }
+.layer-chat > * { pointer-events: auto; }
+.layer-chat .chat-lane { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: var(--space-2); min-height: 0; overflow: hidden; }
+.layer-chat .bubble__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.layer-chat .bubble { flex: none; max-width: 100%; overflow-wrap: anywhere; transition: opacity var(--dur-chat-fade); animation: slide-in var(--dur-slow) var(--ease-out); }
+.layer-chat .bubble__who { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.layer-chat form { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); max-width: 100%; }
+.layer-chat .chat-input { max-width: 100%; }
+.layer-chat .chat-input:focus-within { box-shadow: 0 0 0 1px var(--color-white); }
+.layer-chat .chat-input__hint { flex: none; margin: 0; }
+.chat-send { width: 36px; height: 36px; flex: none; }
+/* Subtitles: one line sits where the design puts it, more grow upward; never off the picture. Above the
+   control bar while it shows. */
+.player .subtitle { top: auto; bottom: max(calc(100cqh - var(--pic-top) - var(--pic-h) * 0.95), var(--subs-floor, 0px)); min-height: calc(var(--pic-h) * 0.09 + 1em); padding: 0 5%; pointer-events: none; overflow-wrap: anywhere; white-space: pre-line; }
+.player .subtitle p { margin: 0; }
+.player.has-controls { --subs-floor: 108px; }
+/* The controls, above the subtitles. */
+.controls .icon-btn { flex: none; }
+.volume__range { appearance: none; width: 88px; height: 20px; margin: 0 12px 0 2px; background: linear-gradient(90deg, var(--color-white) var(--level), rgba(255,255,255,.22) var(--level)) center / 100% 6px no-repeat; }
+.volume__range::-webkit-slider-thumb { appearance: none; width: 6px; height: 16px; background: var(--color-white); border-radius: var(--radius-xs); }
+.seek { touch-action: none; cursor: pointer; }
+.seek__tip { position: absolute; pointer-events: none; }
+.timing-btn { white-space: nowrap; flex: none; }
+.timing-btn:disabled { color: var(--color-text-disabled); }
+.timing-btn:disabled .timing-btn__value { color: inherit; }
+.timing-row { flex-wrap: wrap; }
+/* Cards stay inside the picture and out of its bottom 20%: centred at 42%, so 76% tall at most. */
+.state-card { max-width: calc(100% - 32px); max-height: calc(var(--pic-h) * 0.76); overflow-y: auto; overflow-wrap: anywhere; z-index: var(--z-state-card); }
+.state-card > * { flex: none; }
+.state-card__actions { flex-wrap: wrap; }
+.state-card__icon { display: flex; color: var(--color-rose); }
+.state-card__icon .icon { width: 28px; height: 28px; }
+.state-card--small { width: 360px; align-items: center; text-align: center; }
+.state-card--small .state-card__title { font-size: 48px; }
+.spinner--lg { width: 32px; height: 32px; border-width: 3px; }
+.mic-popover { top: 78px; right: 40px; width: min(380px, calc(100% - 80px)); max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 90px); overflow-y: auto; z-index: var(--z-popover); }
+.mic-popover__steps { color: var(--color-text-muted); line-height: 1.45; }
+.mic-popover__actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* The shortcut list, high up, over a dimming that stops short of the subtitles. */
+.help-backdrop { align-items: flex-start; padding-top: 72px; background: linear-gradient(180deg, rgba(0,0,0,.65) 0%, rgba(0,0,0,.65) calc(var(--pic-top) + var(--pic-h) * 0.72), transparent calc(var(--pic-top) + var(--pic-h) * 0.8)); }
+.help { max-width: calc(100% - 32px); max-height: calc(var(--pic-top) + var(--pic-h) * 0.8 - 80px); overflow-y: auto; }
+.help > * { flex: none; }
+.help__head { display: flex; align-items: center; }
+.help__head h2 { flex: 1; font-size: 34px; }
 
 /* ---- Chat history and settings (T23) ---- */
 .beside { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -122,8 +187,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .beside.has-panel .lobby-chat { right: calc(var(--panel-width) + 24px); }
 /* On the watching screen the panel is inside .player: the picture and the notes make room. */
 .player > .panel { animation: panel-in var(--dur-slow) var(--ease-standard); }
-.player:has(> .panel) .player__video { right: var(--panel-width); width: auto; }
-.player:has(> .panel) .player__lines { right: var(--panel-width); }
+.player:has(> .panel) .player__stage { right: var(--panel-width); }
 @keyframes panel-in { from { transform: translateX(100%); } }
 .panel__header .panel__title { margin: 0; }
 .panel__body > * { flex: none; }
@@ -159,5 +223,5 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .beside > .panel, .player > .panel { width: 100%; }
   .beside.has-panel > .screen { margin-right: 0; }
   .beside.has-panel .lobby-chat { display: none; }
-  .player:has(> .panel) .player__video, .player:has(> .panel) .player__lines { right: 0; }
+  .player:has(> .panel) .player__stage { right: 0; }
 }

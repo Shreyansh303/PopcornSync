@@ -10,7 +10,7 @@ import { every, randomId, realClock, type Clock } from '../../net/channel.ts';
 import type { Role } from '../../net/protocol.ts';
 import { findSubtitle, isSrtName, moviesIn, movieKey, type Picked } from '../../subs/files.ts';
 import { SubsSession, type SubsView } from '../../subs/session.ts';
-import { initialState } from '../../sync/state.ts';
+import { initialState, isRunning } from '../../sync/state.ts';
 import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
 import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPort.ts';
@@ -49,6 +49,8 @@ export interface HostMovie extends PlayerHandle {
 export interface ViewerMovie extends PlayerHandle {
   /** Seconds of movie ready ahead of the playhead. */
   leadSec(): number | null;
+  /** The stretches of movie (seconds) already on this laptop. */
+  held?(): [number, number][];
   /** What the viewer's cache holds and may hold (Settings, "Storage"). */
   storage?(): { bytes: number; capBytes: number };
 }
@@ -348,16 +350,25 @@ export class Night {
     void this.voice?.start();
   }
 
-  /** A press in the page, after Chrome refused to start the movie. */
-  pressed(): void {
+  /**
+   * A press in the page, after Chrome refused to start the movie. It starts this side's picture only if the
+   * movie is running for both: paused or held, the press has done its part (Chrome now lets sync start it).
+   * True if it started the picture.
+   */
+  pressed(): boolean {
     const video = this.watch?.handle?.video;
-    if (!this.needPress || !video) return;
+    const session = this.watch?.together?.session;
+    if (!this.needPress || !video) return false;
     this.needPress = false;
-    void Promise.resolve(video.play()).catch(() => {
-      this.needPress = true;
-      this.publish();
-    });
+    const running = Boolean(session && isRunning(session.state, session.sharedNow()));
+    if (running) {
+      void Promise.resolve(video.play()).catch(() => {
+        this.needPress = true;
+        this.publish();
+      });
+    }
     this.publish();
+    return running;
   }
 
   dispose(): void {
@@ -602,7 +613,9 @@ export class Night {
   private attachSync(watch: Watch, handle: PlayerHandle, resumeSec: number | null): void {
     watch.handle = handle;
     watch.port = new MediaPort(handle.video, handle, {
-      onPlayRefused: () => {
+      onPlayRefused: (e) => {
+        // A pause right after a play cuts it off: that is not Chrome asking for a press.
+        if ((e as { name?: string } | null)?.name === 'AbortError') return;
         this.needPress = true;
         this.publish();
       },

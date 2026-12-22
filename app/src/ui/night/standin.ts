@@ -8,12 +8,15 @@ import { probe } from './movie.ts';
 
 declare global {
   interface Window {
-    /** speed: what the connection test reports, bytes per second. */
-    popcornStandIn?: { speed: number };
+    /** speed: what the connection test reports, bytes per second. size: the picture's, width and height.
+        noViewer: the viewer's player fails to start. A box with data-starved has no data to play. */
+    popcornStandIn?: { speed: number; size?: [number, number]; noViewer?: boolean };
   }
 }
 
 const DURATION_SEC = 600;
+
+const size = (): [number, number] => window.popcornStandIn?.size ?? [3840, 2160];
 
 /** A div that answers like a <video> and counts seconds. */
 function box(): HTMLDivElement & MediaLike {
@@ -23,6 +26,8 @@ function box(): HTMLDivElement & MediaLike {
   let paused = true;
   const at = () => (paused ? base : base + (performance.now() - since) / 1000);
   Object.defineProperties(el, {
+    videoWidth: { get: () => size()[0] },
+    videoHeight: { get: () => size()[1] },
     currentTime: {
       get: at,
       set: (v: number) => {
@@ -33,7 +38,7 @@ function box(): HTMLDivElement & MediaLike {
     paused: { get: () => paused },
     playbackRate: { value: 1, writable: true },
     seeking: { value: false },
-    readyState: { value: 4 },
+    readyState: { get: () => (el.dataset.starved ? 2 : 4) },
     ended: { value: false },
     volume: { value: 1, writable: true },
     play: {
@@ -75,15 +80,21 @@ export function standInDeps(real: NightDeps): NightDeps {
       const p = await probe(file.src, file.name);
       if (!p.ok) return p;
       const bitrate = 20e6;
+      const [width, height] = size();
       const movie: HostMovie = {
         ...player(),
-        facts: { durationSec: DURATION_SEC, width: 3840, height: 2160, frameRate: 24, bitrate, hdr: p.hdr, channels: p.channels, videoCodec: 'hvc1.2.4.L150.B0', audioCodec: 'mp4a.40.2' },
+        facts: { durationSec: DURATION_SEC, width, height, frameRate: 24, bitrate, hdr: p.hdr, channels: p.channels, videoCodec: 'hvc1.2.4.L150.B0', audioCodec: 'mp4a.40.2' },
         needsBps: () => bitrate / 8,
       };
       return { ok: true, movie };
     },
     stream: () => () => {},
-    openViewer: async () => ({ ...player(), leadSec: () => 10 }) satisfies ViewerMovie,
+    openViewer: async () => {
+      if (window.popcornStandIn?.noViewer) throw new Error('stand-in: no player');
+      const p = player();
+      // Ten seconds on either side of the picture, as a cache would have.
+      return { ...p, leadSec: () => 10, held: () => [[Math.max(0, p.video.currentTime - 10), p.video.currentTime + 30]] as [number, number][] } satisfies ViewerMovie;
+    },
     measure: async () => window.popcornStandIn?.speed ?? null,
   };
 }

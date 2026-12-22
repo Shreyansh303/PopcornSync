@@ -122,9 +122,9 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs` and `panels-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs` and `player-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
-It goes as far as the movie playing on both, as a bare picture: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) and the movie night below (C1 to C6, C9, C10, F3, F4).
+It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4) and the watching screen (D1 to D14, D18, D19).
 
 - **Styles** are imported straight from `docs/design` (`tokens.css`, `components.css`, the logo and tab icon), so changing the design changes the app. `src/ui/ui.css` holds what the mockups set inline and the small-window layout.
 - **Strings** are in `src/ui/strings.ts`, with the keys of `docs/design/microcopy.md`. They are only ever rendered as text.
@@ -161,7 +161,7 @@ The invite never says the other person is here: asking would mean joining, which
 | `stage`, `countdown`, `startedBy` | lobby, countdown, watching or ended |
 | `movie`, `checking`, `failure`, `choices`, `notice` | tonight's movie and choosing it |
 | `ready`, `canPlay`, `start`, `speed` | the lobby |
-| `needFile`, `waitingForFile`, `playerError`, `needPress` | why there is no picture |
+| `needFile`, `waitingForFile`, `playerError`, `needPress` | why there is no picture, or why it waits for a press |
 | `mic`, `muted`, `subs`, `parts` | voice, subtitles, and a number that goes up when `parts()` changes |
 
 Actions: `chooseFiles(files, language)`, `chooseMovie(index)`, `addSubtitles(name, bytes)`, `setReady(on)`, `start()`, `backToLobby()`, `streamAnyway()`, `askMic()`, `pressed()`.
@@ -170,8 +170,18 @@ Objects: `night.voice`, `night.chat`, `night.subs`, and `night.parts()` (`togeth
 
 Where to plug in:
 
-- **Watching screen** (`screens/Watch.tsx`): controls, notes, subtitles and the chat lane go inside `.player`, the one full-screen element, never onto the video. The lobby's `screens/LobbyChat.tsx` shows the chat calls.
-- **Panels**: the lobby's S, H and ? keys and `onPanel('settings' | 'history' | 'shortcuts')` on `LobbyScreen`; `NightScreen` passes its props through, so hand it down from `App.tsx`. The watching screen has no keys of its own yet.
+- **Watching screen**: see below.
+
+### Watching screen
+
+`screens/Watch.tsx` and `src/ui/watch/`. Everything is inside `.player`, the one full-screen element; nothing goes onto the video.
+
+- **Layout.** `.player__stage` holds the picture and all that is drawn over it, and gets narrower when a panel opens. `--pic-top` and `--pic-h` on it are the picture's place, from the video's own shape (the movie's until the video says). The bottom 20% of the picture is for subtitles; only the control bar shares it.
+- **Pure parts, unit tested:** `keys.ts` (which key does what; chat's and the subtitles' keys come from their engines), `timing.ts` (controls hide, one note at a time, the grace before a card, the countdown), `model.ts` (which trouble, notes in words, the picture's place).
+- **Trouble between the two** gets no card for 5 s, so that a reload (about 3 s) shows none. After that: reconnecting (D13), dropped out (D14), or, with the room linked and the other player not there, "Waiting for {name}". The voice chip says "reconnecting" at once.
+- **A press** that was needed for full screen, or to start the movie after Chrome refused, does not also pause or seek for both. `Night.pressed()` starts the picture only while the movie is running for both.
+- **Differences from the design:** no "Send the rest ahead" (not built yet), so the catching-up card gives "Back to the lobby" after 10 s; "Back in 2" says "Pause to stay paused" (Space only starts at once); AltGr counts for `[` and `]`, which many keyboards type that way; the controls stay while the keyboard's focus is on one. Added strings are marked in `strings.ts`.
+- **Not here yet:** the host's warnings and a full disk (D15 to D17), the end screens (F1, F2).
 
 ### Chat history and settings
 
@@ -194,10 +204,11 @@ Each chat message now also carries tonight's movie title, for the history's day 
 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
+- `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
-- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes.
+- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture.
 
-The first two are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
+All but the last are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
 
 `window.popcornNight` has `state()`, `setReady()`, `start()`, `backToLobby()` and, on a local server only, `chooseTestMovie()` (the file at `/__movie`).
 

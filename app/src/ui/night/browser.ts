@@ -15,6 +15,7 @@ import type { LogEntry } from '../../net/log.ts';
 import { carryInto } from '../panels/carry.ts';
 import { spaceBytes } from '../panels/prefs.ts';
 import { browserPermission } from '../../voice/browser.ts';
+import { mergeRanges } from '../watch/model.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
 import { measureSpeed } from './speed.ts';
@@ -98,6 +99,10 @@ export function browserDeps({ room, roomName, passphrase }: Joined): NightDeps {
         leadSec: () => {
           const info = s.source.info;
           return info ? leadSec(info.header.windows, s.stats().movieTimeSec, (i) => s.source.cached(i)) : null;
+        },
+        held: () => {
+          const windows = s.source.info?.header.windows ?? [];
+          return mergeRanges(windows.flatMap((w, i): [number, number][] => (s.source.cached(i) ? [[w.startSec, w.startSec + w.durationSec]] : [])));
         },
         storage: () => s.cache.stats(),
         dispose: () => s.leave(),

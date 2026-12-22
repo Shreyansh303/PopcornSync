@@ -169,6 +169,11 @@ export class WatchTogether {
     this.schedulePos();
   }
 
+  /** How long ago the other side last said where it is (ms), or null: their player is not watching. */
+  get peerAgeMs(): number | null {
+    return this.peerPos ? this.clock.now() - this.peerPos.receivedAt : null;
+  }
+
   /** Whether the sync link is up (the other side is watching and the room is linked). */
   get syncLinked(): boolean {
     return this.linked;
