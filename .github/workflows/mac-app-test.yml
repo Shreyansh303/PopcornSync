@@ -89,8 +89,8 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          # clip.mkv, and a 1080p one for the voice step (see there)
-          for clip in "${CLIP_SIZE} clip" "1920x1080 clip-1080"; do
+          # clip.mkv, and smaller ones for the steps that ask more of the runner (see there)
+          for clip in "${CLIP_SIZE} clip" "1920x1080 clip-1080" "1280x720 clip-720"; do
           read -r size name <<< "$clip"
           start=$(date +%s)
           ffmpeg -hide_banner -loglevel warning -stats -y \
@@ -128,7 +128,8 @@ jobs:
         run: MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=420000 node scripts/e2e.mjs
 
       # Watching together on the 60 s clip (two muted pages in one Chrome): the normal scenario, then
-      # near-simultaneous actions. Seek targets are scaled to the clip. Each step writes watch-*-summary.md
+      # near-simultaneous actions (1080p: about how fast presses settle, not how fast the runner decodes 4K).
+      # Seek targets are scaled to the clip. Each step writes watch-*-summary.md
       # and watch-*-report.json into the same folder as the first check, so the artifact below has them.
       - name: Watching together, normal scenario (headed Chrome)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -143,7 +144,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 4
         run: |
-          MOVIE_PATH="$RUNNER_TEMP/clip.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=210000 \
+          MOVIE_PATH="$RUNNER_TEMP/clip-1080.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=210000 \
             WATCH_PLAY_SEC=10 WATCH_SPAN_SEC=40 \
             node scripts/watch-check.mjs simultaneous
           cat "$RUNNER_TEMP/e2e/watch-simultaneous-summary.md" >> "$GITHUB_STEP_SUMMARY"
@@ -163,12 +164,13 @@ jobs:
 
       # Subtitles while the movie plays: each cue at the same moment on both pages and near its time, with
       # the timing moved, paused, after a seek and after a drop. The .srt beside the clip loads by itself.
+      # On the 720p clip: here both pages are drawn, each in its window, which costs the runner more still.
       - name: Watching together, subtitles (headed Chrome)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 5
         run: |
-          printf '1\n00:00:01,000 --> 00:00:04,000\nBeside the movie\n' > "$RUNNER_TEMP/clip-1080.srt"
-          MOVIE_PATH="$RUNNER_TEMP/clip-1080.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=270000 \
+          printf '1\n00:00:01,000 --> 00:00:04,000\nBeside the movie\n' > "$RUNNER_TEMP/clip-720.srt"
+          MOVIE_PATH="$RUNNER_TEMP/clip-720.mkv" E2E_OUT="$RUNNER_TEMP/e2e" E2E_TIMEOUT_MS=270000 \
             WATCH_SUBS_SEC=10 WATCH_SUBS_SEEK_SEC=5 WATCH_SUBS_CUES=2000 \
             node scripts/watch-check.mjs subs
           cat "$RUNNER_TEMP/e2e/watch-subs-summary.md" >> "$GITHUB_STEP_SUMMARY"

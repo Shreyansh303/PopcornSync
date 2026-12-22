@@ -1585,7 +1585,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   4K HDR10 HEVC + E-AC-3 clip with ffmpeg on `macos-15` (arm64), builds the app and runs `scripts/e2e.mjs`
   in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
   WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes), `watch-check.mjs voice`
-  (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `subs` (at most 5 minutes), both on a 1080p clip, which the
+  (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `subs` (at most 5 minutes) on 1080p and 720p clips, which the
   runner can decode twice, then `subs-check.mjs` (at most 3 minutes) and `chat-check.mjs` (at most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
 
 ## Chat
