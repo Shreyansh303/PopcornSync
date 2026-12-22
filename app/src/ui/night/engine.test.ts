@@ -67,9 +67,11 @@ describe('the lobby', () => {
     await b.night.open(movieFile('Theirs.mkv'));
     await w.until('their movie', () => a.s.movie?.title === 'Theirs');
     expect(a.s.failure).toBeNull();
+    a.stand.unplayable = true;
+    await a.night.open(movieFile('Broken.mkv'));
     const two = ['One.mkv', 'Two.mkv'].map((name) => ({ name, dir: '', file: new File(['x'], name) }));
     await a.night.chooseFiles(two);
-    expect(a.s.choices).toEqual(['One.mkv', 'Two.mkv']);
+    expect([a.s.choices, a.s.failure]).toEqual([['One.mkv', 'Two.mkv'], null]);
     await b.night.open(movieFile('Another.mkv', 2000));
     await w.until('another', () => a.s.movie?.title === 'Another');
     expect(a.s.choices).toBeNull();
@@ -107,6 +109,21 @@ describe('the lobby', () => {
     expect(a.s.speed.warn).toBe(false);
     await w.clock.run(10_000);
     expect(b.stand.tests).toBe(1);
+  });
+
+  it('a file that goes away in the lobby is said, also alone, and nobody can be ready for what will not play', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    await a.night.open(movieFile('Gone.mkv'));
+    a.stand.fail!();
+    expect([a.s.movie, a.s.failure?.reason, a.s.failure?.fileName]).toEqual([null, 'unreadable', 'Gone.mkv']);
+    const b = w.open('joiner');
+    b.stand.canPlay = false;
+    await w.together(a, b);
+    await a.night.open(movieFile());
+    await w.until('checked', () => b.s.canPlay.you === false);
+    b.night.setReady(true);
+    expect(b.s.ready.you).toBe(false);
   });
 
   it('says when the other laptop cannot play it', async () => {
@@ -246,6 +263,75 @@ describe('Start and watching', () => {
     expect(b.s.waitingForFile).toBeNull();
   });
 
+  it.each(['before', 'while'])('a host who reloads and chooses the same file %s the link comes back carries on too', async (when) => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.watching(a, b);
+    await w.clock.run(60_000);
+    a.close();
+    await w.clock.run(500);
+    const again = w.open('maker');
+    if (when === 'while') again.stand.openMs = 8000; // still being checked when the two link
+    const opened = again.night.open(movieFile());
+    await w.until('linked', () => again.s.synced && b.s.synced);
+    await w.clock.run(10_000);
+    await opened;
+    await w.until('both playing', () => playing(again) && playing(b), 30_000);
+    expect([again.s.stage, b.s.stage]).toEqual(['watching', 'watching']);
+    expect(position(again)).toBeGreaterThan(55);
+    expect(Math.abs(position(again) - position(b))).toBeLessThan(0.1);
+  });
+
+  it('does not go back to the movie when the other person left it while the file was being checked', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.watching(a, b);
+    a.close();
+    const again = w.open('maker');
+    again.stand.openMs = 20_000;
+    const opened = again.night.open(movieFile());
+    await w.until('linked', () => again.s.synced && b.s.synced);
+    await w.clock.run(1000);
+    b.night.backToLobby();
+    await w.clock.run(25_000);
+    await opened;
+    expect([again.s.stage, b.s.stage]).toEqual(['lobby', 'lobby']);
+    if (!again.s.movie) await again.night.open(movieFile());
+    await w.until('chosen', () => b.s.movie !== null && b.s.canPlay.you === true);
+    b.night.setReady(true);
+    await w.until('allowed', () => again.s.start.allowed);
+  });
+
+  it('finds the lost file among several, and says so when it is not there', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.watching(a, b);
+    a.close();
+    const again = w.open('maker');
+    await w.until('asked for the file', () => again.s.needFile !== null);
+    const picked = (name: string, size: number) => ({ name, dir: '', file: new File([new Uint8Array(size)], name) });
+    await again.night.chooseFiles([picked('One.mkv', 5), picked('Two.mkv', 5)]);
+    expect([again.s.notice, again.s.choices]).toEqual(['wrongFile', null]);
+    await again.night.chooseFiles([picked('One.mkv', 5), picked('A.Film.2021.2160p.mkv', 1000)]);
+    await w.until('both playing', () => playing(again) && playing(b), 30_000);
+  });
+
+  it('either person can get out when the movie cannot go on', async () => {
+    const w = nightWorld();
+    const a = w.open('maker');
+    const b = w.open('joiner');
+    await w.watching(a, b);
+    a.close();
+    const again = w.open('maker');
+    await w.until('waiting for the file', () => again.s.needFile !== null && b.s.waitingForFile !== null);
+    b.night.backToLobby();
+    await w.until('both in the lobby', () => again.s.stage === 'lobby' && b.s.stage === 'lobby' && again.s.movie === null && b.s.movie === null);
+    await w.watching(again, b);
+  });
+
   it('goes back to the lobby and starts again from the beginning', async () => {
     const w = nightWorld();
     const a = w.open('maker');
@@ -292,4 +378,63 @@ describe('Start and watching', () => {
     }
     expect(w.clock.pending).toBe(0);
   });
+});
+
+describe('any evening', () => {
+  const random = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const SEEDS = Number(process.env.EVENINGS ?? 60);
+  const FIRST = Number(process.env.EVENING ?? 0);
+
+  it('whatever the two do, both end up in step and can start and watch, without reloading', async () => {
+    for (let seed = FIRST; seed < FIRST + SEEDS; seed++) {
+      const r = random(seed * 7919 + 13);
+      const pick = <T,>(xs: T[]): T => xs[Math.floor(r() * xs.length)]!;
+      const w = nightWorld();
+      const pages = { maker: w.open('maker', pick([0, 0, 5 * HOUR])), joiner: w.open('joiner', pick([0, 0, -3 * HOUR])) };
+      const done: string[] = [];
+      for (let i = 0; i < 25; i++) {
+        const seat = pick(['maker', 'joiner'] as const);
+        const p = pages[seat];
+        const act = pick(['open', 'open', 'ready', 'ready', 'start', 'start', 'lobby', 'reload', 'crash', 'cut', 'fail', 'unready', 'broken', 'end']);
+        done.push(`${act} ${seat}`);
+        p.stand.openMs = pick([0, 0, 3000]);
+        p.stand.unplayable = act === 'broken';
+        if (act === 'open' || act === 'broken') void p.night.open(movieFile(pick(['One.mkv', 'Two.mkv'])));
+        else if (act === 'ready' || act === 'unready') p.night.setReady(act === 'ready');
+        else if (act === 'start') p.night.start();
+        else if (act === 'lobby') p.night.backToLobby();
+        else if (act === 'cut') w.hub.cutAll();
+        else if (act === 'fail') p.stand.fail?.();
+        else if (act === 'end' && p.night.parts().video) p.night.parts().together!.session.seek(600);
+        else if (act === 'reload' || act === 'crash') {
+          p.close(act === 'reload');
+          pages[seat] = w.open(seat, p.skew);
+        }
+        await w.clock.run(r() * r() * 8000);
+      }
+      const { maker, joiner } = pages;
+      const say = `seed ${seed}: ${done.join(', ')}`;
+      await w.until(`linked, ${say}`, () => maker.s.synced && joiner.s.synced);
+      await w.clock.run(8000);
+      expect([maker.s.stage, maker.s.movie, maker.s.start], say).toEqual([joiner.s.stage, joiner.s.movie, joiner.s.start]);
+      expect(maker.s.role === joiner.s.role, say).toBe(false);
+      if (maker.s.stage !== 'lobby') pick([maker, joiner]).night.backToLobby();
+      await w.until(`the lobby, ${say}`, () => maker.s.stage === 'lobby' && joiner.s.stage === 'lobby');
+      const [host, viewer] = pick([[maker, joiner], [joiner, maker]] as const);
+      host.stand.openMs = 0;
+      host.stand.unplayable = false;
+      await w.watching(host, viewer).catch((e: Error) => {
+        throw new Error(`${e.message}, ${say}`);
+      });
+      maker.close();
+      joiner.close();
+      await w.clock.run(2000);
+      expect([maker.stand.live.size, joiner.stand.live.size], say).toEqual([0, 0]);
+    }
+  }, 120_000);
 });

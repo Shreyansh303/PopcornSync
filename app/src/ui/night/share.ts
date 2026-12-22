@@ -22,14 +22,18 @@ export class NightShare {
   synced = false;
   rejected = 0;
   private owed = false;
+  /** Nothing has arrived since this page opened. */
+  private first = true;
   private readonly room: NightRoom;
   private readonly now: () => number;
   private readonly changed: () => void;
+  private readonly onFirst: (theirs: NightState) => void;
   private readonly offs: (() => void)[];
 
-  constructor(room: NightRoom, changed: () => void, opts: { clock?: Clock; now?: () => number } = {}) {
+  constructor(room: NightRoom, changed: () => void, opts: { clock?: Clock; now?: () => number; onFirst?: (theirs: NightState) => void } = {}) {
     this.room = room;
     this.changed = changed;
+    this.onFirst = opts.onFirst ?? (() => {});
     this.now = opts.now ?? Date.now;
     this.offs = [
       room.events.on('message', (m) => this.onMessage(m)),
@@ -88,6 +92,10 @@ export class NightShare {
     this.state = next;
     this.synced = true;
     if (w.need || behind) this.send(false);
+    if (this.first) {
+      this.first = false;
+      this.onFirst(w);
+    }
     this.changed();
   }
 }

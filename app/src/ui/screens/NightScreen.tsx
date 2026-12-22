@@ -57,6 +57,26 @@ export function NightScreen({ night, ...lobby }: LobbyProps & { night: Night | n
     };
   }, [night]);
 
+  // The control that had the focus is gone (its press changed the screen): the focus goes to the new
+  // heading, not to nowhere. After every render, because every render can take it away.
+  const focused = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => {
+      focused.current = e.target as Element;
+    };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, []);
+  useEffect(() => {
+    const old = focused.current;
+    if (!old || old.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+    focused.current = null;
+    const next = document.querySelector<HTMLElement>('.player') ?? document.getElementById('lobby-h');
+    if (!next) return;
+    if (next.tabIndex < 0) next.tabIndex = -1;
+    next.focus({ preventScroll: true });
+  });
+
   const watching = night && (snapshot.stage === 'watching' || snapshot.stage === 'ended');
   return (
     <>

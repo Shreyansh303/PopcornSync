@@ -70,6 +70,10 @@ export interface Stand {
   canPlay: boolean;
   /** Files opened here fail the check. */
   unplayable?: boolean;
+  /** How long checking a file takes. */
+  openMs?: number;
+  /** Makes the open file's player stop for good. */
+  fail?: () => void;
   /** Bytes per second the connection test reports. */
   speed: number | null;
   autoplayBlocked: boolean;
@@ -106,14 +110,18 @@ export function nightWorld() {
     const deps: NightDeps = {
       clock,
       now: () => 1_700_000_000_000 + skew + clock.now(),
-      openMovie: async () => stand.unplayable ? { ok: false, reason: 'format', durationSec: null, width: null, height: null, channels: null } : ({
-        ok: true,
-        movie: {
-          ...player('host'),
-          facts: { durationSec: 600, width: 3840, height: 2160, frameRate: 24, bitrate: 20e6, hdr: true, channels: 6, videoCodec: 'hvc1', audioCodec: 'ec-3' },
-          needsBps: () => 2.5e6,
-        } satisfies HostMovie,
-      }),
+      openMovie: async (_file, onError) => {
+        stand.fail = onError;
+        if (stand.openMs) await new Promise<void>((done) => clock.setTimeout(done, stand.openMs!));
+        return stand.unplayable ? { ok: false, reason: 'format', durationSec: null, width: null, height: null, channels: null } : ({
+          ok: true,
+          movie: {
+            ...player('host'),
+            facts: { durationSec: 600, width: 3840, height: 2160, frameRate: 24, bitrate: 20e6, hdr: true, channels: 6, videoCodec: 'hvc1', audioCodec: 'ec-3' },
+            needsBps: () => 2.5e6,
+          } satisfies HostMovie,
+        });
+      },
       stream: () => {
         const id = `stream${++ids}`;
         stand.live.add(id);
@@ -156,6 +164,7 @@ export function nightWorld() {
   const ready = async (host: Page, viewer: Page) => {
     await together(host, viewer);
     await host.night.open(movieFile());
+    await clock.run(500); // so that what follows is about this choice, not an earlier one
     await until('movie on both', () => viewer.s.movie !== null && viewer.s.canPlay.you === true);
     viewer.night.setReady(true);
     await until('both ready', () => host.s.start.allowed && viewer.s.start.allowed);

@@ -10,6 +10,11 @@ import type { Choose } from './Marquee.tsx';
 /** Keys that never stand for "go on". */
 const NOT_A_PRESS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
+/** Out of a movie that can't go on, for both, from either laptop. */
+const Leave = ({ night }: { night: Night }) => (
+  <button type="button" className="btn btn--secondary" onClick={() => night.backToLobby()}>{t('watch.backToLobby')}</button>
+);
+
 export function WatchScreen({ night, snapshot: s, name, choose }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose }) {
   const player = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -28,7 +33,7 @@ export function WatchScreen({ night, snapshot: s, name, choose }: { night: Night
   // Full screen right away for the one who just pressed Start; the other's next press does it.
   useEffect(() => {
     const el = player.current!;
-    el.focus();
+    if (!el.contains(document.activeElement)) el.focus();
     const go = () => el.requestFullscreen().then(() => setWanted(false), () => setWanted(true));
     if (night.getSnapshot().startedBy === 'you' && navigator.userActivation?.isActive) void go();
     else if (!document.fullscreenElement) setWanted(true);
@@ -75,16 +80,18 @@ export function WatchScreen({ night, snapshot: s, name, choose }: { night: Night
           {s.checking && <p>{t('lobby.checking')}</p>}
           {s.notice === 'wrongFile' && <p role="alert">{t('file.wrongFile', { filename: s.needFile.title })}</p>}
           {s.failure && <p role="alert">{t(`fail.${s.failure.reason}.body`)}</p>}
+          {s.notice === 'noMovie' && <p role="alert">{t('lobby.noMovie')}</p>}
           <button type="button" className="btn btn--primary" autoFocus disabled={s.checking} onClick={choose.files}>{t('file.choose')}</button>
+          <Leave night={night} />
         </div>
       ) : s.waitingForFile ? (
-        <div className="state-card" role="status"><p>{t('file.viewer', { name, time: formatTime(s.waitingForFile.resumeSec) })}</p></div>
+        <div className="state-card" role="status"><p>{t('file.viewer', { name, time: formatTime(s.waitingForFile.resumeSec) })}</p><Leave night={night} /></div>
       ) : s.stage === 'ended' ? (
         <div className="state-card">
           <button type="button" className="btn btn--primary" autoFocus onClick={() => night.backToLobby()}>{t('watch.backToLobby')}</button>
         </div>
       ) : s.playerError ? (
-        <div className="state-card" role="alert"><p>{t('watch.playerError')}</p></div>
+        <div className="state-card" role="alert"><p>{t('watch.playerError')}</p><Leave night={night} /></div>
       ) : !video && (
         <div className="state-card" role="status"><p>{t('watch.loading')}</p></div>
       )}

@@ -181,6 +181,13 @@ async function yourself() {
   check('Enter starts the movie wherever the focus is', await is(bo, (s) => s.stage !== 'lobby'));
 }
 
+/** What each page knows, for a check that failed. */
+const seen = (...pages) => Promise.all(pages.map((p) => p.evaluate(() => {
+  const { linked, synced, stage, canPlay, playerError, needPress } = window.popcornNight?.state() ?? {};
+  const sync = window.popcornSync?.stats();
+  return JSON.stringify({ linked, synced, stage, canPlay, playerError, needPress, phase: sync?.phase, moving: sync?.moving, at: sync?.positionSec, room: (window.popcornSync?.netLog?.() ?? []).slice(-12) });
+})));
+
 async function playing() {
   const { ann, bo } = await room();
   const chooser = ann.waitForEvent('filechooser');
@@ -221,7 +228,7 @@ async function playing() {
 
   await sleep(6000);
   await bo.reload();
-  check('the viewer reloads straight back into the movie', (await is(bo, (s) => s.stage === 'watching', 40_000)) && (await moving(bo)));
+  check('the viewer reloads straight back into the movie', (await is(bo, (s) => s.stage === 'watching', 40_000)) && (await moving(bo)), await seen(ann, bo));
   await sleep(2500);
   await ann.reload();
   check('the host who reloads is asked for the file', await says(ann, 'Choose it again and you’ll both carry on from', 40_000));
@@ -230,10 +237,15 @@ async function playing() {
   check('at the spot they were', resume > 5, resume);
   await choose(ann, films.two);
   check('another file is refused', await says(ann, 'That’s a different file.'));
+  check('the button to choose has the focus', await ann.evaluate(() => document.activeElement?.textContent === 'Choose the file'), await ann.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   await choose(ann, films.one);
   check('the right one carries on', (await moving(ann)) && (await moving(bo)));
   const at = await ann.evaluate(() => window.popcornSync.stats().positionSec);
   check('from there, not from the beginning', at > resume - 3, { at, resume });
+  await ann.reload();
+  await says(bo, 'Ann needs to find the movie file again', 40_000);
+  await button(bo, 'Back to the lobby').click();
+  check('without the file, either can take both back to the lobby', (await is(ann, (s) => s.stage === 'lobby')) && (await is(bo, (s) => s.stage === 'lobby')));
 }
 
 async function failures() {
@@ -243,6 +255,10 @@ async function failures() {
   check('the other just sees them choosing', await says(bo, 'Ann is choosing'));
   await choose(ann, films.broken);
   check('a half file cannot be read', await says(ann, 'This file can’t be read.'));
+  await choose(ann, films.one, films.two);
+  check('two movies: it asks which, also after a failed file', await says(ann, 'Which movie?'));
+  await button(ann, 'None of these').click();
+  check('and none of them is an answer, with the focus kept', (await says(ann, 'Not chosen yet')) && (await until(() => ann.evaluate(() => document.activeElement?.id === 'lobby-h'))));
   await choose(ann, films.one);
   check('a slow link is shown with both numbers', (await says(ann, 'Your link to Bo: about 8 Mbps')) && (await says(ann, 'This movie needs about 20 Mbps')));
   await button(ann, 'Stream anyway').click();

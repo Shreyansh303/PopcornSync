@@ -15,7 +15,7 @@ import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
 import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPort.ts';
 import { WatchTogether } from '../../watch/together.ts';
-import { otherSeat, type MovieFacts, type Seat, type SideReg, type Stage } from './messages.ts';
+import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage } from './messages.ts';
 import { cleanTitle, type Failure, type FileFacts, type FailureReason } from './movie.ts';
 import { NightShare, type NightRoom } from './share.ts';
 
@@ -118,6 +118,7 @@ export interface NightSnapshot {
 
 interface Local {
   key: string;
+  name: string;
   open: string;
   movie: HostMovie;
   srt: { name: string; bytes: Uint8Array<ArrayBuffer> } | null;
@@ -163,6 +164,8 @@ export class Night {
   private notice: NightSnapshot['notice'] = null;
   /** The last show hosted by the other person. */
   private theirShow = '';
+  /** Hosted from here and being watched when this page was reloaded. */
+  private before: ShowReg | null = null;
   private stage: NightSnapshot['stage'] = 'lobby';
   private countdownEnd = 0;
   private watch: Watch | null = null;
@@ -184,7 +187,7 @@ export class Night {
     this.deps = deps;
     this.clock = deps.clock ?? realClock;
     this.subs = new SubsSession({ clock: this.clock, now: deps.now });
-    this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now });
+    this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (theirs) => this.onFirstState(theirs) });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
     this.chat = deps.chat(() => this.watch?.port?.position() ?? null);
     this.offs.push(
@@ -232,6 +235,14 @@ export class Night {
     }
     // While watching, only the host who lost the file chooses one.
     if (!this.canChoose()) return;
+    this.failure = null;
+    if (this.snapshot.needFile) {
+      const key = this.share.state.show!.movie!.key;
+      const lost = movies.find((m) => movieKey(m.name, m.file.size) === key);
+      if (lost) return this.choosePicked(lost, files, language);
+      this.notice = 'wrongFile';
+      return this.publish();
+    }
     if (movies.length > 1) {
       this.choices = movies.map((movie) => ({ movie, files }));
       return this.publish();
@@ -295,8 +306,8 @@ export class Night {
       return this.reconcile();
     }
     const open = newId();
-    this.local = { key, open, movie: player, srt, stopStream: this.deps.stream(player) };
-    this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts }, open });
+    this.local = { key, name: file.name, open, movie: player, srt, stopStream: this.deps.stream(player) };
+    if (!this.carryOn()) this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts }, open });
     this.subs.setMovie(key);
     if (srt) await this.subs.found(srt.name, srt.bytes, key);
   }
@@ -308,7 +319,7 @@ export class Night {
 
   setReady(ready: boolean): void {
     const s = this.snapshot;
-    if (this.disposed || s.role !== 'viewer' || !s.synced || !s.movie || this.stage !== 'lobby') return;
+    if (this.disposed || s.role !== 'viewer' || !s.synced || !s.movie || this.stage !== 'lobby' || (ready && s.canPlay.you === false)) return;
     this.putSide({ ready });
   }
 
@@ -402,8 +413,33 @@ export class Night {
     void l.movie.dispose();
   }
 
+  /** The other side's state as this page found it: from before a reload, if there was one. */
+  private onFirstState(theirs: NightState): void {
+    const { show, stage } = theirs;
+    if (show?.movie && show.host === this.seat && stage?.of === show.id && (stage.stage === 'watching' || stage.stage === 'starting')) this.before = show;
+    this.carryOn();
+  }
+
+  /** The movie being watched before the reload was chosen again before the link was back: go on with it. */
+  private carryOn(): boolean {
+    const show = this.before;
+    if (!show || !this.local) return false;
+    this.before = null;
+    // Not if the other person has moved on meanwhile, back to the lobby for example.
+    const now = this.share.state.show;
+    if (show.movie!.key !== this.local.key || !now || (now.id !== show.id && now.by !== this.share.self)) return false;
+    this.share.put('show', { id: show.id, host: this.seat, movie: show.movie, open: this.local.open });
+    return true;
+  }
+
   private hostPlayerFailed(player: HostMovie | null): void {
     if (this.disposed || !player || this.local?.movie !== player) return;
+    if (this.stage === 'lobby') {
+      this.failure = { reason: 'unreadable', fileName: this.local.name, durationSec: null, width: null, height: null, channels: null };
+      this.dropLocal();
+      this.share.put('show', { id: newId(), host: this.seat, movie: null, open: '' });
+      return;
+    }
     this.dropLocal();
     this.reconcile();
   }
@@ -448,6 +484,7 @@ export class Night {
     if (this.local && show?.movie && show.open !== this.local.open) {
       this.share.put('show', { id: show.id, host: show.host, movie: show.movie, open: this.local.open });
     }
+    if (!this.local && !this.checking) this.before = null;
     // Hosting without the file (after a reload): say so.
     if (role === 'host' && !this.local && !this.checking && show?.movie && this.share.synced) {
       if (shared === 'lobby' || shared === 'ended') this.share.put('show', { id: newId(), host: this.seat, movie: null, open: '' });

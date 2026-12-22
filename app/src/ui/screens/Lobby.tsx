@@ -139,8 +139,14 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
     : undefined;
   const busy = state === 'reconnecting' || (state === 'connecting' && (session.phase === 'connecting' || present));
 
+  // Always on the page, so that a screen reader says what changes in it.
+  const news = s.stage === 'countdown' ? `${s.startedBy === 'them' ? `${t('lobby.startedBy', { name })}. ` : ''}${t('lobby.countdown', { n: s.countdown ?? 1 })}`
+    : s.start.allowed ? t('lobby.startKey')
+    : s.movie ? `${t('lobby.tonight')}: ${s.movie.title}` : '';
+
   return (
     <div className="screen">
+      <p className="sr-only" role="status">{news}</p>
       <header className="topbar">
         <Brand />
         <span className="topbar__spacer" />

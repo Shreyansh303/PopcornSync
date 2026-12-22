@@ -74,7 +74,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
     return (
       <Board eyebrow={t('lobby.tonight')}>
         <h1 id="lobby-h" className="marquee__title mq">{s.movie.title}</h1>
-        <p className="countdown mq" role="status">{t('lobby.countdown', { n: s.countdown ?? 1 })}</p>
+        <p className="countdown mq">{t('lobby.countdown', { n: s.countdown ?? 1 })}</p>
         {s.startedBy === 'them' && <p className="marquee__text">{t('lobby.startedBy', { name })}</p>}
       </Board>
     );
@@ -94,6 +94,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
         <Quiet>{t('lobby.which')}</Quiet>
         <div className="actions">
           {s.choices.map((movie, i) => <button key={movie + i} type="button" className="btn btn--secondary btn--sm" onClick={() => choose.movie(i)}>{movie}</button>)}
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => choose.movie(-1)}>{t('lobby.whichNone')}</button>
         </div>
       </Board>
     );
@@ -128,6 +129,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
         <Plain>{t('lobby.choosing', { name })}</Plain>
         <p className="marquee__text">{t('lobby.choosingBody', { name })}</p>
         <ChooseYourself choose={choose} />
+        {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
       </Board>
     );
   }

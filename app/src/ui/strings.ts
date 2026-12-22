@@ -135,6 +135,7 @@ export const STRINGS = {
   'lobby.dropHere': 'Drop the movie to choose it',
   'lobby.checking': 'Checking the movie…',
   'lobby.which': 'Which movie?', // not in microcopy.md
+  'lobby.whichNone': 'None of these', // not in microcopy.md
   'lobby.noMovie': 'No movie found there.', // not in microcopy.md
   'lobby.choosing': '{name} is choosing',
   'lobby.choosingBody': 'It shows up here as soon as {name} picks one, and plays straight from {name}’s laptop. You don’t need a copy.',
