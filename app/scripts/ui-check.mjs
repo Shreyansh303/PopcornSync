@@ -215,6 +215,15 @@ async function together() {
   await shows(bo2, 'Annie saved you a seat');
   await bo2.keyboard.press('Enter');
   check('after Join both are in the new room', (await status(bo2, 'Connected to Annie')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
+  // macOS has a wider marquee font than Windows, so the letters are measured. Here the ticket is made narrower.
+  await bo2.addStyleTag({ content: '.person { width: 118px !important; }' });
+  const onTicket = () => bo2.evaluate(() => {
+    const name = document.querySelector('.person--a .person__name');
+    const line = document.createRange();
+    line.selectNodeContents(name);
+    return { px: parseFloat(getComputedStyle(name).fontSize), lines: new Set([...line.getClientRects()].map((r) => Math.round(r.top))).size };
+  });
+  check('a name too wide for its ticket gets smaller letters, on one line', await until(async () => ((n) => n.px < 44 && n.px >= 26 && n.lines === 1)(await onTicket()), 3000), await onTicket());
   check('and it replaced the saved one', (await saved(bo2)).key === newKey);
 
   // The invited one makes a room: the other's note is not theirs to send.

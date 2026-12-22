@@ -7,7 +7,7 @@ import { parsePasted, type InviteLink } from '../link.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
-import { Brand, FieldError, useCopy } from '../parts.tsx';
+import { Brand, FieldError, TicketName, useCopy } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
@@ -251,7 +251,7 @@ function People({ record, session, snapshot: s, inviteLink }: { record: RoomReco
     return (
       <li key={seat} className={here ? `person person--${seat === 'maker' ? 'a' : 'b'}` : 'person person--empty'}>
         <span className="person__label">{t('lobby.admitOne')}</span>
-        <span className="person__name mq">{mine ? t('lobby.you') : name || t('invite.stubTitle')}</span>
+        <TicketName name={mine ? t('lobby.you') : name || t('invite.stubTitle')} />
         <span className="person__sub">{sub}</span>
         <div className="person__stamp-row">
           {here ? stamp(seat) : !offlineView && (

@@ -1,5 +1,5 @@
 // Pieces several screens share.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import logo from '../../../docs/design/brand/popcornsync-logo.svg';
 import { Icon } from './icons.tsx';
 import { t } from './strings.ts';
@@ -22,6 +22,41 @@ export function Centred({ children, foot }: { children: ReactNode; foot?: string
       {foot && <p className="screen__foot">{foot}</p>}
     </div>
   );
+}
+
+/** The smallest letters of a name on a ticket, in px. A name too wide even for these breaks into lines. */
+const SMALLEST_NAME = 26;
+
+/**
+ * The name on an "Admit one" ticket: on one line, in smaller letters when it is too wide. Measured, since the
+ * marquee font is another one on macOS than on Windows, and wider.
+ */
+export function TicketName({ name }: { name: string }) {
+  const el = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const span = el.current;
+    const ticket = span?.parentElement;
+    if (!span || !ticket) return;
+    const fit = () => {
+      span.style.fontSize = '';
+      const room = span.clientWidth;
+      const size = parseFloat(getComputedStyle(span).fontSize);
+      Object.assign(span.style, { position: 'absolute', whiteSpace: 'nowrap', width: 'max-content' });
+      const needed = span.offsetWidth + 1; // offsetWidth is rounded
+      Object.assign(span.style, { position: '', whiteSpace: '', width: '' });
+      if (needed > room) span.style.fontSize = `${Math.max(SMALLEST_NAME, Math.floor((size * room) / needed))}px`;
+    };
+    fit();
+    let width = ticket.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (ticket.clientWidth === width) return; // only its height changed, by the fit itself
+      width = ticket.clientWidth;
+      fit();
+    });
+    watch.observe(ticket);
+    return () => watch.disconnect();
+  }, [name]);
+  return <span ref={el} className="person__name mq">{name}</span>;
 }
 
 /** The clipboard, with "Copied" for 2 s. `failed`: the browser refused. */

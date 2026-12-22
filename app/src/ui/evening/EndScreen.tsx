@@ -6,7 +6,7 @@ import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { PanelIcon } from '../panels/icons.tsx';
-import { Brand } from '../parts.tsx';
+import { Brand, TicketName } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
 import { MicButton, pressMic } from '../screens/MicButton.tsx';
@@ -72,7 +72,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
     return (
       <li key={seat} className={`person person--${seat === 'maker' ? 'a' : 'b'}`}>
         <span className="person__label">{t('lobby.admitOne')}</span>
-        <span className="person__name mq">{mine ? t('lobby.you') : them || t('invite.stubTitle')}</span>
+        <TicketName name={mine ? t('lobby.you') : them || t('invite.stubTitle')} />
         <div className="person__stamp-row">
           {seen && <span className={seat === 'joiner' ? 'stamp stamp--tilt-right mq' : 'stamp mq'}>{t('stamp.seen')}</span>}
         </div>
