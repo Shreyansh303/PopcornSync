@@ -160,6 +160,9 @@ async function sharing() {
   check('with its language and who added it', got?.language === 'en' && got.from === 'peer' && addedBy, [got, await panel(bo).textContent()]);
   check('the host sees where it came from', (await panel(ann).textContent()).includes('Subtitles: English (.srt), found next to the movie'));
 
+  // This test page asks for the other's name once a second; the note over there says it.
+  check('the host knows who is there', await until(async () => (await panel(ann).textContent()).includes('shared with Bo')), await panel(ann).textContent());
+
   // Added by hand on the viewer's side.
   // Every note Ann is shown, as it comes.
   await ann.evaluate(() => {

@@ -234,7 +234,8 @@ jobs:
         shell: bash # with pipefail, so that tee does not hide a failure
         run: |
           mkdir -p "$RUNNER_TEMP/e2e"
-          node scripts/subs-check.mjs | tee "$RUNNER_TEMP/e2e/subs-check.log"
+          node scripts/subs-check.mjs | tee "$RUNNER_TEMP/e2e/subs-check.log" \
+            || { grep '^FAIL' "$RUNNER_TEMP/e2e/subs-check.log" | cut -c1-600 | sed 's/^/::error title=subs-check::/'; exit 1; }
 
       # Chat without a movie: keys, pop-ups, history over a reload, a second tab, delete for both.
       - name: Chat (headless Chrome)
@@ -243,7 +244,8 @@ jobs:
         shell: bash # with pipefail, so that tee does not hide a failure
         run: |
           mkdir -p "$RUNNER_TEMP/e2e"
-          node scripts/chat-check.mjs | tee "$RUNNER_TEMP/e2e/chat-check.log"
+          node scripts/chat-check.mjs | tee "$RUNNER_TEMP/e2e/chat-check.log" \
+            || { grep '^FAIL' "$RUNNER_TEMP/e2e/chat-check.log" | cut -c1-600 | sed 's/^/::error title=chat-check::/'; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
