@@ -601,15 +601,17 @@ describe('Room: coming back after a reload or a crash', () => {
     expect(hs['peer-left']).toEqual([{ name: 'Bo', role: 'viewer', reason: 'replaced' }]);
   });
 
-  it('stays findable while waiting for a lost peer: no rejoining when nobody is there', async () => {
+  it('stays findable while waiting for a lost peer: after its turns, no rejoining when nobody is there', async () => {
     const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5 });
     const host = t.join('Ann', 'host');
     const viewer = t.join('Bo', 'viewer');
     await t.clock.until(() => host.linked && viewer.linked, 10_000);
     t.vanish('Bo', viewer);
-    // The host notices after 20 s of silence, says link-lost and rejoins signaling once.
+    // The host notices after 20 s of silence, says link-lost and rejoins signaling, then in its three turns.
     expect(await t.clock.until(() => host.phase === 'reconnecting', 30_000, 100)).toBe(true);
-    await t.clock.run(5000, 100);
+    const first = record(host);
+    await t.clock.run(35_000, 100);
+    expect(first.retrying).toHaveLength(4);
     const hs = record(host);
     let gaps = 0;
     for (let i = 0; i < 600; i++) {
@@ -621,6 +623,42 @@ describe('Room: coming back after a reload or a crash', () => {
     // Whenever someone comes, the host is there.
     const back = t.join('Bo', 'viewer');
     expect(await t.clock.until(() => back.linked && host.linked, 3000, 50)).toBe(true);
+  });
+});
+
+describe('Room: a reload', () => {
+  // A page that reloads: its bye, a moment for the page to load, then a new page with the same client id.
+  async function reload(who: 'host' | 'viewer', loadMs: number, hangs: number) {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 40 });
+    const ids = { host: 'aaaaaaaaaaaaaaaa', viewer: 'bbbbbbbbbbbbbbbb' };
+    const open = (role: Role) => t.join(role, role, PASS, 'movie-night', ids[role]);
+    const stays = open(who === 'host' ? 'viewer' : 'host');
+    const goes = open(who);
+    expect(await t.clock.until(() => stays.linked && goes.linked, 10_000)).toBe(true);
+    const seen = record(stays);
+    t.hub.hangNextConnects = 0;
+    (goes as unknown as { main: { link: { sendBye(page?: boolean): void } } }).main.link.sendBye(true);
+    await t.clock.run(100);
+    void goes.leave();
+    t.hub.hangNextConnects = hangs;
+    await t.clock.run(loadMs);
+    const at = t.clock.now();
+    const back = open(who);
+    expect(await t.clock.until(() => stays.linked && back.linked, 60_000, 50)).toBe(true);
+    return { ms: t.clock.now() - at, retries: seen.retrying?.length ?? 0 };
+  }
+
+  it('the one who stays does not rejoin while the other’s page loads and links', async () => {
+    for (const loadMs of [300, 1000, 2000, 4000, 7000]) for (const who of ['host', 'viewer'] as const) {
+      expect([who, loadMs, (await reload(who, loadMs, 0)).retries]).toEqual([who, loadMs, 0]);
+    }
+  });
+
+  it('a handshake that hangs is given up after seconds, not when trystero does (23 s)', async () => {
+    for (const loadMs of [300, 2000]) for (const who of ['host', 'viewer'] as const) {
+      const { ms } = await reload(who, loadMs, 1);
+      expect(ms, `${who} ${loadMs}`).toBeLessThan(10_000);
+    }
   });
 });
 

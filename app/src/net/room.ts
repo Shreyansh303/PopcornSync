@@ -35,7 +35,13 @@
 //   sent again by a relay: trystero subscribes from 60 s back), while a fresh attempt links in about a
 //   second. So if not linked relinkMs after the relays came back, the room rejoins signaling: the host
 //   first, the viewer 1.5 s later, then each every 4 s, so that the two never rejoin together (each
-//   would cut the other's handshake). Outstanding requests of the
+//   would cut the other's handshake).
+//   The same hang follows a reload when either side rejoins while the reloaded page's handshake is under
+//   way: the other one waits 23 s for an answer to nobody. So a side whose person's page went away stays
+//   where it is, and from then on, while not linked, the two rejoin in turns: a page that came back
+//   returnMs after it opened, the one that stayed stayMs after the drop, then each every turnEveryMs.
+//   After a drop both noticed, the viewer takes the first turn and the host the second.
+//   Outstanding requests of the
 //   old link fail with reason 'link-lost' and its partial windows are dropped; what the other side had
 //   asked of this side is void ('cancelled', all). Request ids never repeat within a room, and supply()
 //   and failRequest() name the link a request came on, so an answer can never reach a different request.
@@ -83,6 +89,10 @@ export interface RoomTiming {
   relinkStaggerMs: number;
   relinkEveryMs: number;
   relinkMax: number;
+  /** Not linked since a reload or a drop: the turns in which the two rejoin (see the header). */
+  returnMs: number;
+  stayMs: number;
+  turnEveryMs: number;
   /** A link heard from within this long is alive (a newcomer with another client id is then a third person). */
   aliveSilenceMs: number;
   /** A link silent this long is closed. */
@@ -93,6 +103,8 @@ export interface RoomTiming {
   pageGoneMs: number;
   statsIntervalMs: number;
 }
+
+const PEER_LEFT = 'peer left the room';
 
 export const DEFAULT_TIMING: RoomTiming = {
   connectTimeoutMs: 20_000,
@@ -107,6 +119,9 @@ export const DEFAULT_TIMING: RoomTiming = {
   relinkStaggerMs: 1500,
   relinkEveryMs: 4000,
   relinkMax: 3,
+  returnMs: 4000,
+  stayMs: 9000,
+  turnEveryMs: 10_000,
   aliveSilenceMs: 3500,
   deadSilenceMs: 20_000,
   giveUpMs: 60_000,
@@ -257,6 +272,7 @@ export class Room {
   /** After the relays came back: rejoin at this time if still not linked (see relinkMs). */
   private relinkAt: number | null = null;
   private relinks = 0;
+  private relinkEvery = 0;
   private pair: PairInfo | null = null;
   private controlPriority: string | null = null;
   private lastStatsAt = 0;
@@ -526,6 +542,7 @@ export class Room {
       this.seatHeardAt = Infinity;
       this.giveUp = { afterMs: this.timing.giveUpMs, reason: 'lost' };
       this.logEvent('seat-kept', { role: seat.role });
+      this.takeTurns(this.timing.returnMs);
     }
     this.setPhase('waiting');
     this.startAttempt();
@@ -597,6 +614,15 @@ export class Room {
     if (this.relayTimer === null) this.relayTimer = this.clock.setTimeout(() => this.checkRelays(), this.timing.relayCheckMs);
   }
 
+  /** Not linked: rejoin signaling after this long, then every turnEveryMs, in turns with the other side. */
+  private takeTurns(firstMs: number): void {
+    const now = this.clock.now();
+    this.startRelayWatch(now);
+    this.relinks = 0;
+    this.relinkEvery = this.timing.turnEveryMs;
+    this.relinkAt = now + firstMs;
+  }
+
   private stopRelayWatch(): void {
     if (this.relayTimer !== null) this.clock.clearTimeout(this.relayTimer);
     this.relayTimer = null;
@@ -642,16 +668,19 @@ export class Room {
           this.recycleTimer = null;
         }
         this.relinks = 0;
+        this.relinkEvery = this.timing.relinkEveryMs;
         this.relinkAt = now + this.firstRelinkDelay();
       }
     }
     if (this.relinkAt !== null && now >= this.relinkAt) {
-      if (this.relinks < this.timing.relinkMax) {
+      if ([...this.entries.values()].some((e) => e.link.state === 'opening' && now - e.link.createdAt < 3000)) {
+        this.relinkAt = now + 1000; // connected just now, and saying hello
+      } else if (this.relinks < this.timing.relinkMax) {
         this.relinks++;
-        this.relinkAt = now + this.timing.relinkEveryMs;
+        this.relinkAt = now + this.relinkEvery;
         if (this.recycleTimer !== null) this.clock.clearTimeout(this.recycleTimer);
         this.recycleTimer = null;
-        this.scheduleRecycle('no link since the relays came back', 0);
+        this.scheduleRecycle(this.relinkEvery === this.timing.relinkEveryMs ? 'no link since the relays came back' : 'not linked yet', 0);
       } else this.relinkAt = null;
     }
     this.relayTimer = this.clock.setTimeout(() => this.checkRelays(), this.timing.relayCheckMs);
@@ -939,7 +968,10 @@ export class Room {
     this.logEvent('link-lost', { reason });
     this.events.emit('link-lost', { reason });
     this.connectDeadline = now + this.timing.connectTimeoutMs;
-    this.startRelayWatch(now);
+    // Their page went away, or they rejoined: they come to this side, which stays where it is.
+    const coming = page || reason === PEER_LEFT;
+    this.takeTurns(coming || this.role === 'host' ? this.timing.stayMs : this.timing.returnMs + this.timing.lostRetryMs);
+    if (coming) return;
     this.lostRetryTimer = this.clock.setTimeout(() => {
       this.lostRetryTimer = null;
       const opening = [...this.entries.values()].some((e) => e.link.state === 'opening');
@@ -996,7 +1028,7 @@ export class Room {
 
   private onPeerLeave(peerId: string): void {
     this.logEvent('peer-left-signaling', { peerId });
-    this.entries.get(peerId)?.link.close('peer left the room');
+    this.entries.get(peerId)?.link.close(PEER_LEFT);
   }
 
   private onSignalingError(e: SignalingError): void {

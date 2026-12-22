@@ -11,6 +11,7 @@ import { ViewerSession } from '../../viewer/session.ts';
 import { installVoiceHook, leadSec, startBrowserVoice, upcomingBps } from '../../voice/index.ts';
 import { installSyncHook } from '../../watch/hook.ts';
 import type { Joined } from '../session.ts';
+import type { LogEntry } from '../../net/log.ts';
 import { browserPermission } from '../../voice/browser.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
 import { probe } from './movie.ts';
@@ -127,6 +128,8 @@ export interface NightHook {
   setReady(ready: boolean): void;
   start(): void;
   backToLobby(): void;
+  /** The room's connection log (no names or keys in it). */
+  netLog(): readonly LogEntry[];
 }
 
 declare global {
@@ -156,6 +159,7 @@ export function createNight(joined: Joined): Night {
     setReady: (ready) => night.setReady(ready),
     start: () => night.start(),
     backToLobby: () => night.backToLobby(),
+    netLog: () => joined.room.log.entries(),
   };
   const night = new Night(joined.room, joined.role === 'host' ? 'maker' : 'joiner', {
     ...deps,
