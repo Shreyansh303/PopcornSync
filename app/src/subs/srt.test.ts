@@ -58,6 +58,10 @@ describe('parsing', () => {
     const s = block(1, '00:00:05,000', '00:00:09,000', 'b') + '\n' + block(2, '00:00:01,000', '00:00:07,000', 'a');
     expect(flat(parseSrt(s))).toEqual([[1, 7, 'a'], [5, 9, 'b']]);
   });
+  it('an arrow in the text is text', () => {
+    const cues = parseSrt('1\n00:00:01,000 --> 00:00:02,000\nA --> B\nsecond &amp; last\n');
+    expect(cues.map((c) => c.spans.map((s) => s.text).join(''))).toEqual(['A --> B\nsecond & last']);
+  });
   it('skips bad and empty cues and keeps the rest', () => {
     const s = [
       block(1, '00:00:01,000', '00:00:02,000', 'good'),

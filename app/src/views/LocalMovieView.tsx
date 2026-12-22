@@ -4,8 +4,8 @@ import { LocalPlayer, type MovieSource, PlayerError } from '../media/localPlayer
 import type { LocalProvider } from '../stream/localProvider.ts';
 import { findSubtitle, isSrtName, moviesIn, movieKey, type Picked } from '../subs/files.ts';
 import type { SubsSession } from '../subs/session.ts';
-import { MAX_SRT_BYTES } from '../subs/srt.ts';
-import { canPickFolder, fromDrop, fromFileList, pickFolder } from './pickFiles.ts';
+import { isTextField } from '../chat/keys.ts';
+import { canPickFolder, fromDrop, fromFileList, pickFolder, srtBytes } from './pickFiles.ts';
 import { Diagnostics, type Report, fmtTime } from './Diagnostics.tsx';
 
 /** ?movie=/__movie (test hook): play a file the dev/preview server exposes, see scripts/local-movie-plugin.mjs. */
@@ -106,9 +106,6 @@ export function LocalMovieView({ subs, onProvider, onPlayer, seekVia }: LocalMov
     setReport(player.report());
   }, [subs, onProvider, onPlayer]);
 
-  /** A .srt's bytes; one byte past the limit is enough to be told it is too big. */
-  const srtBytes = async (file: File) => new Uint8Array(await file.slice(0, MAX_SRT_BYTES + 1).arrayBuffer());
-
   const play = async (movie: Picked, files: Picked[]) => {
     setChoice(null);
     sourceRef.current = { name: movie.name, src: new BlobByteSource(movie.file), via: 'file input' };
@@ -123,15 +120,17 @@ export function LocalMovieView({ subs, onProvider, onPlayer, seekVia }: LocalMov
     const movies = moviesIn(files);
     if (movies.length > 1) return setChoice(files);
     const srts = files.filter((f) => isSrtName(f.name));
-    // A single file of another name is still tried as a movie.
-    const movie = movies[0] ?? (files.length === 1 && !srts.length ? files[0] : undefined);
-    if (movie) return play(movie, files);
+    // Nothing else is tried as a movie: that would stop the one playing and drop its subtitles for both.
+    if (movies[0]) return play(movies[0], files);
     if (srts.length === 1) await subs?.add(srts[0]!.name, await srtBytes(srts[0]!.file));
     else if (files.length) setStatus('No movie found there.');
   };
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.length) void onFiles(fromFileList(e.target.files));
+    const files = fromFileList(e.target.files ?? []);
+    e.target.value = ''; // so the same choice can be made again
+    e.target.blur(); // the keys go back to the movie
+    if (files.length) void onFiles(files);
   };
 
   const onFolder = async () => {
@@ -169,13 +168,22 @@ export function LocalMovieView({ subs, onProvider, onPlayer, seekVia }: LocalMov
     }, 1000);
     const onFs = () => setFullscreen(document.fullscreenElement === stageRef.current);
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (isTextField(e.target)) return;
       if (e.key === 'f' || e.key === 'F') toggleFullscreen();
     };
+    // A file dropped beside the drop area would make Chrome open it and leave the page.
+    const keepPage = (e: globalThis.DragEvent) => {
+      const onInput = (e.target as HTMLInputElement | null)?.type === 'file';
+      if (e.dataTransfer?.types.includes('Files') && !onInput) e.preventDefault();
+    };
+    window.addEventListener('dragover', keepPage);
+    window.addEventListener('drop', keepPage);
     document.addEventListener('fullscreenchange', onFs);
     document.addEventListener('keydown', onKey);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('dragover', keepPage);
+      window.removeEventListener('drop', keepPage);
       document.removeEventListener('fullscreenchange', onFs);
       document.removeEventListener('keydown', onKey);
       playerRef.current?.dispose();
@@ -226,7 +234,7 @@ export function LocalMovieView({ subs, onProvider, onPlayer, seekVia }: LocalMov
           type="file"
           hidden
           {...{ webkitdirectory: '' }}
-          onChange={(e) => e.target.files?.length && void onFiles(fromFileList(e.target.files))}
+          onChange={onFile}
         />
         <span className="muted">Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</span>
         {testMovieUrl && <button onClick={() => void onTestMovie()}>Play test movie ({testMovieUrl})</button>}

@@ -226,6 +226,19 @@ async function sharing() {
   await panel(ann).getByLabel('Dark box behind subtitles').check();
   check('size and box are applied', await until(async () => Math.abs((await geometry(ann)).size - 0.093) < 0.001 && (await ann.locator('.subs-lines .boxed').count()) === 1));
   check('they are this person’s own', (await bo.evaluate(() => window.popcornSubs.settings().size)) === 'm');
+  // With the pointer the focus goes back to the page; with the keyboard it stays.
+  const focus = () => ann.evaluate(() => document.activeElement?.tagName);
+  const clicked = [];
+  for (const label of ['Extra large', 'Dark box behind subtitles']) {
+    await panel(ann).getByText(label, { exact: true }).click(); // the words
+    clicked.push(await focus());
+    await panel(ann).getByLabel(label, { exact: true }).click(); // the control
+    clicked.push(await focus());
+  }
+  await panel(ann).getByLabel('Dark box behind subtitles').focus();
+  await ann.keyboard.press('Space');
+  await ann.keyboard.press('Space');
+  check('after a click on a setting the keys go to the movie again', clicked.every((t) => t === 'BODY') && (await focus()) === 'INPUT', { clicked, keyboard: await focus() });
   await ann.locator('h1').click();
   await ann.keyboard.press('c');
   check('C turns them off', await until(async () => (await ann.locator('.subs-layer').count()) === 0));
@@ -290,6 +303,19 @@ async function lifecycle() {
     document.querySelector('section.local-movie').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   }, TWO);
   check('dropped files', await shows(ann, 2, 'Bonjour'), await state(ann));
+  // Any other file: the movie and its subtitles stay. Beside the drop area: the page stays.
+  const stays = await ann.evaluate(() => {
+    const drop = (where) => {
+      const data = new DataTransfer();
+      data.items.add(new File(['junk'], 'Drop.fr.ass'));
+      const e = new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
+      document.querySelector(where).dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    return [drop('section.local-movie'), drop('.subs-panel')];
+  });
+  await sleep(300);
+  check('a file of another kind changes nothing', stays.every(Boolean) && (await shows(ann, 2, 'Bonjour')) && (await ann.getByText('No movie found there.').count()) === 1, { stays, state: await state(ann) });
   // The folder picker itself cannot be driven: a stand-in folder.
   await ann.evaluate((text) => {
     const file = (name, content) => ({ kind: 'file', name, getFile: async () => new File([content], name) });

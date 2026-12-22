@@ -35,6 +35,7 @@ export const SEND_AFTER_MS = 400;
 export const MAX_ATTEMPTS = 3;
 /** Counters below this are files found beside the movie. */
 const FOUND_REVS = 1000;
+export const LOST = 'Neither laptop has the subtitles file any more. Add the file again.';
 export const ARRIVED_BROKEN = 'The subtitles didn’t arrive intact. Add the file again.';
 
 export interface SubsRoom {
@@ -362,7 +363,7 @@ export class SubsSession {
           }
         : null,
       offsetMs: this.offsetMs,
-      problem: this.problem,
+      problem: this.problem ?? (f?.id && !held && this.room?.linked && this.peerHeard && this.peerHolds !== f.id ? LOST : null),
     };
   }
 
@@ -439,7 +440,8 @@ export class SubsSession {
       if (newer(w.time, mine.time)) timeNews = mine.time = w.time;
     }
     const id = this.state.file?.id ?? null;
-    if (id !== before.id) {
+    // Added again, too: the same file from a side that has it gets a fresh start.
+    if (id !== before.id || (fileNews && !this.held())) {
       this.asked = null;
       this.attempts = 0;
       this.problem = null;

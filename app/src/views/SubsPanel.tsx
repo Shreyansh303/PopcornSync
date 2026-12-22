@@ -7,8 +7,9 @@ import { Holder, STEP_MS, subsKeyAction } from '../subs/keys.ts';
 import { NoteBoard, type ShownSubsNote } from '../subs/notes.ts';
 import type { SubsSession } from '../subs/session.ts';
 import { loadSettings, saveSettings, SIZE_FRACTION, SIZE_NAMES, type SubsSettings, type SubsSize } from '../subs/settings.ts';
-import { type Cue, MAX_SRT_BYTES } from '../subs/srt.ts';
+import type { Cue } from '../subs/srt.ts';
 import { useFullscreenHost } from './ChatPanel.tsx';
+import { srtBytes } from './pickFiles.ts';
 
 // Plain dev UI for subtitles (no design work), in the words of docs/design/microcopy.md: the layer over
 // the picture, add / change / remove, on or off (C), timing ([ and ]), size, dark box and the notes.
@@ -91,6 +92,7 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
   const [note, setNote] = useState<ShownSubsNote | null>(null);
   const [preview, setPreview] = useState<HTMLVideoElement | null>(null);
   const fullscreen = useFullscreenHost();
+  const byPointer = useRef(false);
   const over = preview ?? video;
   const picture = usePicture(over, fullscreen);
   const cues = useCues(session, over, preview ? () => preview.currentTime : position, settings.on);
@@ -160,13 +162,20 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
     : `Subtitles${language ? `: ${language}` : ''} (.srt)${file.found && file.from === 'you' ? ', found next to the movie' : ''}`;
   const offset = view.offsetMs;
 
+  // After a click on a size or the dark box, the focus goes back to the page: with it on an <input>, Space,
+  // M and the arrows would not reach the movie. Someone using the keyboard keeps the focus.
+  const giveBackKeys = () => {
+    const el = document.activeElement;
+    if (byPointer.current && el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) el.blur();
+  };
+
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
     const picked = input.files?.[0];
     if (!picked) return;
     input.value = ''; // so the same file can be chosen again
-    // One byte past the limit is enough to be told it is too big.
-    await session.add(picked.name, new Uint8Array(await picked.slice(0, MAX_SRT_BYTES + 1).arrayBuffer()));
+    input.blur();
+    await session.add(picked.name, await srtBytes(picked));
   };
 
   // In full screen only what is inside that element shows.
@@ -196,7 +205,7 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
   );
 
   return (
-    <div className="subs-panel">
+    <div className="subs-panel" onPointerDown={() => (byPointer.current = true)} onKeyDown={() => (byPointer.current = false)} onClick={giveBackKeys}>
       <h3>Subtitles</h3>
       {fullscreen ? createPortal(layer, fullscreen) : layer}
       <div className="controls">
@@ -204,7 +213,7 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
         <span className="subs-label">{label}</span>
       </div>
       {view.problem && <p role="alert">{view.problem}</p>}
-      {file && !file.ready && <p className="muted">Getting the subtitles… {Math.floor((100 * file.received) / Math.max(1, file.size))}%</p>}
+      {file && !file.ready && !view.problem && <p className="muted">Getting the subtitles… {Math.floor((100 * file.received) / Math.max(1, file.size))}%</p>}
       <div className="controls">
         {shared && file && <span>Subtitles file, shared with {peerName}: <span className="subs-name">{file.name}</span></span>}
         <label className="subs-add">

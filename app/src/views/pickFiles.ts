@@ -1,11 +1,19 @@
 // Getting at the files a person picks or drops: a folder (with its Subs/Subtitles folder), several
 // files at once, or a drop of either.
 import { isSubsDir, type Picked } from '../subs/files.ts';
+import { MAX_SRT_BYTES } from '../subs/srt.ts';
 
 type DirHandle = { name: string; values(): AsyncIterable<{ kind: 'file' | 'directory'; name: string; getFile?: () => Promise<File> } & Partial<DirHandle>> };
 
 export const fromFileList = (list: Iterable<File>): Picked[] =>
   [...list].map((file) => ({ name: file.name, dir: file.webkitRelativePath.split('/').slice(1, -1).join('/'), file }));
+
+/**
+ * A .srt's bytes; one byte past the limit is enough to be told it is too big. A file that cannot be read
+ * (moved, not allowed) comes back empty, so it is refused as unreadable.
+ */
+export const srtBytes = (file: File): Promise<Uint8Array<ArrayBuffer>> =>
+  file.slice(0, MAX_SRT_BYTES + 1).arrayBuffer().then((b) => new Uint8Array(b), () => new Uint8Array());
 
 export const canPickFolder = (): boolean => typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
 

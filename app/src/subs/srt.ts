@@ -47,12 +47,16 @@ export function decodeSubtitle(bytes: Uint8Array): string {
 
 const TIME = String.raw`(\d+)\s*:\s*(\d{1,2})\s*:\s*(\d{1,2})\s*[,.:]\s*(\d{1,3})`;
 const TIMING_RE = new RegExp(String.raw`^\s*${TIME}\s*-->\s*${TIME}`);
+/** A line meant as a timing line, right or broken; "A --> B" in a subtitle's text is not one. */
+const ARROW_RE = /^\s*(\d+\s*:.*)?-->/;
 const NUMBER_RE = /^\s*\d+\s*$/;
 
 function seconds(h: string, m: string, s: string, ms: string): number | null {
   if (Number(m) > 59 || Number(s) > 59) return null;
   return Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms.padEnd(3, '0')) / 1000;
 }
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', '#39': "'" };
 
 /** Keeps <i>, <b>, <u>; drops other tags and {\an8}-style codes. What is not a tag stays text. */
 export function styleSpans(raw: string): Span[] {
@@ -61,7 +65,7 @@ export function styleSpans(raw: string): Span[] {
   const spans: Span[] = [];
   const push = (t: string) => {
     if (!t) return;
-    const span: Span = { text: t };
+    const span: Span = { text: t.replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e: string) => ENTITIES[e]!) };
     if (depth.i) span.i = true;
     if (depth.b) span.b = true;
     if (depth.u) span.u = true;
@@ -108,7 +112,7 @@ export function parseSrt(text: string): Cue[] {
     blank = false;
   };
   for (const line of lines) {
-    if (line.includes('-->')) {
+    if (ARROW_RE.test(line)) {
       close(true);
       if (cues.length > MAX_CUES) break;
       const m = TIMING_RE.exec(line);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { movieKey } from './files.ts';
 import { PAGE_BYTES, parseSubsWire, toBase64 } from './messages.ts';
-import { ARRIVED_BROKEN, MAX_ATTEMPTS, SubsSession } from './session.ts';
+import { ARRIVED_BROKEN, LOST, MAX_ATTEMPTS, SubsSession } from './session.ts';
 import { bigSrt, srt, world } from './world.ts';
 
 const HELLO = srt([1, 3, 'Hello'], [10, 12, '<i>Bye</i>']);
@@ -330,6 +330,24 @@ describe('sharing', () => {
     expect(text(viewer2, 2)).toBe('Hello');
   });
 
+  it('the only copy is gone: both say so, and adding the file again brings it back', async () => {
+    const { clock, side, leave, linked, host, viewer, cut } = await pair();
+    const file = bigSrt(3000);
+    await viewer.subs.add('v.srt', file);
+    await clock.run(400);
+    expect(host.subs.view().problem).toBeNull(); // on its way
+    await cut(host, viewer);
+    leave(viewer);
+    const viewer2 = side('viewer');
+    await linked(host, viewer2);
+    await clock.run(5000);
+    expect([host.subs.view().problem, viewer2.subs.view().problem]).toEqual([LOST, LOST]);
+    await viewer2.subs.add('v.srt', file);
+    await clock.run(30_000);
+    same(host, viewer2);
+    expect([host.subs.view().file!.ready, host.subs.view().problem, viewer2.subs.view().problem]).toEqual([true, null, null]);
+  });
+
   it('a corrupted page: the file is thrown away and asked for again', async () => {
     const { clock, host, viewer } = await pair();
     const real = host.room.send.bind(host.room);
@@ -354,6 +372,10 @@ describe('sharing', () => {
     expect(host.subs.stats().pagesSent).toBe(MAX_ATTEMPTS);
     expect([viewer.subs.view().problem, viewer.subs.view().file!.ready]).toEqual([ARRIVED_BROKEN, false]);
     host.room.send = real;
+    // As the message says: add the file again.
+    await host.subs.add('a.srt', HELLO);
+    await clock.run(3000);
+    expect([viewer.subs.view().problem, viewer.subs.view().file!.ready]).toEqual([null, true]);
     await cut(host, viewer);
     await linked(host, viewer);
     await clock.run(3000);

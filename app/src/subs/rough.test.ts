@@ -1,6 +1,7 @@
 // Random adds, removes, retimes, drops, reloads and movie changes: both sides must end the same.
 import { describe, expect, it } from 'vitest';
 import { movieKey } from './files.ts';
+import { LOST } from './session.ts';
 import { bigSrt, srt, world } from './world.ts';
 
 const FILES = [srt([1, 3, 'one']), srt([1, 3, 'two']), bigSrt(700, 'three'), bigSrt(900, 'four')];
@@ -60,7 +61,7 @@ describe('subtitles under rough treatment', () => {
       // A file only one side ever held can be lost with its reload; otherwise it is there.
       const ready = of(s.host).ready;
       ends[ready === null ? 'none' : ready ? 'ready' : 'lost']++;
-      if (ready === false) expect(s.host.subs.view().problem, `seed ${seed}`).toBeNull();
+      if (ready === false) expect([s.host.subs.view().problem, s.viewer.subs.view().problem], `seed ${seed}`).toEqual([LOST, LOST]);
     }
     console.log(`[metrics] ends: ${JSON.stringify(ends)}`);
     expect(ends.ready).toBeGreaterThan(10);
