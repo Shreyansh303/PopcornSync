@@ -26,14 +26,16 @@ const numbered = (n) => Array.from({ length: n }, (_, i) => `${i + 1}\n${stamp(i
 
 const LOG_SCRIPT = () => {
   const log = (window.__subsLog = []);
-  let last = null;
+  let last; // what is up already when this starts is not a cue coming up
+  window.__subsFrames = 0;
   const look = () => {
+    window.__subsFrames++;
     const text = [...document.querySelectorAll('.subs-lines p')].map((p) => p.textContent).join('|');
-    if (text !== last) {
+    if (last !== undefined && text !== last) {
       const s = window.popcornSync.stats();
       log.push({ t: Date.now(), pos: window.popcornSync.positionAt(s.sharedNowMs), moving: s.moving, text });
-      last = text;
     }
+    last = text;
     requestAnimationFrame(look);
   };
   look();
@@ -49,11 +51,17 @@ async function until(fn, ms) {
 /** Plays for sec seconds and compares every cue that came up on both screens meanwhile. */
 async function compare(host, viewer, label, sec, offsetMs, rows) {
   const from = Date.now();
+  const frames = () => Promise.all([host, viewer].map((p) => p.evaluate(() => window.__subsFrames)));
+  const before = await frames();
   await sleep(sec * 1000);
+  const fps = (await frames()).map((n, i) => Math.round((n - before[i]) / sec));
+  // Without this the check would blame the app for a page that Chrome isn't drawing.
+  asserts.check(`${label}: both pages are being drawn`, Math.min(...fps) >= 20, `${fps[0]} and ${fps[1]} frames a second`);
   const [h, v] = await Promise.all([host, viewer].map((p) => p.evaluate((from) => window.__subsLog.filter((e) => e.t >= from && e.moving && /^cue \d+$/.test(e.text)), from)));
   const late = (e) => (e.pos - Number(e.text.slice(4))) * 1000 - offsetMs;
   const pairs = h.flatMap((a) => v.filter((b) => b.text === a.text).slice(0, 1).map((b) => b.t - a.t));
   const row = { label, cues: pairs.length, apart: absStats(pairs), lateHost: absStats(h.map(late)), lateViewer: absStats(v.map(late)) };
+  row.each = [h, v].map((side) => side.map((e) => ({ cue: Number(e.text.slice(4)), lateMs: Math.round(late(e)), afterStartMs: e.t - from })));
   rows.push(row);
   asserts.check(`${label}: the cues came up on both screens`, pairs.length >= sec - 3, `${pairs.length} in ${sec} s`);
   asserts.check(`${label}: at the same moment (p95 within ${APART_MS} ms)`, pairs.length > 0 && row.apart.p95Ms <= APART_MS, `p95 ${row.apart.p95Ms} ms`);
@@ -63,7 +71,7 @@ async function compare(host, viewer, label, sec, offsetMs, rows) {
 export async function subsScenario({ setCut }) {
   const SEC = num('WATCH_SUBS_SEC', 12);
   const SEEK = num('WATCH_SUBS_SEEK_SEC', 1800);
-  const { host, viewer } = await setup({ faults: true });
+  const { host, viewer } = await setup({ faults: true, windows: true });
   const pages = [host, viewer];
   const rows = [];
   await startPlaying(host, viewer);
