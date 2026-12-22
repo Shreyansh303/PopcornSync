@@ -7,7 +7,7 @@
 // WebGL 2, a screen that shows HDR itself, or a decoder that goes by the label in the picture data.
 import { plainInit } from './plainVideo.ts';
 import type { StreamHeader } from './streamHeader.ts';
-import { GAMMA, lift, peakOf, TO_P3, TO_SRGB, toCode, TONE_GLSL, WHITE_NITS } from './tone.ts';
+import { GAMMA, TO_P3, TO_SRGB, TONE_GLSL } from './tone.ts';
 
 const PQ = 16;
 const pictures = new WeakMap<object, HdrPicture>();
@@ -22,7 +22,6 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 uniform highp sampler2D frame;
 uniform vec2 tap;
-uniform vec2 tone; // the movie's peak (lifted) as a PQ code, and white as a share of it
 uniform mat3 gamut;
 in vec2 at;
 out vec4 color;
@@ -30,14 +29,10 @@ ${TONE_GLSL}
 float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
 void main() {
   vec3 code = (texture(frame, at + tap).rgb + texture(frame, at - tap).rgb + texture(frame, at + vec2(tap.x, -tap.y)).rgb + texture(frame, at + vec2(-tap.x, tap.y)).rgb) / 4.0;
-  // By the brightest of the three, and the same factor for all: the hue stays.
-  vec3 nits = toNits(code);
-  float top = max(nits.r, max(nits.g, nits.b));
-  if (top <= 0.0) { color = vec4(0, 0, 0, 1); return; }
-  float to = toNits(vec3(rollOff(toCode(lift(top)), tone.x, tone.y))).r;
-  vec3 light = nits * (to / top / ${WHITE_NITS.toFixed(1)});
-  vec3 shown = pow(clamp(gamut * light, 0.0, 1.0), vec3(1.0 / ${GAMMA.toFixed(1)}));
-  color = vec4(shown + noise(gl_FragCoord.xy) / 255.0, 1);
+  if (code == vec3(0)) { color = vec4(0, 0, 0, 1); return; }
+  // Each colour through the curve by itself, in the screen's colours: very bright ones go towards white, as in VLC.
+  vec3 light = filmic(max(gamut * toUnits(code), 0.0));
+  color = vec4(pow(clamp(light, 0.0, 1.0), vec3(1.0 / ${GAMMA.toFixed(1)})) + noise(gl_FragCoord.xy) / 255.0, 1);
 }`;
 
 const matches = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
@@ -58,7 +53,6 @@ interface Drawing {
 export interface HdrPictureStats {
   /** 'converting', or why Chrome does it. */
   state: string;
-  peakNits: number;
   drawn: number;
   /** Frames Chrome showed that this page was too late for. */
   missed: number;
@@ -76,7 +70,6 @@ export class HdrPicture {
   private opened: Uint8Array<ArrayBuffer> | null = null;
   /** The video has its plain label: the canvas belongs over it, also while the graphics card is away. */
   private plain = false;
-  private peak = 0;
   private frame = 0;
   private size = [0, 0];
   private checked = false;
@@ -120,7 +113,6 @@ export class HdrPicture {
     if (!wanted()) return this.leave('the screen shows HDR', initVideo);
     try {
       const plain = plainInit(initVideo);
-      this.peak = peakOf(initVideo);
       if (!('requestVideoFrameCallback' in this.video) || !this.prepare()) return this.leave('no WebGL 2', initVideo);
       this.state = 'converting';
       this.plain = true;
@@ -138,7 +130,7 @@ export class HdrPicture {
   }
 
   stats(): HdrPictureStats {
-    return { state: this.state, peakNits: this.peak, drawn: this.drawn, missed: this.missed, worstMs: Math.round(this.worst * 10) / 10, avgMs: this.drawn ? Math.round((this.spent / this.drawn) * 100) / 100 : 0 };
+    return { state: this.state, drawn: this.drawn, missed: this.missed, worstMs: Math.round(this.worst * 10) / 10, avgMs: this.drawn ? Math.round((this.spent / this.drawn) * 100) / 100 : 0 };
   }
 
   dispose(): void {
@@ -164,7 +156,7 @@ export class HdrPicture {
     if (this.disposed) return;
     this.state = state;
     this.canvas.style.visibility = 'hidden';
-    this.video.style.filter = 'saturate(1.5) brightness(1.7)';
+    this.video.style.filter = 'brightness(1.15) contrast(1.1) saturate(1.5)';
   }
 
   private prepare(): boolean {
@@ -183,8 +175,6 @@ export class HdrPicture {
     const p3 = matches('(color-gamut: p3)') && 'drawingBufferColorSpace' in gl;
     if (p3) gl.drawingBufferColorSpace = 'display-p3';
     gl.uniformMatrix3fv(gl.getUniformLocation(program, 'gamut'), true, p3 ? TO_P3 : TO_SRGB);
-    const peak = toCode(lift(this.peak));
-    gl.uniform2f(gl.getUniformLocation(program, 'tone'), peak, toCode(WHITE_NITS) / peak);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
     this.drawing = { gl, tap: gl.getUniformLocation(program, 'tap') };

@@ -80,7 +80,7 @@ try {
   console.log('     ', JSON.stringify(opened));
   check('the page converts', opened.state === 'converting');
   if (process.env.BREAK) console.log('      broken on purpose: this run is for looking at the pictures, and must FAIL');
-  const grey = (code) => 255 * greyOnScreen(code, opened.peakNits);
+  const grey = (code) => 255 * greyOnScreen(code);
 
   for (const t of times) {
     await page.evaluate(async (sec) => {
