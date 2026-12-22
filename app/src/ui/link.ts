@@ -38,8 +38,9 @@ export function parseHash(hash: string): InviteLink | null {
 
 /** A pasted key or whole link: the invite it holds, or what is wrong with it. */
 export function parsePasted(input: string): InviteLink {
-  const hashAt = input.indexOf('#');
-  const link = hashAt >= 0 ? parseHash(input.slice(hashAt).trim().split(/\s/)[0]) : null;
+  // The # of the link, not one in the message around it ("Room #1: https://...").
+  const hash = /#[^\s#]*\bk=\S*/i.exec(input);
+  const link = hash ? parseHash(hash[0]) : null;
   if (link?.key) return link;
   const read = readKey(input);
   return {

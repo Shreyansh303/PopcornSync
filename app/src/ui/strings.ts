@@ -24,6 +24,11 @@ export const STRINGS = {
   'invite.noteFrom': '{name} wrote: “{note}”',
   'invite.noName': 'Someone saved\nyou a seat',
 
+  // Not in microcopy.md: a link to another room than the saved one
+  'invite.replaces': 'You already have a room with {name}. Joining this one replaces it on this laptop.',
+  'invite.replacesOwn': 'You already have a room. Joining this one replaces it on this laptop.',
+  'invite.keep': 'Keep my room',
+
   // Key missing or wrong
   'key.eyebrow': 'Almost there',
   'key.title': 'This link needs\nits key',

@@ -322,13 +322,21 @@ export class Room {
     return this.client;
   }
 
+  private taking = false;
+
   /** In phase 'elsewhere': take the room over in this tab. The other tab gets 'taken-over' and leaves. */
   async useThisTab(): Promise<void> {
-    if (this.phase !== 'elsewhere' || !this.tabs) return;
-    this.cancelWait?.();
-    this.cancelWait = null;
-    this.logEvent('use-this-tab');
-    this.onHeld(await this.tabs.takeRoom(this.tabRoom!, () => this.onTakenOver()));
+    // A second press while the first is under way would take the room from this very tab.
+    if (this.phase !== 'elsewhere' || !this.tabs || this.taking) return;
+    this.taking = true;
+    try {
+      this.cancelWait?.();
+      this.cancelWait = null;
+      this.logEvent('use-this-tab');
+      this.onHeld(await this.tabs.takeRoom(this.tabRoom!, () => this.onTakenOver()));
+    } finally {
+      this.taking = false;
+    }
   }
 
   get linked(): boolean {

@@ -67,11 +67,15 @@ export class RoomSession {
     return this.joined;
   }
 
-  /** Joins the room of this key; does nothing when already there with this role and name. */
-  enter(want: SessionWant): void {
+  /**
+   * Joins the room of this key; does nothing when already there with this role and name. take: the person
+   * chose this room in this tab, so it is taken from another tab that has it.
+   */
+  enter(want: SessionWant, take = false): void {
     const w = this.want;
     if (w && w.key === want.key && w.role === want.role && w.name === want.name) return;
     this.want = { ...want };
+    this.takeOver = take; // for this join only
     const generation = ++this.generation;
     this.run(async () => {
       await this.drop();
@@ -104,8 +108,7 @@ export class RoomSession {
     else if (this.state.phase === 'taken-over' && this.want) {
       const want = this.want;
       this.want = null;
-      this.takeOver = true;
-      this.enter(want);
+      this.enter(want, true);
     }
   }
 

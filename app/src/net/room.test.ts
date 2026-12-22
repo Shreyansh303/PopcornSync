@@ -522,6 +522,7 @@ describe('Room: tabs of one browser', () => {
     const second = t.join('Bo', 'viewer', PASS, 'movie-night', undefined, browser.openTab().tabs);
     await t.clock.until(() => second.phase === 'elsewhere', 5000, 50);
     void second.useThisTab();
+    void second.useThisTab(); // a double click must not take the room from this very tab
     expect(await t.clock.until(() => second.linked && host.linked && host.stats().peer !== null, 10_000, 50)).toBe(true);
     expect(fs['taken-over']).toHaveLength(1);
     expect(first.phase).toBe('left');

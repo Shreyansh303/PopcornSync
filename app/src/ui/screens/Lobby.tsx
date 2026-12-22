@@ -131,8 +131,8 @@ function OldLink({ name, current, onNewLink }: { name: string; current: string; 
     else onNewLink(link);
   };
   return (
-    <div className="banner banner--stack lobby-width" role="status">
-      <div className="banner__row">
+    <div className="banner banner--stack lobby-width">
+      <div className="banner__row" role="status">
         <Icon name="info" />
         <p className="banner__text"><strong>{t('oldLink.title', { name })}</strong>{t('oldLink.body', { name })}</p>
         {!open && <button type="button" className="btn btn--secondary btn--sm" onClick={() => setOpen(true)}><Icon name="key" small />{t('oldLink.paste')}</button>}

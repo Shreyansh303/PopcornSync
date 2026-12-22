@@ -126,6 +126,7 @@ async function together() {
   })()) && (await ann.evaluate(() => navigator.clipboard.readText())) === link);
   check('"Copied" goes back after 2 s', await says(ann, 'Copy link', 4000));
   check('To the lobby, by keyboard', (await tabTo(ann, 'To the lobby')) && (await ann.keyboard.press('Enter').then(() => status(ann, 'Bo isn’t here yet'))));
+  check('the focus goes to the lobby’s heading', await ann.evaluate(() => document.activeElement?.id === 'lobby-h'));
   check('the lobby copies the invite link too', await (async () => {
     await ann.evaluate(() => navigator.clipboard.writeText(''));
     await ann.getByRole('button', { name: 'Copy invite link' }).press('Enter');
@@ -161,8 +162,8 @@ async function together() {
   const second = await open(bosLaptop);
   check('a second tab says the app is open elsewhere', await shows(second, 'open in another tab'));
   check('"Use this tab" has the focus', (await focused(second)).includes('Use this tab'));
-  await second.keyboard.press('Enter');
-  check('the second tab takes over', await status(second, 'Connected to Ann'));
+  await second.getByRole('button', { name: 'Use this tab' }).dblclick();
+  check('the second tab takes over, even on a double click', await status(second, 'Connected to Ann'));
   check('the first one now says so', await shows(bo2, 'open in another tab'));
   await bo2.keyboard.press('Enter');
   check('and can take it back', (await status(bo2, 'Connected to Ann')) && (await shows(second, 'open in another tab')));
@@ -197,13 +198,22 @@ async function together() {
   await bo2.evaluate((hash) => (location.hash = hash), newLink.slice(newLink.indexOf('#')));
   check('another room’s link shows the invite in an open tab', await shows(bo2, 'Ann saved you a seat'));
   check('the saved room is kept until Join', (await saved(bo2)).key === key && (await bo2.locator('#invite-name').inputValue()) === 'Robert');
-  await bo2.goto(app);
-  check('leaving the invite keeps the old room', (await status(bo2, 'Ann isn’t online')) && (await saved(bo2)).key === key);
+  check('it says that joining replaces the room', await says(bo2, 'You already have a room with Ann. Joining this one replaces it', 2000));
+  await bo2.getByRole('button', { name: 'Keep my room' }).press('Enter');
+  check('Keep my room keeps the old room', (await status(bo2, 'Ann isn’t online')) && (await saved(bo2)).key === key);
   await bo2.goto(newLink);
   await shows(bo2, 'Ann saved you a seat');
   await bo2.keyboard.press('Enter');
   check('after Join both are in the new room', (await status(bo2, 'Connected to Ann')) && (await ann.getByRole('button', { name: 'To the lobby' }).press('Enter').then(() => status(ann, 'Connected to Robert'))));
   check('and it replaced the saved one', (await saved(bo2)).key === newKey);
+
+  // The invited one makes a room: the other's note is not theirs to send.
+  await bo2.getByRole('button', { name: 'Make a new room' }).click();
+  await bo2.getByRole('button', { name: 'Make a new room' }).last().click();
+  await shows(bo2, 'send Ann the link');
+  keys.add((await saved(bo2)).key);
+  const bosLink = await bo2.locator('#invite-link').inputValue();
+  check('a new room by the invited one has their name and no note', bosLink.endsWith('&n=Robert&t=Ann'), bosLink.slice(bosLink.indexOf('&')));
   check('the address bars hold no key', noKeyIn(await address(ann)) && noKeyIn(await address(bo2)));
 }
 
@@ -239,6 +249,7 @@ async function links() {
   check('a hostile name is shown as text', (await shows(page, '<img src=x onerror=alert(1)> saved')) && (await page.locator('.ticket img').count()) === 0);
   await page.goto(`${app}#k=${key}`);
   check('a link with no name says someone saved a seat', await shows(page, 'someone saved you a seat'));
+  check('with no room saved there is nothing to keep', (await page.getByRole('button', { name: 'Keep my room' }).count()) === 0);
   await page.keyboard.type('Cy');
   await page.keyboard.press('Enter');
   check('joining alone waits', await status(page, 'Your friend isn’t online'));
@@ -330,6 +341,30 @@ async function troubles() {
   check('reduced motion makes every duration 0', /^0m?s$/.test(slow2), slow2);
 }
 
+/** Two tabs that both make a room: this laptop keeps one, and no tab shows a link to the other. */
+async function twoTabs() {
+  const browser = await chrome();
+  const context = await laptop(browser, 'Ida');
+  const [one, two] = [await open(context), await open(context)];
+  for (const [page, who] of [[one, 'Jo'], [two, 'Kim']]) {
+    await page.bringToFront();
+    await page.locator('#setup-you').fill('Ida');
+    await page.locator('#setup-them').fill(who);
+    await page.locator('#setup-them').press('Enter');
+    if (page === one) await shows(one, 'send Jo the link');
+    if (page === one) {
+      keys.add((await saved(one)).key);
+      check('a tab that was still asking goes to the room just made', await shows(two, 'open in another tab'));
+      await two.evaluate(() => localStorage.removeItem('popcornsync.room'));
+      await two.reload();
+      await shows(two, 'a room for two');
+    }
+  }
+  await shows(two, 'send Kim the link');
+  keys.add((await saved(two)).key);
+  check('the first tab lets go of a room that is no longer kept', await shows(one, 'open in another tab'));
+}
+
 /** Without ?ui=1 the dev panels are what they were. */
 async function panels() {
   const browser = await chrome();
@@ -348,7 +383,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const parts = await Promise.allSettled([together(), links(), troubles(), panels()]);
+  const parts = await Promise.allSettled([together(), links(), troubles(), twoTabs(), panels()]);
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   const leaks = outward.filter((line) => !noKeyIn(line));
   check(`no key in any request, socket message or console line (${outward.length} looked at)`, outward.length > 0 && leaks.length === 0, leaks.slice(0, 3).map((l) => l.slice(0, 60)));

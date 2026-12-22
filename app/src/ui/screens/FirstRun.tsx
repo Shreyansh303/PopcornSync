@@ -18,7 +18,14 @@ export function keyErrorText(e: KeyError, name: string): string {
  * A1/A2 in one. Whether the other person is here can't be asked without joining (which would show
  * this person as arriving and take the seat), so the screen says neither.
  */
-export function InviteScreen({ link, savedName, onJoin }: { link: InviteLink; savedName: string; onJoin: (name: string) => void }) {
+export function InviteScreen({ link, savedName, current, onJoin, onKeep }: {
+  link: InviteLink;
+  savedName: string;
+  /** The room this laptop has already, which joining would replace: the other person's name (may be empty), or null. */
+  current: string | null;
+  onJoin: (name: string) => void;
+  onKeep: () => void;
+}) {
   const [name, setName] = useState(savedName);
   const [empty, setEmpty] = useState(false);
   const them = link.name;
@@ -39,10 +46,16 @@ export function InviteScreen({ link, savedName, onJoin }: { link: InviteLink; sa
             <label className="field__label" htmlFor="invite-name">{t('invite.nameLabel')}</label>
             <div className="input-row">
               <input id="invite-name" className="input input--ticket" value={name} maxLength={MAX_NAME} autoFocus autoComplete="nickname"
-                aria-invalid={empty} aria-describedby="invite-hint" onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
+                aria-invalid={empty} aria-describedby={[empty && 'invite-empty', current !== null && 'invite-replaces', 'invite-hint'].filter(Boolean).join(' ')} onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
               <button className="btn btn--ink btn--named"><span>{t('invite.join', { name: them })}</span></button>
             </div>
             {empty && <FieldError id="invite-empty">{t('invite.nameEmpty', { name: them })}</FieldError>}
+            {current !== null && (
+              <p id="invite-replaces" className="replaces">
+                {current ? t('invite.replaces', { name: current }) : t('invite.replacesOwn')}{' '}
+                <button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button>
+              </p>
+            )}
             <p id="invite-hint" className="field__hint">{t('invite.nameHint', { name: them })}</p>
           </form>
         </div>
@@ -63,14 +76,14 @@ export function InviteScreen({ link, savedName, onJoin }: { link: InviteLink; sa
 }
 
 /** A3: the key is missing or wrong. */
-export function KeyScreen({ link, onKey }: { link: InviteLink; onKey: (link: InviteLink) => void }) {
+export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (link: InviteLink) => void; /** Back to the saved room, if there is one. */ onKeep: (() => void) | null }) {
   const [value, setValue] = useState(link.raw);
   const [error, setError] = useState<KeyError | null>(link.error?.error === 'empty' ? null : link.error);
   const them = link.name;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const pasted = parsePasted(value);
-    if (pasted.key) onKey({ ...pasted, name: pasted.name || link.name, note: pasted.note || link.note });
+    if (pasted.key) onKey({ ...pasted, name: pasted.name || link.name, you: pasted.you || link.you, note: pasted.note || link.note });
     else setError(pasted.error);
   };
   return (
@@ -88,6 +101,7 @@ export function KeyScreen({ link, onKey }: { link: InviteLink; onKey: (link: Inv
               <button className="btn btn--ink">{t('key.submit')}</button>
             </div>
             {error && <FieldError id="key-error">{keyErrorText(error, them)}</FieldError>}
+            {onKeep && <p className="replaces"><button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button></p>}
           </form>
         </div>
         <aside className="ticket__stub" aria-label={t('key.stubTitle')}>

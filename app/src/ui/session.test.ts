@@ -97,10 +97,34 @@ describe('room session', () => {
     second.enter({ key, role: 'maker', name: 'Ann' });
     await until(second, (s) => s.phase === 'elsewhere');
     second.useThisTab();
+    second.useThisTab(); // a double click
     await until(second, (s) => s.phase === 'waiting');
     await until(first, (s) => s.phase === 'taken-over');
     first.useThisTab();
     await until(first, (s) => s.phase === 'waiting');
     await until(second, (s) => s.phase === 'taken-over');
+  });
+
+  it('asks again for the next room, even when the one taken back was free', async () => {
+    const { open } = setup();
+    const browser = new FakeBrowser();
+    const [key, next] = [generateKey(), generateKey()];
+    const [first, second, third] = [open(browser.openTab()), open(browser.openTab()), open(browser.openTab())];
+    first.enter({ key, role: 'maker', name: 'Ann' });
+    await until(first, (s) => s.phase === 'waiting');
+    second.enter({ key, role: 'maker', name: 'Ann' });
+    await until(second, (s) => s.phase === 'elsewhere');
+    second.useThisTab();
+    await until(first, (s) => s.phase === 'taken-over');
+    await second.leave();
+    first.useThisTab();
+    await until(first, (s) => s.phase === 'waiting');
+    third.enter({ key: next, role: 'maker', name: 'Ann' });
+    await until(third, (s) => s.phase === 'waiting');
+    first.enter({ key: next, role: 'maker', name: 'Ann' });
+    await until(first, (s) => s.key === next && s.phase === 'elsewhere');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(first.getState().phase).toBe('elsewhere');
+    expect(third.getState().phase).toBe('waiting');
   });
 });

@@ -40,12 +40,11 @@ export function parseRecord(raw: string | null): RoomRecord | null {
   }
 }
 
-/** The page's localStorage, or null when the browser blocks it. */
+/** The page's localStorage, or null when the browser blocks it. A full one can still be read. */
 export function pageStore(): Store | null {
   try {
     const s = window.localStorage;
-    s.setItem('popcornsync.probe', '1');
-    s.removeItem('popcornsync.probe');
+    s.getItem(RECORD_KEY);
     return s;
   } catch {
     return null;

@@ -27,6 +27,8 @@ describe('invite link', () => {
     expect(p.name).toHaveLength(MAX_NAME);
     expect([...p.note].length).toBeLessThanOrEqual(MAX_NOTE);
     expect(p.note).toMatch(/^(🍿)+$/u);
+    for (const blank of ['\u200b', '\u3164\u3164', '\u2800', '\u200d']) expect(parseHash(`#k=${key}&n=${encodeURIComponent(blank)}`)!.name).toBe('');
+    expect(parseHash(`#k=${key}&n=${encodeURIComponent('👩‍🚀 Zoë')}`)!.name).toBe('👩‍🚀 Zoë');
     expect(parseHash(`#k=${key}&n=%00A%0Al%1B%7F%E2%80%AEex%20&m=%0D%0A`)).toMatchObject({ name: 'Alex', note: '' });
   });
 
@@ -55,6 +57,7 @@ describe('invite link', () => {
     expect(parsePasted(`  ${link}  `)).toMatchObject({ key, name: 'Alex', you: 'Sam', note: 'Friday?' });
     expect(parsePasted(`Look: ${link} ok`)).toMatchObject({ key, name: 'Alex', note: 'Friday?' });
     expect(parsePasted(key.toLowerCase())).toMatchObject({ key, name: '' });
+    expect(parsePasted(`Room #1: ${link}`)).toMatchObject({ key, name: 'Alex', note: 'Friday?' });
     expect(parsePasted('nonsense')).toMatchObject({ key: null, error: { error: 'short' } });
   });
 });

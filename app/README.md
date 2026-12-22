@@ -134,6 +134,8 @@ So far it goes up to a placeholder lobby: making a room (B1, B2), the invite and
 - **Which screen** (`screen.ts`) is a pure function of the browser, the saved room, the link in the address bar and the video check (the player's own rule, asked about a typical 4K HDR movie).
 - **Room session** (`session.ts`): one per page, outside React. The maker joins as host, the other as viewer, with every extension map. Voice, chat, sync and subtitles start in its `attach`. A new name means joining again, since names travel in the hello.
 
+Known limits: the link with the key stays in Chrome's own history on the laptop that opened it (a page can't remove a visit), and every site on the same `github.io` address shares localStorage.
+
 The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.
 
 `npm run build`, then `node scripts/ui-check.mjs` (port 4195): headless Chrome, two profiles, no movie, under a minute. It uses the real signaling relays, and decides for itself what Chrome says about HEVC, so it also runs where headless Chrome can't decode it.

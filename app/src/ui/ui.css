@@ -59,6 +59,10 @@ html, body, #root { min-height: 100%; }
 dialog.dialog { border: 0; margin: auto; width: min(560px, calc(100% - 32px)); }
 dialog.dialog::backdrop { background: var(--scrim-modal); }
 
+h1:focus { outline: none; } /* focused by the app for screen readers, not a control */
+.replaces { font-size: 14px; line-height: 1.45; font-weight: 600; color: var(--color-ticket-ink); }
+.link-btn { padding: 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
 /* A long name in the button is cut short, never the button. */
 .btn--named { max-width: 50%; }
 .btn--named > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }

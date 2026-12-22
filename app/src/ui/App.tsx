@@ -1,10 +1,10 @@
 // The designed app: which screen shows (screen.ts), the saved room and the invite in the address bar.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { browserSupported, checkLaptop, isPhone, type LaptopCheck } from './browser.ts';
 import { generateKey } from './key.ts';
 import { buildInviteLink, parseHash, type InviteLink } from './link.ts';
-import { loadRecord, pageStore, saveRecord, type RoomRecord } from './record.ts';
+import { loadRecord, pageStore, RECORD_KEY, saveRecord, type RoomRecord } from './record.ts';
 import { decideScreen } from './screen.ts';
 import { BrowserScreen, CodecScreen, InviteScreen, KeyScreen } from './screens/FirstRun.tsx';
 import { ElsewhereScreen } from './screens/Elsewhere.tsx';
@@ -24,7 +24,8 @@ export function DesignedApp() {
   const [saved, setSaved] = useState(() => loadRecord(store));
   const [blocked, setBlocked] = useState(store === null);
   const [link, setLink] = useState<InviteLink | null>(() => parseHash(location.hash));
-  const [created, setCreated] = useState(false);
+  /** The key of a room just made here, while its link is being shown. */
+  const [created, setCreated] = useState<string | null>(null);
   const [joinAnyway, setJoinAnyway] = useState(false);
   const [check, setCheck] = useState<LaptopCheck | null>(null);
   const [retried, setRetried] = useState(false);
@@ -43,11 +44,23 @@ export function DesignedApp() {
   useEffect(() => {
     const onHash = () => {
       setLink(parseHash(location.hash));
-      setCreated(false);
+      setCreated(null);
       setJoinAnyway(false);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Another tab saved another room: this one follows, so that it never shows a link to a room that this
+  // laptop doesn't keep.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== RECORD_KEY) return;
+      const stored = loadRecord(store);
+      if (stored) setSaved(stored);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const otherRoom = Boolean(link?.key && link.key !== saved?.key);
@@ -62,7 +75,7 @@ export function DesignedApp() {
     link,
     playable: check ? check.video : null,
     joinAnyway,
-    created,
+    created: created !== null && created === saved?.key,
     elsewhere: (room.phase === 'elsewhere' || room.phase === 'taken-over') && room.key === saved?.key,
   });
 
@@ -73,9 +86,13 @@ export function DesignedApp() {
     setLink(null);
   }, [browserOk, link, saved, blocked]);
 
+  /** The room just made or joined in this tab. Other tabs follow (see above), and may get to it first. */
+  const chosen = useRef<string | null>(null);
   const inRoom = screen === 'lobby' || screen === 'created' || screen === 'elsewhere';
   useEffect(() => {
-    if (inRoom && saved) session.enter({ key: saved.key, role: saved.role, name: saved.me });
+    if (!inRoom || !saved) return;
+    session.enter({ key: saved.key, role: saved.role, name: saved.me }, chosen.current === saved.key);
+    chosen.current = null;
   }, [inRoom, saved]);
 
   // Remember what the other person calls themself. Another tab may have saved another room since.
@@ -89,8 +106,9 @@ export function DesignedApp() {
   const join = (name: string) => {
     if (!link?.key) return;
     const same = saved?.key === link.key;
+    chosen.current = link.key;
     const ok = save({ v: 1, key: link.key, me: name, them: link.name, role: same ? saved.role : 'joiner', note: link.note });
-    setCreated(false);
+    setCreated(null);
     // Unsaved, the address bar is all that would bring this room back after a reload.
     if (ok) {
       clearAddress();
@@ -99,11 +117,26 @@ export function DesignedApp() {
   };
 
   const make = ({ me, them, note }: NewRoom) => {
-    save({ v: 1, key: generateKey(), me, them, role: 'maker', note });
+    const key = generateKey();
+    chosen.current = key;
+    save({ v: 1, key, me, them, role: 'maker', note });
     clearAddress();
     setLink(null);
-    setCreated(true);
+    setCreated(key);
   };
+
+  const keep = () => {
+    clearAddress();
+    setLink(null);
+  };
+
+  // A screen that puts the focus nowhere itself (the lobby): on its heading, where reading starts.
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    const heading = document.querySelector('h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
+  }, [screen]);
 
   const inviteLink = saved
     ? buildInviteLink(location.origin + location.pathname, saved.key, ...(saved.role === 'maker' ? [saved.me, saved.them] as const : [saved.them, saved.me] as const), saved.note)
@@ -113,19 +146,19 @@ export function DesignedApp() {
   return (
     <>
       {screen === 'browser' && <BrowserScreen url={location.href} name={theirName} phone={phone} />}
-      {screen === 'key' && <KeyScreen key={link!.raw} link={link!} onKey={setLink} />}
+      {screen === 'key' && <KeyScreen key={link!.raw} link={link!} onKey={setLink} onKeep={saved && keep} />}
       {screen === 'codec' && (
         <CodecScreen name={link!.name} check={check!} retried={retried} onJoinAnyway={() => setJoinAnyway(true)}
           onRetry={() => void checkLaptop().then((c) => { setCheck(c); setRetried(true); })} />
       )}
-      {screen === 'invite' && <InviteScreen key={link!.key} link={link!} savedName={saved?.me || link!.you} onJoin={join} />}
+      {screen === 'invite' && <InviteScreen key={link!.key} link={link!} savedName={saved?.me || link!.you} current={saved && saved.them} onJoin={join} onKeep={keep} />}
       {screen === 'setup' && <SetupScreen onMake={make} />}
-      {screen === 'created' && <CreatedScreen link={inviteLink} roomKey={saved!.key} name={saved!.them} onLobby={() => setCreated(false)} />}
+      {screen === 'created' && <CreatedScreen link={inviteLink} roomKey={saved!.key} name={saved!.them} onLobby={() => setCreated(null)} />}
       {screen === 'elsewhere' && <ElsewhereScreen name={room.peerName || saved!.them} onUse={() => session.useThisTab()} />}
       {screen === 'lobby' && (
         <LobbyScreen key={saved!.key} record={saved!} session={room.key === saved!.key ? room : { ...room, phase: 'idle', peerName: '', present: false }}
           inviteLink={inviteLink} noVideo={saved!.role === 'joiner' && check?.video === false} onNewLink={setLink}
-          onNewRoom={() => make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.note })} />
+          onNewRoom={() => make({ me: saved!.me, them: room.peerName || saved!.them, note: saved!.role === 'maker' ? saved!.note : '' })} /* the other's note is not this person's to send */ />
       )}
       {blocked && <div className="banner blocked" role="status"><p className="banner__text">{t('storage.blocked')}</p></div>}
     </>
