@@ -233,6 +233,7 @@ All but the last are headless, use the real signaling relays and decide for them
 | `media/planner.ts` | Keyframe-aligned windows (about 4 s) and the buffer ahead/behind math. Pure. |
 | `media/pipeline.ts` | DOM-free `openMovie` and `Remuxer`: windows in, fMP4 segments out. |
 | `media/recyclingEncoder.ts`, `ffmpegAudio.ts` | The ffmpeg.wasm audio encoder: one worker recycled every 60 runs, with watchdogs. |
+| `media/keptFiles.ts` | The encoder's files, fetched from the site once and kept in memory, so that a movie goes on without the website (`scripts/site-gone-check.mjs`). |
 | `media/capabilities.ts` | `checkSupport(header)`: what the browser says it can decode (isTypeSupported, decodingInfo, display). Needs only a stream header. |
 | `media/windowSource.ts` | **Window source** (no DOM): `WindowSource.open(src, encoder)` gives `windows` (the window table), `header()` (the stream header, below) and `produce(n)` (window N, the same bytes whatever was produced before: a video segment starting with `moof` plus AAC chunks with append windows). Out-of-range indexes throw `WindowRangeError`. |
 | `media/streamHeader.ts` | The `StreamHeader` type, its binary encoding (`encodeStreamHeader` / `decodeStreamHeader`), MIME type helpers and the window lookup by time. |
