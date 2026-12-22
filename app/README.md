@@ -122,7 +122,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs` and `night-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is being built beside the dev panels. `?ui=1` shows it; without it the dev panels are what they were, and every check but `ui-check.mjs`, `night-check.mjs` and `panels-check.mjs` drives them. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) swaps the default later; `?dev=1` then still gives the panels. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
 It goes as far as the movie playing on both, as a bare picture: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) and the movie night below (C1 to C6, C9, C10, F3, F4).
 
@@ -173,11 +173,27 @@ Where to plug in:
 - **Watching screen** (`screens/Watch.tsx`): controls, notes, subtitles and the chat lane go inside `.player`, the one full-screen element, never onto the video. The lobby's `screens/LobbyChat.tsx` shows the chat calls.
 - **Panels**: the lobby's S, H and ? keys and `onPanel('settings' | 'history' | 'shortcuts')` on `LobbyScreen`; `NightScreen` passes its props through, so hand it down from `App.tsx`. The watching screen has no keys of its own yet.
 
+### Chat history and settings
+
+`src/ui/panels/` and `screens/Panels.tsx`: the two panels of the design, on the right, pushing the screen aside (below 900 px wide they cover it). H and S, the two buttons in the lobby's bar, Esc and ✕. "Make a new room" is in Settings, "Room and chat".
+
+- **Mounting on the watching screen**: `<SidePanel />` inside `.player` (the full-screen element) and `<PanelButtons />` in the controls. H, S and Esc are already handled, on `window`: the watching screen must not handle them too, or must call `preventDefault()` when it does. Esc closes a chat box or popover first if its owner handles it on `document` or an element with `preventDefault()`; the shortcut list closes after the panel, so only when `usePanels().open` is null. Arrows, Space and Enter pressed inside the panel don't reach `document` or `window`.
+- **Subtitle size and dark box** are read with `useSubsPrefs()` (`panels/prefs.ts`), which follows the panel live.
+- **Space while streaming** (1, 2 or 5 GB) caps the viewer's cache from the next movie.
+- **A new name** joins the room again (names travel in the hello). The panel says what that costs when it costs something: the host's chosen movie, the viewer's readiness, a pause.
+- **Key**: not on the page until "Show"; "Copy invite link" doesn't write it out either.
+- Left out: everything about sending a movie ahead. Changed words are marked in `strings.ts`; a page can't know the disk's free space, only what Chrome would still let it use.
+
+**History over "Make a new room"** (`panels/carry.ts`). The history is stored under the room's name and passphrase, so it is moved into the new room's database the first time chat opens there, and the old database is deleted. The laptop that made the room keeps the earlier keys (`past`) and puts `f=` proofs in the link: a hash of an earlier key and the new one. The other laptop moves its history only when a proof matches the room it has saved. Moved messages are marked with the chat identity they were with: they are not sent to, or shown beside, anyone else (the panel says they are hidden). The other person opening the new link on another laptop or browser counts as someone else.
+
+Each chat message now also carries tonight's movie title, for the history's day headings; it is deleted with the message.
+
 #### Checks
 
 `npm run build`, then:
 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
+- `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
 - `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes.
 

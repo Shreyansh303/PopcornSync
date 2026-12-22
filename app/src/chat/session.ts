@@ -8,6 +8,7 @@ import {
   compareMessages,
   isDeleted,
   MAX_AUTHORS,
+  MAX_MOVIE_CHARS,
   MAX_RANGES,
   PAGE_CHARS,
   PAGE_MESSAGES,
@@ -46,6 +47,8 @@ export interface ChatSessionOptions {
   now?: () => number;
   /** The movie position in seconds, or null outside the movie. */
   position?: () => number | null;
+  /** Tonight's movie title, or null while none is chosen. */
+  movie?: () => string | null;
 }
 
 export interface ChatStats {
@@ -106,12 +109,14 @@ export class ChatSession {
   private readonly clock: Clock;
   private readonly now: () => number;
   private readonly position: () => number | null;
+  private readonly movie: () => string | null;
 
   constructor(opts: ChatSessionOptions) {
     this.room = opts.room;
     this.clock = opts.clock ?? realClock;
     this.now = opts.now ?? Date.now;
     this.position = opts.position ?? (() => null);
+    this.movie = opts.movie ?? (() => null);
     this.typing = new TypingSender(this.clock, (on) => {
       if (this.room.linked) this.wire({ k: 'typing', on });
     });
@@ -143,7 +148,7 @@ export class ChatSession {
       for (const raw of messages) {
         const m = parseChatMessage(raw);
         if (!m || isDeleted(m, this.cleared)) continue;
-        this.byId.set(m.id, { ...m, delivered: raw.delivered === true });
+        this.byId.set(m.id, { ...m, delivered: raw.delivered === true, ...(typeof raw.with === 'string' ? { with: raw.with } : {}) });
         this.bump(m);
       }
     } catch {
@@ -171,10 +176,18 @@ export class ChatSession {
     return this.self;
   }
 
-  /** All messages, oldest first: the same order on both sides. */
+  /**
+   * All messages, oldest first: the same order on both sides. Messages carried from an earlier room are
+   * left out while someone else than the person they were with is in this one.
+   */
   messages(): readonly StoredMessage[] {
-    this.sorted ??= [...this.byId.values()].sort(compareMessages);
+    this.sorted ??= [...this.byId.values()].filter((m) => !m.with || !this.peer || m.with === this.peer).sort(compareMessages);
     return this.sorted;
+  }
+
+  /** How many messages messages() leaves out. */
+  hiddenCount(): number {
+    return this.byId.size - this.messages().length;
   }
 
   message(id: string): StoredMessage | undefined {
@@ -196,6 +209,7 @@ export class ChatSession {
     const text = cleanText(raw);
     if (!text || !this.loaded || this.disposed) return null;
     const at = this.position();
+    const movie = cleanText(this.movie()?.slice(0, MAX_MOVIE_CHARS) ?? '');
     const m: StoredMessage = {
       id: randomId(16),
       from: this.self,
@@ -204,6 +218,7 @@ export class ChatSession {
       text,
       at: at !== null && Number.isFinite(at) ? Math.min(1e6, Math.max(0, at)) : null,
       delivered: false,
+      ...(movie ? { movie } : {}),
     };
     this.lastTs = m.ts;
     this.counts.sent++;
@@ -329,7 +344,7 @@ export class ChatSession {
       if (m.delivered && !this.peerHas(m)) missing.push(m);
     }
     for (const m of missing) {
-      const { delivered, ...rest } = m;
+      const { delivered, with: _with, ...rest } = m;
       const entry = { ...rest, fresh: !delivered };
       chars += JSON.stringify(entry).length + 1;
       if (msgs.length && chars > PAGE_CHARS) break;
@@ -362,6 +377,7 @@ export class ChatSession {
   }
 
   private onSync(w: ChatWire & { k: 'sync' }): void {
+    if (this.peer !== w.self) this.sorted = null; // what messages() leaves out may change
     this.peer = w.self;
     this.applyCleared(w.cleared, true);
     this.peerHave = w.have;

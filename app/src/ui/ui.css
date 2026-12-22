@@ -114,3 +114,50 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .player__video video { object-fit: contain; }
 .player__lines { position: absolute; top: 92px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: var(--z-notes); }
 .player__line { padding: 8px 14px; border-radius: var(--radius-s); background: var(--color-glass); font-size: var(--text-base); }
+
+/* ---- Chat history and settings (T23) ---- */
+.beside { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.beside > .panel { position: fixed; animation: panel-in var(--dur-slow) var(--ease-standard); }
+.beside.has-panel > .screen { margin-right: var(--panel-width); width: auto; }
+.beside.has-panel .lobby-chat { right: calc(var(--panel-width) + 24px); }
+/* On the watching screen the panel is inside .player: the picture and the notes make room. */
+.player > .panel { animation: panel-in var(--dur-slow) var(--ease-standard); }
+.player:has(> .panel) .player__video { right: var(--panel-width); width: auto; }
+.player:has(> .panel) .player__lines { right: var(--panel-width); }
+@keyframes panel-in { from { transform: translateX(100%); } }
+.panel__header .panel__title { margin: 0; }
+.panel__body > * { flex: none; }
+.panel__body--empty { justify-content: center; align-items: center; }
+.panel .empty__title { font-size: var(--text-2xl); } /* the lobby's empty screens are bigger */
+.panel__quiet { color: var(--color-text-subtle); }
+.panel__send { width: 36px; height: 36px; }
+.panel__private { display: flex; gap: 6px; align-items: center; }
+.panel__label { min-width: 64px; }
+.panel__grow { flex: 1; }
+.panel__offset { flex: none; min-width: 90px; }
+.panel__key { flex-wrap: wrap; }
+.panel__key .key { font-size: 14px; letter-spacing: 0; overflow-wrap: anywhere; }
+.panel .msg__text, .panel .file-row__name { overflow-wrap: anywhere; min-width: 0; }
+.panel .msg { grid-template-columns: 56px minmax(0, 1fr); }
+.panel .msg__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel .tabs, .panel .segmented, .panel .file-row { flex-wrap: wrap; }
+.headphones { width: min(var(--content-width), 100%); border: 2px solid var(--color-white); }
+.banner.headphones .icon { width: 36px; height: 36px; flex: none; color: var(--color-white); }
+.headphones strong { font-size: var(--text-lg, 20px); }
+/* A short screen (1280x720): the tip on one line and less air, so that Start stays on screen.
+   What still doesn't fit (a panel open, a second card) scrolls. */
+.screen > .screen__main.lobby { min-height: 0; overflow-y: auto; justify-content: safe center; }
+@media (max-height: 800px) {
+  .screen:has(> .lobby) { padding-top: 16px; padding-bottom: 16px; }
+  .screen > .screen__main.lobby { gap: 14px; padding: var(--space-2) 0; }
+  .banner.headphones { padding-top: 6px; padding-bottom: 6px; align-items: center; }
+  .banner.headphones .icon { width: 24px; height: 24px; }
+  .headphones strong { display: inline; margin-right: 10px; }
+}
+/* Too narrow to push aside (200% zoom): the panel takes the window. */
+@media (max-width: 900px) {
+  .beside > .panel, .player > .panel { width: 100%; }
+  .beside.has-panel > .screen { margin-right: 0; }
+  .beside.has-panel .lobby-chat { display: none; }
+  .player:has(> .panel) .player__video, .player:has(> .panel) .player__lines { right: 0; }
+}

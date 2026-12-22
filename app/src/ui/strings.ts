@@ -143,7 +143,6 @@ export const STRINGS = {
   'lobby.chooseYourself': 'Choose one yourself',
   'lobby.gettingReady': 'Here, getting ready.', // changed, like the next: the app can't know about headphones
   'lobby.readyThem': 'Here and ready.', // changed
-  'lobby.headphonesTip': 'Wear headphones so {name} doesn’t hear the movie twice.',
   'lobby.waiting': 'Here and waiting.', // from mockup F4
   'lobby.nothingToDo': 'Nothing to do here. This changes by itself the moment {name} opens the room.', // from mockup F4
   'lobby.keepOpen': 'You’ll connect by yourselves as soon as {name} opens PopcornSync. Keep this tab open, or come back to the same link later.', // from mockup F4
@@ -304,6 +303,96 @@ export const STRINGS = {
   'confirm.newRoom.body': '{name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays.',
   'confirm.newRoom.cancel': 'Keep this room',
   'confirm.newRoom.ok': 'Make a new room',
+
+  // ---- Chat history and settings (T23) ----
+  'ctl.history': 'Chat history (H)',
+  'ctl.settings': 'Settings (S)',
+  'lobby.headphonesTip': 'Wear headphones so {name} doesn’t hear the movie twice.',
+  'lobby.headphonesTitle': 'Wear headphones tonight', // not in microcopy.md
+  'lobby.headphonesBoth': 'Both of you, so {name} doesn’t hear the movie twice.', // not in microcopy.md
+  'history.title': 'Chat',
+  'history.close': 'Close chat history (Esc)',
+  'history.messages': 'Messages', // not in microcopy.md
+  'history.day': '{weekday}, {movie}',
+  'history.inLobby': 'In the lobby',
+  'history.at': 'At {time}',
+  'history.saved': 'Saved only on your two laptops.',
+  'history.them': 'Them', // not in microcopy.md: their name is not known
+  'history.emptyTitle': 'No messages yet',
+  'history.emptyBody': 'Say something to {name}. During the movie, press T to write without leaving the picture.',
+  'history.notSaved': 'Chat isn’t being saved on this laptop. Messages are kept until you close this page.', // not in microcopy.md
+  'history.hidden': 'Messages from your earlier room are kept here, and hidden: this isn’t the laptop you had them with.', // not in microcopy.md
+  'chat.notSent': 'Not sent. It goes when you’re connected again.',
+  'note.chatDeleted': '{name} deleted the chat history',
+  'settings.title': 'Settings',
+  'settings.close': 'Close settings (Esc)',
+  'settings.tab.you': 'You and sound',
+  'settings.tab.subs': 'Subtitles',
+  'settings.tab.storage': 'Storage',
+  'settings.tab.room': 'Room and chat',
+  'settings.name': 'Your name',
+  'settings.nameHint': '{name} sees this on your ticket and your messages.',
+  'settings.nameFeltHost': 'A new name joins the room again, so you’ll need to choose the movie again.', // not in microcopy.md, like the next two
+  'settings.nameFeltWatching': 'A new name joins the room again, so the movie stops here for a moment.',
+  'settings.nameFeltReady': 'A new name joins the room again, so you’ll need to say you’re ready again.',
+  'settings.noSound': 'This browser has no way to use a microphone here.', // not in microcopy.md
+  'settings.mic': 'Microphone',
+  'settings.micLevel': 'Your level',
+  'settings.micTest': 'Talk to see your level.',
+  'settings.default': 'Default', // not in microcopy.md
+  'settings.output': 'Sound comes out of',
+  'settings.outputHint': 'Headphones stop {name} hearing the movie back through your microphone.',
+  'settings.movieVolume': 'Movie volume',
+  'settings.voiceVolume': '{name}’s voice',
+  'settings.volumeHint': 'Separate from each other, so you can turn the movie up without {name} getting louder. ↑ and ↓ change the movie volume during the movie.',
+  'settings.subsFile': 'Subtitles file, shared with {name}',
+  'settings.subsAddedByYou': 'Added by you. {name}’s laptop got a copy.',
+  'settings.subsAddedByThem': 'Added by {name}. Your laptop got a copy.',
+  'settings.subsGetting': 'Getting the subtitles… {percent}%', // not in microcopy.md
+  'settings.subsAdd': 'Add a subtitles file (.srt)',
+  'settings.subsChange': 'Change',
+  'settings.subsRemove': 'Remove',
+  'settings.subsTiming': 'Timing, shared with {name}',
+  'settings.subsTimingLater': 'Showing {n} s later than the file says. [ and ] change it during the movie.',
+  'settings.subsTimingEarlier': 'Showing {n} s earlier than the file says. [ and ] change it during the movie.',
+  'settings.subsTimingZero': 'As the file says. [ and ] change it during the movie.',
+  'timing.earlier': 'Show subtitles earlier, [',
+  'timing.later': 'Show subtitles later, ]',
+  'timing.reset': 'Reset',
+  'settings.subsSize': 'Size, just for you',
+  'settings.subsSize.s': 'Small',
+  'settings.subsSize.m': 'Medium',
+  'settings.subsSize.l': 'Large',
+  'settings.subsSize.xl': 'Extra large',
+  'settings.subsBox': 'Dark box behind subtitles',
+  'settings.subsBoxHint': 'Easier to read over bright scenes.',
+  'settings.space': 'Space for the movie while streaming',
+  'settings.spaceRecommended': '{n} GB (recommended)',
+  'settings.spaceOption': '{n} GB',
+  'settings.spaceUse': 'Using {used} right now, about {minutes} minutes ahead. Watched parts are deleted as you go.',
+  'settings.spaceIdle': 'Used only while a movie streams to this laptop. Watched parts are deleted as you go.', // not in microcopy.md
+  'settings.spaceNext': 'Applies from the next movie.', // not in microcopy.md
+  'settings.disk': 'This laptop',
+  // Changed: a page can't know the disk's free space, only what Chrome would let it use.
+  'settings.diskValue': 'PopcornSync is using {used}. Chrome lets it use up to {free} more.',
+  'settings.diskUnknown': 'Chrome doesn’t say how much PopcornSync is using.', // not in microcopy.md
+  'settings.invite': 'Invite link',
+  'settings.inviteCopy': 'Copy invite link',
+  'settings.inviteHint': 'Send it to {name} if they lost it or got a new laptop.',
+  'settings.copyFailed': 'Couldn’t copy. Press Show below, then select the link here.', // not in microcopy.md
+  'settings.key': 'Room key',
+  'settings.keyShow': 'Show',
+  'settings.keyHide': 'Hide',
+  'settings.keyHint': 'The only lock on this room. Anyone with it can join and read your chat.',
+  'settings.chat': 'Chat history',
+  'settings.chatCount': '{count} messages, saved on this laptop and {name}’s.',
+  'settings.chatDelete': 'Delete chat history',
+  'settings.newRoom': 'New room',
+  'settings.newRoomHint': 'Makes a new key. The old link stops working, so you’ll need to send {name} a new one.',
+  'confirm.chat.title': 'Delete all {count} messages?',
+  'confirm.chat.body': 'They’re deleted from this laptop and from {name}’s. This can’t be undone.',
+  'confirm.chat.cancel': 'Keep them',
+  'confirm.chat.ok': 'Delete for both',
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

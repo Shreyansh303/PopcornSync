@@ -6,11 +6,12 @@ import { idleSnapshot, type Night } from '../night/engine.ts';
 import { t } from '../strings.ts';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
+import { PanelsContext, SidePanel, usePanelStore } from './Panels.tsx';
 import { WatchScreen } from './Watch.tsx';
 
 const nothing = () => () => {};
 
-export function NightScreen({ night, ...lobby }: LobbyProps & { night: Night | null }) {
+export function NightScreen({ night, onRename, ...lobby }: LobbyProps & { night: Night | null; onRename: (name: string) => void }) {
   const seat = lobby.record.role;
   const idle = useMemo(() => idleSnapshot(seat), [seat]);
   const snapshot = useSyncExternalStore(night?.subscribe ?? nothing, night ? night.getSnapshot : () => idle);
@@ -78,12 +79,20 @@ export function NightScreen({ night, ...lobby }: LobbyProps & { night: Night | n
   });
 
   const watching = night && (snapshot.stage === 'watching' || snapshot.stage === 'ended');
+  // ---- Chat history and settings (T23) ----
+  const panels = usePanelStore();
+  const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, onNewRoom: lobby.onNewRoom, onRename };
   return (
-    <>
+    <PanelsContext.Provider value={{ ...panels, ...data }}>
       {watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} />
-        : <LobbyScreen {...lobby} night={night} snapshot={snapshot} choose={choose} />}
+        : (
+          <div className={panels.open ? 'beside has-panel' : 'beside'}>
+            <LobbyScreen {...lobby} night={night} snapshot={snapshot} choose={choose} onPanel={(p) => (p === 'shortcuts' ? lobby.onPanel?.(p) : panels.toggle(p))} />
+            <SidePanel />
+          </div>
+        )}
       <input ref={input} className="movie-input" type="file" multiple hidden onChange={onFiles} />
       {dragging && (snapshot.stage === 'lobby' || snapshot.needFile) && <div className="drop-over"><p className="mq">{t('lobby.dropHere')}</p></div>}
-    </>
+    </PanelsContext.Provider>
   );
 }
