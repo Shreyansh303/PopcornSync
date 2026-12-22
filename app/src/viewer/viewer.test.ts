@@ -296,6 +296,30 @@ describe('fix cycle 1', () => {
     t.src.release();
   });
 
+  it('after a jump back with the cache full of what lies further on, the new spot still gets its lead', async () => {
+    const t = await setup();
+    const size = (await t.direct(0)).length;
+    const v = await withCache(t, 1200, Math.floor(size * 7.2));
+    const play = async (sec: number, seek: boolean) => {
+      v.cache.setPlayhead(sec);
+      v.prefetch.update(sec, seek);
+      await t.clock.run(5000);
+    };
+    await play(36, true); // window 9 on: as many as fit
+    const far = v.cache.indexes();
+    expect(far.length).toBeGreaterThanOrEqual(5);
+    expect(far[0]).toBe(9);
+    await play(0, true);
+    await play(0.5, false);
+    // All in a row from the playhead; what is left of the old spot is only what fits beside it.
+    const lead = v.cache.indexes().filter((i) => i < 9);
+    expect(lead.length).toBeGreaterThanOrEqual(5);
+    expect(lead).toEqual([...Array(lead.length).keys()]);
+    const asked = t.requests.length;
+    await t.clock.run(10_000);
+    expect(t.requests.length - asked).toBeLessThanOrEqual(2); // and it is quiet then
+  });
+
   it('a window that comes in slowly is not thrown away and asked for again', async () => {
     const t = await setup({ hub: { bandwidthBytesPerSec: 4000 }, remote: { requestTimeoutMs: 1500 } }); // over two seconds a window
     expect((await t.direct(3)).length / 4000).toBeGreaterThan(2);

@@ -104,6 +104,63 @@ describe('SendLanes', () => {
     expect(marks[19] - marks[17]).toBeGreaterThan(2 * 0.8 * line);
   });
 
+  /** 8 lanes at 5 MB/s; the line is dead for `deadMs` from second 6, and the pings of that time come back late. */
+  function outage(deadMs: number, after = 1) {
+    const s = new SendLanes<number>(0);
+    const lanes = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, busyUntil: 0, arrived: 0, due: [] as { at: number; len: number }[] }));
+    for (const l of lanes) s.add(l.id, channel(), 0);
+    s.ping(40, 0);
+    const [dead, back] = [6000, 6000 + deadMs];
+    const got: number[] = []; // bytes per second
+    let bytes = 0;
+    let most = 0;
+    for (let now = 5; now <= back + 6000; now += 5) {
+      const up = now < dead || now >= back;
+      const bps = (5e6 / 8) * (now >= back ? after : 1);
+      for (const l of lanes) {
+        if (now === back) for (const d of l.due) d.at = (l.busyUntil = Math.max(now, l.busyUntil) + (F * 1000) / bps) + 40;
+        while (up && l.due.length && l.due[0].at <= now) {
+          l.arrived += F;
+          bytes += l.due.shift()!.len;
+        }
+        if (up && now % 50 === 0) s.confirm(l.id, l.arrived, now);
+      }
+      if (now === back) for (let sent = dead; sent < back; sent += 1000) s.ping(back - sent + 40, now);
+      else if (up && now % 1000 === 0) s.ping(40, now);
+      s.adjust(now, 15e6, 125_000);
+      for (;;) {
+        const lane = s.pick(F, now);
+        if (lane === null || typeof lane === 'number') break;
+        s.takeAgain();
+        s.sent(lane, now, F, now);
+        const l = lanes[lane.id - 1];
+        l.busyUntil = Math.max(now, l.busyUntil) + (F * 1000) / bps;
+        l.due.push({ at: l.busyUntil + 40, len: F });
+      }
+      if (now > back + 3000) most = Math.max(most, s.paceBps);
+      if (now % 1000 === 0) {
+        got.push(bytes);
+        bytes = 0;
+      }
+    }
+    return { got, most, s };
+  }
+
+  it('after the line was dead for a few seconds it is soon back at its old speed', () => {
+    for (const ms of [2000, 3000, 5000]) {
+      const { got } = outage(ms);
+      expect(got[5]).toBeGreaterThan(4e6); // the second before
+      expect(Math.min(...got.slice(-4))).toBeGreaterThan(3.2e6); // the third second after it is back: still climbing
+      expect(Math.min(...got.slice(-3))).toBeGreaterThan(4.5e6);
+    }
+  });
+
+  it('and a line that is slower from then on is not pushed again and again', () => {
+    const { got, s } = outage(3000, 0.3); // 1.5 MB/s now
+    expect(Math.min(...got.slice(-3))).toBeGreaterThan(1.2e6);
+    expect(s.onTheWay(15_000)).toBeLessThan(3e6);
+  });
+
   it('sends again what a lost lane carried, before anything new, once', () => {
     const s = new SendLanes<string>(0);
     s.add(1, channel(), 0);
@@ -118,7 +175,6 @@ describe('SendLanes', () => {
     expect(s.peekAgain()).toBe('a');
     expect(s.takeAgain()).toBe('a');
     expect(s.takeAgain()).toBeUndefined();
-    expect(s.resent).toBe(1);
   });
 
   it('sends a stalled lane’s frames again only while another lane still delivers', () => {

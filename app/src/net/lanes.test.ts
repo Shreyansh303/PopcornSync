@@ -154,6 +154,23 @@ describe('lanes', () => {
     expect(await t.clock.until(() => t.host.stats().lanes === 4 && t.viewer.stats().lanes === 4, 10_000)).toBe(true);
   });
 
+  it('does not send again what was cancelled once all of it had been handed out', async () => {
+    const t = await pair({ lanes: 3, laneBps: 100_000 });
+    await t.clock.until(() => t.host.stats().lanes === 3, 10_000);
+    t.sent.set(0, randomBytes(300_000));
+    const [id] = t.viewer.request([0])!;
+    await t.clock.until(() => t.host.stats().windowsSent === 1, 10_000); // on its way, not there yet
+    expect(t.host.stats().inFlightBytes).toBeGreaterThan(0);
+    t.viewer.cancel([id]);
+    await t.clock.run(50, 10);
+    t.world.dead = 1000;
+    const onBulk = t.main.b.bulk.sentBytes;
+    for (const w of t.world.wires.values()) w.disconnect();
+    await t.clock.run(5000, 10);
+    expect(t.host.stats().framesResent).toBe(0);
+    expect(t.main.b.bulk.sentBytes).toBe(onBulk);
+  });
+
   it('goes around a lane that only stalls', async () => {
     const t = await pair({ lanes: 4 });
     await t.clock.until(() => t.host.stats().lanes === 4, 10_000);

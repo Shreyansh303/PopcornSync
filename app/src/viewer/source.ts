@@ -53,6 +53,12 @@ export class CachedSource implements WindowProvider {
     return this.info !== null && (this.holding.has(index) || this.cache.has(this.info.streamId, index));
   }
 
+  /** What window `index` takes there; null when it is not there. Until it is written: its size in the file. */
+  cachedBytes(index: number): number | null {
+    if (!this.info) return null;
+    return this.cache.bytesOf(this.info.streamId, index) ?? (this.holding.has(index) ? this.info.header.windows[index].sourceBytes : null);
+  }
+
   async get(index: number, opts: GetOptions = {}): Promise<SinkWindow> {
     return (await this.load(index, opts)).window;
   }
@@ -160,28 +166,24 @@ export class Prefetcher {
     if (this.noRoom && (seek || this.noRoom.from !== from)) this.noRoom = null; // the playhead moved: room may have freed
     const limit = this.noRoom ? Math.min(to, this.noRoom.index - 1) : to;
     const failed = (i: number) => (this.failedUntil.get(i) ?? 0) > Date.now();
-    let last = from; // the furthest of the nearest `maxInFlight` that are missing
-    for (let i = from, n = 0; i <= limit && n < this.maxInFlight; i++) {
-      if (!this.inFlight.has(i) && (this.source.cached(i) || failed(i))) continue;
-      last = i;
-      n++;
+    // The nearest `maxInFlight` that are missing, and only what the cache can keep: a window fetched and thrown
+    // away is the line's time wasted. The room is counted from the playhead on. What lies beyond it (an old
+    // spot, after a jump back) does not count: the cache gives it up as these come in.
+    const wanted = new Set<number>();
+    let room = ROOM_SHARE * this.source.cache.cap;
+    for (let i = from; i <= limit && wanted.size < this.maxInFlight; i++) {
+      const held = this.source.cachedBytes(i);
+      room -= held ?? windows[i].sourceBytes;
+      if (room < 0 && i > from + 1 && !this.inFlight.has(i)) break; // what is on its way may still finish
+      if (this.inFlight.has(i) || (held === null && !failed(i))) wanted.add(i);
     }
     for (const [i, ac] of this.inFlight) {
-      if (i < from || i > last) {
-        ac.abort();
-        this.inFlight.delete(i);
-        this.n.cancelled++;
-      }
+      if (wanted.has(i)) continue;
+      ac.abort();
+      this.inFlight.delete(i);
+      this.n.cancelled++;
     }
-    // Only what the cache can keep: a window fetched and thrown away is the line's time wasted.
-    let room = this.source.cache.roomAhead() - (1 - ROOM_SHARE) * this.source.cache.cap;
-    for (const i of this.inFlight.keys()) room -= windows[i].sourceBytes;
-    for (let i = from; i <= limit && this.inFlight.size < this.maxInFlight; i++) {
-      if (this.inFlight.has(i) || this.source.cached(i) || failed(i)) continue;
-      room -= windows[i].sourceBytes;
-      if (room < 0 && i > from + 1) break;
-      this.start(i, seek && i <= from + 1);
-    }
+    for (const i of wanted) if (!this.inFlight.has(i)) this.start(i, seek && i <= from + 1);
   }
 
   /** Windows being prefetched now. */

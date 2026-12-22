@@ -345,14 +345,15 @@ export class SendScheduler {
   cancel(ids: Iterable<number>): number {
     const drop = new Set(ids);
     const before = this.queue.length;
-    for (const e of this.queue) if (drop.has(e.id)) e.cancelled = true;
+    // Also those handed out whole: a lane may still lose pieces of them.
+    for (const e of [...this.queue, ...this.lanes.unconfirmed().map((p) => p.entry)]) if (drop.has(e.id)) e.cancelled = true;
     this.queue = this.queue.filter((e) => !drop.has(e.id));
     return before - this.queue.length;
   }
 
   cancelAll(): number {
     const n = this.queue.length;
-    for (const e of this.queue) e.cancelled = true;
+    for (const e of [...this.queue, ...this.lanes.unconfirmed().map((p) => p.entry)]) e.cancelled = true;
     this.queue = [];
     return n;
   }
@@ -710,7 +711,10 @@ export class SendScheduler {
       this.lanes.sent(lane, { entry: p.entry, chunk: p.chunk }, len, now);
       this.framesSent++;
       this.meter.add(now, len);
-      if (p.again) this.lanes.takeAgain();
+      if (p.again) {
+        this.lanes.takeAgain();
+        this.lanes.resent++;
+      }
       else if (++p.entry.nextChunk >= p.entry.chunkCount) this.finish(p.entry);
     }
   }
@@ -792,6 +796,7 @@ export class SendScheduler {
   private resendHere(): void {
     for (let p = this.lanes.takeAgain(); p; p = this.lanes.takeAgain()) {
       if (p.entry.cancelled) continue;
+      this.lanes.resent++;
       p.entry.nextChunk = Math.min(p.entry.nextChunk, p.chunk);
       if (!this.queue.includes(p.entry)) this.queue.unshift(p.entry);
     }

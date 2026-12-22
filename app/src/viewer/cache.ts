@@ -261,15 +261,9 @@ export class ViewerCache {
     return this.entries.has(keyOf(streamId, index));
   }
 
-  /** What windows from the playhead on may still take: the cap less what is already there for them. */
-  roomAhead(): number {
-    let used = 0;
-    for (const e of this.entries.values()) {
-      const w = e.streamId === this.streamId ? this.windows[e.index] : undefined;
-      // Behind the playhead (or another movie's): makes way. A window being appended does not.
-      if ((w && w.startSec + w.durationSec > this.playhead) || this.pins.has(keyOf(e.streamId, e.index))) used += e.bytes;
-    }
-    return this.cap - used;
+  /** Its size here, or null when it is not in the cache. */
+  bytesOf(streamId: string, index: number): number | null {
+    return this.entries.get(keyOf(streamId, index))?.bytes ?? null;
   }
 
   /** Indexes of the current stream in the cache. */

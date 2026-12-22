@@ -12,6 +12,8 @@
 //   above the lowest one. Lost packets do not disturb that, unlike the frames' own round trips. A long queue
 //   lowers the pace to a little under what gets through, so voice and play/pause stay quick; when three
 //   cuts do not help, the queue is not ours (or the way got longer) and its round trip becomes the normal one.
+//   When the line was dead for a moment, next to nothing got through and the pace falls to the floor: it then
+//   climbs back fast to most of what the line did before.
 import type { ChannelLike } from './channel.ts';
 import { MAX_FRAME_BYTES } from './protocol.ts';
 import { WindowedExtreme } from './rate.ts';
@@ -125,6 +127,10 @@ const QUEUE_CUT_MS = 80;
 const CUT_GAIN = 0.85;
 const CUT_EVERY_MS = 800;
 const CUTS_IN_VAIN = 3;
+/** After a sudden fall to less than half of the usual rate: fast growth up to this share of it. */
+const CLIMB_TO = 0.7;
+/** The usual rate forgets this share of itself per ADJUST_MS in which something got through (half in 7 s). */
+const USUAL_DECAY = 0.02;
 /** The lowest ping of this long is the line's round trip now, of that long its normal one. */
 const PING_SPAN_MS = 700;
 const PING_BASE_MS = 60_000;
@@ -152,10 +158,17 @@ export class SendLanes<T> {
   private lastPing: number | null = null;
   private cutAt = -Infinity;
   private cuts = 0;
+  /** What usually gets through, bytes per second. */
+  private usual = 0;
+  /** Up to here the pace grows fast again; 0: not climbing back. */
+  private climbTo = 0;
+  /** The pace grew fast since the last cut. */
+  private climbed = false;
   private delivered = 0;
   private deliveredLog: { at: number; bytes: number }[] = [];
   private readonly best = new WindowedExtreme(RATE_WINDOW_MS, 'max');
   private lastBest = 0;
+  /** Counted by whoever sends them. */
   resent = 0;
 
   constructor(now: number) {
@@ -227,11 +240,14 @@ export class SendLanes<T> {
     return this.pace;
   }
 
+  /** What was sent and may still be lost, and what is to be sent again. */
+  unconfirmed(): T[] {
+    return [...this.again, ...[...this.lanes.values()].flatMap((l) => l.frames.map((f) => f.what))];
+  }
+
   /** What was lost on a lane and has to go first, if anything. */
   takeAgain(): T | undefined {
-    const t = this.again.shift();
-    if (t !== undefined) this.resent++;
-    return t;
+    return this.again.shift();
   }
 
   peekAgain(): T | undefined {
@@ -263,7 +279,10 @@ export class SendLanes<T> {
     log.push({ at: now, bytes: this.delivered });
     while (log.length > 2 && now - log[1].at >= DELIVERED_SPAN_MS) log.shift();
     const recent = log.length > 1 ? ((this.delivered - log[0].bytes) * 1000) / (now - log[0].at) : 0;
-    if (recent > 0) this.best.add(now, recent);
+    if (recent > 0) {
+      this.best.add(now, recent);
+      this.usual = Math.max(recent, this.usual * (1 - USUAL_DECAY));
+    }
 
     const queue = this.queueMs(now);
     if (queue > QUEUE_CUT_MS && recent > 0) {
@@ -275,12 +294,21 @@ export class SendLanes<T> {
           this.basePings.add(now, this.pings.get(now) ?? this.lastPing!);
         } else {
           this.starting = false;
+          // A queue while climbing back: the line is slower now than it was. Else a dead moment, if it fell that far.
+          if (this.climbed) this.usual = recent;
+          this.climbTo = recent < this.usual / 2 ? this.usual * CLIMB_TO : 0;
+          this.climbed = false;
           this.pace = Math.min(ceiling, Math.max(floor, recent * CUT_GAIN));
         }
       }
     } else if (queue < QUEUE_HOLD_MS) {
       this.cuts = 0;
-      if (this.paceBound) this.pace = Math.min(ceiling, this.pace * (this.starting ? GROW_FIRST : GROW));
+      const climbs = this.pace < this.climbTo;
+      if (!climbs) this.climbTo = 0;
+      if (this.paceBound) {
+        this.pace = Math.min(ceiling, this.pace * (this.starting || climbs ? GROW_FIRST : GROW));
+        this.climbed ||= climbs;
+      }
     }
     this.paceBound = false;
   }

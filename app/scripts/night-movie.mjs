@@ -3,16 +3,19 @@
 // shown, with them hidden, and with the bare picture (everything over it taken away), the viewer
 // reloads, and 10 s more. Chrome's fake microphone only. Run after `npm run build`:
 //
-//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end|jump|line|skip]
+//   MOVIE_PATH=/path/to/movie.mkv node scripts/night-movie.mjs [maker|joiner] [end|jump|line|skip|cut]
 //
 // The first argument says who hosts. With `end`, instead of the measuring: the last seconds of the
 // movie, the end screen, what is left on the viewer's disk, "Copy details" and "Watch again" (a minute). With
 // `jump`: paused, a jump far ahead by either person, and what each laptop loads before anyone presses play
 // (a minute). With `line`: a minute of the movie over a pretend internet line (LINE, default 5g; see
 // net-emu.mjs), every stall and how far ahead the viewer has loaded. With `skip`: over the same line, big
-// skips while it plays, by either person; it has to carry on by itself. These two use a browser per
-// person. DIST=/other/build plays another build (to compare). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays
-// although Chrome reports the HDR picture as unsupported. About two and a half minutes.
+// skips while it plays, by either person; it has to carry on by itself. With `cut`: the line goes dead
+// while it plays, for each of CUTS seconds (default 3,12,40), and it has to come back by itself. These three
+// use a browser per person. DIST=/other/build plays another build (to compare).
+// BACK=1 with `line` starts an hour in and ends with a jump back by an hour (the viewer's cache is full by
+// then if SECONDS is 600). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays although
+// Chrome reports the HDR picture as unsupported. About two and a half minutes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,6 +30,7 @@ const toTheEnd = process.argv.includes('end');
 const jumping = process.argv.includes('jump');
 const lineMode = process.argv.includes('line');
 const skipping = process.argv.includes('skip');
+const cutting = process.argv.includes('cut');
 const port = Number(process.env.E2E_PORT ?? 4203);
 const base = `http://localhost:${port}/`;
 const app = `${base}?ui=1${process.env.E2E_HDR === 'ignore' ? '&hdr=ignore' : ''}`;
@@ -228,8 +232,20 @@ async function watchStalls(host, viewer, seconds) {
   return { stalls, leads, heard };
 }
 
+/** A click on the seek bar, and until both play there. */
+async function jumpTo(page, sec, host, viewer) {
+  await page.bringToFront();
+  await page.mouse.move(400, 300);
+  await page.mouse.move(420, 320);
+  const bar = await page.locator('.seek').boundingBox();
+  await page.mouse.click(bar.x + (bar.width * sec) / (await night(page)).movie.durationSec, bar.y + bar.height / 2);
+  await sleep(300);
+  await until(`both play from ${Math.round(sec / 60)} min on`, async () => (await moving(host)) && (await moving(viewer)) && Math.abs((await loaded(viewer)).at - sec) < 60, 30_000);
+}
+
 async function overTheLine(host, viewer) {
   for (const p of [host, viewer]) await p.mouse.move(400, 300);
+  if (process.env.BACK) await jumpTo(host, 3600, host, viewer);
   const seconds = Number(process.env.SECONDS ?? 60);
   const before = await line.stats();
   const { stalls, leads, heard } = await watchStalls(host, viewer, seconds);
@@ -258,6 +274,11 @@ async function overTheLine(host, viewer) {
   }
   const still = stalls.reduce((n, s) => n + s.ms, 0);
   check(`${seconds} s of the movie without a stop`, stalls.length === 0, { stops: stalls.length, stillMs: Math.round(still), stalls: stalls.slice(0, 8) });
+  if (process.env.BACK) {
+    await jumpTo(viewer, 300, host, viewer);
+    const back = await watchStalls(host, viewer, 40);
+    check('back by an hour: no stop, and the lead grows there too', back.stalls.length === 0 && Math.max(...back.leads) > 55, { stops: back.stalls, leads: back.leads.join(' ') });
+  }
 }
 
 /** Big skips while it plays: it has to carry on by itself, on both. */
@@ -366,12 +387,44 @@ async function skips(host, viewer) {
   check(`${times.length} bursts of skips by both: it carried on by itself every time`, times.length > 0, { afterMs: times });
 }
 
+/** The line goes dead for a while. Afterwards it plays on, by itself, and loads as fast as before. */
+async function cuts(host, viewer) {
+  const usual = LINES[process.env.LINE ?? '5g'];
+  const lanesUp = () => host.evaluate(() => window.popcornNight.netLog().filter((e) => e.type === 'lanes').at(-1)?.data?.up ?? 0);
+  await sleep(15_000);
+  for (const seconds of (process.env.CUTS ?? '3,12,40').split(',').map(Number)) {
+    const before = { lead: await leadOf(viewer), at: (await loaded(host)).at };
+    await line.set({ lossPct: 100 });
+    const { stalls } = await watchStalls(host, viewer, seconds);
+    await line.set({ lossPct: usual.lossPct });
+    const back = Date.now();
+    let steady = 0;
+    let afterMs = null;
+    while (Date.now() - back < 60_000 && steady < 10) {
+      const on = (await moving(host)) && (await moving(viewer));
+      afterMs = on ? (afterMs ?? Date.now() - back) : null;
+      steady = on ? steady + 1 : 0;
+      await sleep(200);
+    }
+    check(`dead for ${seconds} s: both carry on by themselves`, steady >= 10, { afterMs, leadBefore: before.lead, lead: await leadOf(viewer), stops: stalls.map((s) => [s.at, s.who, s.card]) });
+    if (steady < 10) console.log(`      ${await cards(host)} | ${await cards(viewer)}`);
+    const was = await line.stats();
+    const lead = await leadOf(viewer);
+    const rest = await watchStalls(host, viewer, 12);
+    const now = await line.stats();
+    const mine = hosting === 'maker' ? 'a' : 'b';
+    const mbps = Math.round(((now[mine].bytes - was[mine].bytes) * 8) / 12 / 1e6);
+    const [h, v] = [await loaded(host), await loaded(viewer)];
+    check('and it stays so, at full speed again', rest.stalls.length === 0 && (mbps >= 25 || (await leadOf(viewer)) > 60) && Math.abs(h.at - v.at) <= 1, { mbps, lead: [lead, await leadOf(viewer)], lanes: await lanesUp(), stops: rest.stalls });
+  }
+}
+
 async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock', ...(process.env.DIST ? ['--outDir', process.env.DIST] : [])], { cwd: root, stdio: 'ignore' });
   await until('the preview server is up', async () => (await fetch(base)).ok);
   const voice = writeFakeVoice(path.join(os.tmpdir(), 'night-movie-voice.wav'));
-  const overLine = lineMode || skipping;
+  const overLine = lineMode || skipping || cutting;
   if (overLine) line = await startLine(LINES[process.env.LINE ?? '5g']);
   const launch = () => chromium.launch({
     channel: process.env.E2E_CHANNEL ?? 'chrome',
@@ -459,8 +512,8 @@ async function main() {
       });
     };
   });
-  if (lineMode || skipping) {
-    await (lineMode ? overTheLine(host, viewer) : skips(host, viewer));
+  if (overLine) {
+    await (lineMode ? overTheLine : skipping ? skips : cuts)(host, viewer);
     check('no page or console errors', errors.length === 0, errors.slice(0, 8));
     return;
   }
@@ -506,7 +559,7 @@ const watchdog = setTimeout(async () => {
   line?.close();
   server?.kill();
   process.exit(1);
-}, 220_000);
+}, Math.max(220_000, (Number(process.env.SECONDS ?? 60) + 120) * 1000));
 try {
   await main();
 } catch (e) {

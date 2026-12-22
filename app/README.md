@@ -220,7 +220,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
-- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. `DIST=<folder>` runs another build, for before and after.
+- `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. With `cut`: the line goes dead for each of `CUTS` seconds. `DIST=<folder>` runs another build, for before and after.
 - `node scripts/link-check.mjs`: how much gets through over the pretend lines, with the lanes or without (`LANES=0`).
 
 All but the last are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
@@ -456,7 +456,8 @@ them. Control messages and voice stay on the first connection, which then carrie
   everything on a lane that is gone, which is replaced after 1 to 30 s. With no lane left, `bulk` carries
   on.
 - The pace of all together starts at 24 Mbps and grows while the ping on `control` shows no queue: held
-  above 40 ms, lowered above 80 ms, at most the 120 Mbps ceiling.
+  above 40 ms, lowered above 80 ms, at most the 120 Mbps ceiling. After a dead moment, in which next to
+  nothing got through, it climbs back fast to 70% of what the line did before.
 - Measured with `scripts/link-check.mjs` over pretend lines, one connection against 16: 0.3% loss 6 and
   42 Mbps; 0.1% loss at 100 ms 7 and 45; a 5G line 4 and 45. About 60 Mbps is the most either way on a
   thin laptop: Chrome does all of WebRTC on one thread, and it is full then.
@@ -533,6 +534,9 @@ Known issues (not fixed yet):
   Safari 15.4+ have both.
 - If a reloading page's old page holds its lock for over 500 ms, the new page takes a new client id and
   drops the seat: it gets back in as a newcomer (about 3.5 s later, and not as `restored`).
+- A page that leaves a room and joins it again within seconds (two tabs taking the room from each other, a
+  new name) often waits 17 to 40 s for the other person: trystero knows the page by the same id and first
+  waits out the old connection. A reload does not have this (a new page has a new id).
 - A peer that keeps counting junk bytes in its progress over-confirms by that amount for good: the
   in-flight bound is that much looser (the pacer still limits; logged once). Only a buggy peer does this.
 
@@ -787,7 +791,8 @@ playing to `PREFETCH_AHEAD_SEC` = 20 minutes ahead in the cache, as far as the c
 about seven minutes of a 20 Mbps movie), at most 8 being fetched at once, always the nearest missing.
 MseSink keeps 30 s appended (`AHEAD_SEC`); during a link outage the player keeps appending from the
 cache. On a seek it cancels what is not among the nearest missing at the new place, even if that is still
-ahead, and asks for the first two windows there urgently. A window on its way is not asked for again
+ahead, and asks for the first two windows there urgently. The room is counted from the playhead on, so an
+old spot further on (after a jump back) makes way. A window on its way is not asked for again
 just because it is slow (`requestTimeoutMs`): only when nothing comes in. A short rewind inside
 the cache (or still in MSE's 10 s back buffer) plays with no requests. A window that failed is not
 asked for again for 5 s. A window the cache had no room for (`noRoom`) is not prefetched again, nor
