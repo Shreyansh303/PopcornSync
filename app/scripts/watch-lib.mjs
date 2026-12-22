@@ -119,6 +119,8 @@ function watchPage(page, label) {
     if (m.type() !== 'error') return;
     const at = m.location()?.url ? ` (${new URL(m.location().url).pathname})` : '';
     if (at === ' (/favicon.ico)') return;
+    // One of the public relays is down: not the app's doing. With all of them down the two would not meet.
+    if (/^WebSocket connection to 'wss:/.test(m.text())) return;
     rawErrors.push({ wall: Date.now(), text: `${label} console: ${m.text()}${at}` });
   });
   page.on('pageerror', (e) => rawErrors.push({ wall: Date.now(), text: `${label} pageerror: ${e.message}` }));

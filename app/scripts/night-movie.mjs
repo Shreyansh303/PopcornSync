@@ -448,6 +448,7 @@ async function main() {
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => {
       const url = m.location()?.url ?? '';
+      if (/^WebSocket connection to 'wss:/.test(m.text())) return; // a public relay is down; with all of them down the two would not meet
       if (m.type() === 'error' && !url.endsWith('/favicon.ico')) errors.push(`${who}: ${m.text()} ${url ? new URL(url).pathname : ''}`);
     });
     const cdp = await context.newCDPSession(page);

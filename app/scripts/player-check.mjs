@@ -343,7 +343,7 @@ async function keyboard() {
   check('Esc closes it', (await ann.locator('.layer-chat form').count()) === 0 && (await focusIs(ann, 'player')) === true, await focus(ann));
   await ann.keyboard.press('Enter');
   check('Enter opens it again, the draft kept', (await ann.locator('.layer-chat input').inputValue({ timeout: 2000 })) === 'km c [] f? s h ');
-  await ann.keyboard.press('Control+a');
+  await ann.keyboard.press('ControlOrMeta+a');
   await ann.keyboard.type('the lanterns!!');
   await ann.keyboard.press('Enter');
   check('Enter sends, and it pops up on both', (await says(bo, 'the lanterns!!')) && (await says(ann, 'the lanterns!!')));
@@ -521,7 +521,7 @@ async function zones() {
     check('chat: the picture never moved', (await movie()) === before);
     await bo.keyboard.press(' ');
     await plays(ann, true);
-    await ann.keyboard.press('Control+a');
+    await ann.keyboard.press('ControlOrMeta+a');
     await ann.keyboard.press('Delete');
     await ann.keyboard.press('Escape');
   }
@@ -884,7 +884,7 @@ async function chatting() {
   await bo.mouse.click(520, 260);
   check('a click on the movie keeps what was written', (await open(bo)) && (await box(bo).inputValue()).startsWith('the one with the'));
   await bo.keyboard.press('t');
-  await bo.keyboard.press('Control+a');
+  await bo.keyboard.press('ControlOrMeta+a');
   await bo.keyboard.press('Delete');
   await bo.mouse.click(530, 270);
   check('and closes an empty box', await until(async () => !(await open(bo)), 1000));
