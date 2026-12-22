@@ -108,6 +108,8 @@ async function laptop(browser, who, options = {}) {
   await context.addInitScript(() => (window.popcornStandIn = { speed: 10e6 }));
   context.on('request', (r) => outward.push(`request ${r.url()} ${r.postData() ?? ''}`));
   context.on('page', (page) => {
+    // From the start: asked for only at the press, a slow machine opens the window before anyone listens.
+    page.on('filechooser', () => {});
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => {
       outward.push(`${who} console ${m.text()}`);

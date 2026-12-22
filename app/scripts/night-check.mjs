@@ -81,6 +81,8 @@ async function laptop(browser, who, { playable = true, speed = 10e6 } = {}) {
   await context.addInitScript(videoSupport, playable);
   await context.addInitScript((s) => (window.popcornStandIn = { speed: s }), speed);
   const page = await context.newPage();
+  // From the start: asked for only at the press, a slow machine opens the window before anyone listens.
+  page.on('filechooser', () => {});
   page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
   return page;
 }

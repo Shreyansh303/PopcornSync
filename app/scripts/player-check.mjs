@@ -106,7 +106,11 @@ async function laptop(browser, who, { size = [3840, 1608], viewport = { width: 1
   watchErrors(page, who);
   return page;
 }
-const watchErrors = (page, who) => page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+const watchErrors = (page, who) => {
+  page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+  // From the start: asked for only at the press, a slow machine opens the window before anyone listens.
+  page.on('filechooser', () => {});
+};
 
 /** Ann makes a room and chooses the movie, Bo joins and is ready, Ann starts: both watching. */
 async function watching({ names = ['Ann', 'Bo'], boInit, ...options } = {}) {
