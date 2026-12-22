@@ -73,7 +73,7 @@ export function History() {
                 return (
                   <li key={m.id} className="msg">
                     <span className={`msg__who msg__who--${mine ? (other === 'a' ? 'b' : 'a') : other}`}>{mine ? t('lobby.you') : name || t('history.them')}</span>
-                    <p className="msg__text">{m.text}</p>
+                    <p className="msg__text" dir="auto">{m.text}</p>
                     <span className="msg__time">
                       {m.at === null ? t('history.inLobby') : t('history.at', { time: formatTime(m.at) })}
                       {mine && !m.delivered && !chat!.linked && ` · ${t('chat.notSent')}`}

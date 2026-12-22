@@ -72,7 +72,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
     const el = player.current!;
     if (!el.contains(document.activeElement)) el.focus();
     const go = () => el.requestFullscreen().then(() => setWanted(false), () => setWanted(true));
-    if (night.getSnapshot().startedBy === 'you' && navigator.userActivation?.isActive) void go();
+    // Not when the file is asked for: after a reload that press is for the file window.
+    if (night.getSnapshot().startedBy === 'you' && !night.getSnapshot().needFile && navigator.userActivation?.isActive) void go();
     else if (!document.fullscreenElement) setWanted(true);
     const onChange = () => {
       setFull(Boolean(document.fullscreenElement));
@@ -100,6 +101,15 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
   // Controls taken away from under the pointer say no goodbye to it.
   useEffect(() => {
     if (!controls) hide.current?.hold('pointer', false);
+  }, [controls]);
+  // The bar wraps in small windows and as the timing bar: the subtitles stay above it as it is.
+  useEffect(() => {
+    const el = player.current!;
+    const bar = controls ? el.querySelector<HTMLElement>('.controls') : null;
+    if (!bar) return;
+    const watch = new ResizeObserver(() => el.style.setProperty('--controls-h', `${bar.offsetHeight}px`));
+    watch.observe(bar);
+    return () => watch.disconnect();
   }, [controls]);
   // A control with the keyboard on it, or a field being typed in, keeps them.
   const focusIn = (target: HTMLElement) => {
@@ -249,15 +259,17 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
   useEffect(() => {
     const down = (e: KeyboardEvent) => handlers.current.onKeyDown(e);
     const up = () => held.current?.up();
-    const click = (e: MouseEvent) => void handlers.current.press(e.target);
+    // Not the click choose.files() makes on the hidden file field: it would take the press from the file window.
+    const click = (e: MouseEvent) => void (e.isTrusted && handlers.current.press(e.target));
     document.addEventListener('keydown', down);
-    document.addEventListener('keyup', up);
+    // On the way down: the panels keep the release of their own keys to themselves.
+    document.addEventListener('keyup', up, true);
     window.addEventListener('blur', up);
     document.addEventListener('click', click);
     return () => {
       held.current?.up();
       document.removeEventListener('keydown', down);
-      document.removeEventListener('keyup', up);
+      document.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', up);
       document.removeEventListener('click', click);
     };
@@ -335,7 +347,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose }: { ni
             : wanted && !full && !s.needFile && <p className="player__line">{t('watch.fullscreenHint')}</p>}
           {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
         </Notes>
-        {night.chat && <LobbyChat watching chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => { setChatOpen(false); player.current?.focus(); }} />}
+        {night.chat && <LobbyChat watching historyOpen={panels.open === 'history'} chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => { setChatOpen(false); player.current?.focus(); }} />}
         {controls && (
           <div className={visible ? 'player__chrome' : 'player__chrome is-hidden'}>
             <div className="scrim-bottom" />

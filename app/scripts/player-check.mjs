@@ -235,6 +235,24 @@ async function keyboard() {
   check('the other is told where from', (await note(bo, 'Ann jumped ahead to 0:00:')) && (await note(bo, 'from 0:00:')), await text(bo));
   await shot(bo, 'D7-jumped');
 
+  // Held, and let go over the panel: that ends it too.
+  await ann.keyboard.press('h');
+  await ann.evaluate(() => document.querySelector('.player').focus());
+  const start = await sync(ann);
+  await ann.keyboard.down('ArrowRight');
+  await sleep(100);
+  await ann.locator('[data-history-input]').click();
+  await ann.keyboard.up('ArrowRight');
+  check('an arrow let go inside the panel ends the hold', await until(async () => (await sync(bo)).ver === start.ver + 1, 2500), [start, await sync(bo)]);
+  // 10 s, or 20 to 30 if the click took over half a second; and then no more.
+  const gone = (await sync(ann)).pos - start.pos;
+  await sleep(1500);
+  const later = await sync(ann);
+  check('no running away', gone > 9 && gone < 36 && later.ver === start.ver + 1 && later.pos - start.pos < gone + 3, [gone, later]);
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('Escape');
+  await ann.evaluate(() => document.querySelector('.player').focus());
+
   // Just after each other.
   await sleep(1800);
   await ann.keyboard.press(' ');
@@ -470,6 +488,34 @@ async function zones() {
   await ann.keyboard.press('Escape');
   await shape(ann, [3840, 1608]);
 
+  // Small windows and a panel: every button on the picture's side, and nothing over the subtitles.
+  const crowded = () => ann.evaluate(() => {
+    const stage = document.querySelector('.player__stage').getBoundingClientRect();
+    const bar = document.querySelector('.controls').getBoundingClientRect();
+    const lines = document.querySelector('.subtitle').getBoundingClientRect();
+    const out = [...document.querySelectorAll('.controls button')].map((b) => [b.getAttribute('aria-label') ?? b.textContent, b.getBoundingClientRect()])
+      .filter(([, r]) => r.width > 0 && (r.left < stage.left || r.right > stage.right || r.bottom > stage.bottom)).map(([name]) => name);
+    if (lines.bottom > bar.top) out.push(`subtitles ${Math.round(lines.bottom - bar.top)} px under the bar`);
+    if (lines.top < 0) out.push('subtitles off the top');
+    return out;
+  });
+  for (const [w, h, panel] of [[1280, 720, false], [1024, 640, false], [1024, 640, true], [640, 360, false]]) {
+    await ann.setViewportSize({ width: w, height: h });
+    if (panel) await ann.keyboard.press('h');
+    await ann.evaluate(() => document.querySelector('.player').focus());
+    for (const bar of ['controls', 'timing bar']) {
+      if (bar === 'timing bar') await ann.locator('[data-timing="open"]').evaluate((b) => b.click());
+      await ann.mouse.move(200 + (w % 9), 100);
+      await sleep(400);
+      const wrong = await crowded();
+      check(`${bar} at ${w}x${h}${panel ? ' with a panel' : ''}: all in reach, clear of the subtitles`, wrong.length === 0, wrong);
+      if (shots) await ann.screenshot({ path: path.join(shots, `small-${w}${panel ? '-panel' : ''}-${bar.replace(' ', '-')}.png`) });
+      if (bar === 'timing bar') await ann.locator('[data-timing="back"]').evaluate((b) => b.click());
+    }
+    if (panel) await ann.keyboard.press('h');
+  }
+  await ann.setViewportSize({ width: 1280, height: 720 });
+
   // A microphone Chrome blocks (D12).
   await bo.evaluate(() => document.querySelector('.player').focus());
   if (await bo.locator('.layer-chat form').count()) await bo.locator('.layer-chat input').press('Escape');
@@ -615,12 +661,21 @@ async function drops() {
   check('the other is told', await cardSays(friend, 'needs to find the movie file again', 10_000), await card(friend));
   await clean(ann, 'the file card');
   await shot(ann, 'D18-file');
-  // The one press opens the file window: Chrome gives a press to only one thing.
+  // The one press opens the file window: Chrome gives a press to only one thing. Asking for full screen
+  // in that press at all is the fault; who wins the race depends on the moment.
+  await ann.evaluate(() => {
+    window.asked = 0;
+    const real = Element.prototype.requestFullscreen;
+    Element.prototype.requestFullscreen = function (...a) {
+      window.asked++;
+      return real.apply(this, a);
+    };
+  });
   for (const how of ['Enter', 'a click']) {
     const chooser = ann.waitForEvent('filechooser', { timeout: 3000 }).catch(() => null);
     if (how === 'Enter') await ann.keyboard.press('Enter');
     else await ann.getByRole('button', { name: 'Choose the file' }).click();
-    check(`${how} on the button opens the file window, and not full screen`, (await chooser) !== null && !(await full(ann)), await full(ann));
+    check(`${how} on the button opens the file window, and not full screen`, (await chooser) !== null && !(await full(ann)) && (await ann.evaluate(() => window.asked)) === 0, [await full(ann), await ann.evaluate(() => window.asked)]);
   }
   await ann.locator('.movie-input').setInputFiles([films.one]);
   check('chosen again, both carry on', (await moving(ann)) && (await moving(friend)));

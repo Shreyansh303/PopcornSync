@@ -8,7 +8,7 @@ import { t } from '../strings.ts';
 import { Icon } from '../icons.tsx';
 import type { Seat } from '../night/messages.ts';
 
-export function LobbyChat({ chat, seat, name, open, onClose, watching }: { chat: ChatSession; seat: Seat; name: string; open: boolean; onClose: () => void; watching?: boolean }) {
+export function LobbyChat({ chat, seat, name, open, onClose, watching, historyOpen }: { chat: ChatSession; seat: Seat; name: string; open: boolean; onClose: () => void; watching?: boolean; /** It says who is typing itself. */ historyOpen?: boolean }) {
   const [popups, setPopups] = useState<Popup[]>([]);
   const [text, setText] = useState('');
   const [, setVersion] = useState(0);
@@ -58,13 +58,13 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching }: { chat:
           return (
             <p key={p.id} className={`bubble bubble--${author === 'maker' ? 'a' : 'b'}`} style={{ opacity: p.fading ? 0 : 1 }}>
               <span className="bubble__who">{mine ? t('lobby.you') : name || t('invite.stubTitle')}</span>
-              <span className="bubble__text">{m.text}</span>
+              <span className="bubble__text" dir="auto">{m.text}</span>
               {mine && !m.delivered && !chat.linked && <em className="bubble__who">{t('chat.notSent')}</em>}
             </p>
           );
         })}
       </div>
-      {chat.peerTyping && <p className="chat-input__hint" role="status">{t('chat.typing', { name })}</p>}
+      {chat.peerTyping && !historyOpen && <p className="chat-input__hint" role="status">{t('chat.typing', { name })}</p>}
       {open && (
         <form onSubmit={send}>
           <div className="chat-input">

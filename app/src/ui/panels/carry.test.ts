@@ -88,6 +88,12 @@ describe('who it comes along for', () => {
     expect(await carriedFrom(record(b, { past: [a] }), await linkOf(third))).toEqual([b, a]);
   });
 
+  it('the friend who had just made a new room too: both of their rooms come along', async () => {
+    const theirs = await linkOf(record(b, await madeFrom(record(a), b)));
+    const own = record(c, { role: 'maker', ...(await madeFrom(record(a), c)) });
+    expect(await carriedFrom(own, theirs)).toEqual([c, a]);
+  });
+
   it('not for a stranger’s room, nor for a copied proof, nor for the room already saved', async () => {
     const stranger = await linkOf(record(other));
     expect(stranger.from).toBeUndefined();

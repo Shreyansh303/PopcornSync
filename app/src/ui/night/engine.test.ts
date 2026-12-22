@@ -263,6 +263,33 @@ describe('Start and watching', () => {
     expect(b.s.waitingForFile).toBeNull();
   });
 
+  it.each(['maker', 'joiner'] as const)('a host who reloads during a pause by the %s finds the movie still paused, at the same spot', async (who) => {
+    for (const spot of [30, 0]) {
+      const w = nightWorld();
+      let a = w.open('maker');
+      const b = w.open('joiner');
+      await w.watching(a, b);
+      await w.clock.run(20_000);
+      const session = (who === 'maker' ? a : b).night.parts().together!.session;
+      session.pause();
+      await w.clock.run(1000);
+      session.seek(spot);
+      await w.clock.run(5000);
+      expect([playing(a), playing(b)]).toEqual([false, false]);
+      a.close();
+      a = w.open('maker');
+      await w.until('asked', () => a.s.needFile !== null);
+      expect(a.s.needFile!.resumeSec).toBeCloseTo(spot, 0);
+      await a.night.open(movieFile());
+      await w.clock.run(15_000);
+      expect([a.s.stage, b.s.stage, playing(a), playing(b)]).toEqual(['watching', 'watching', false, false]);
+      expect(position(a)).toBeCloseTo(spot, 0);
+      expect(position(b)).toBeCloseTo(spot, 0);
+      b.night.parts().together!.session.play();
+      await w.until('both play on', () => playing(a) && playing(b), 10_000);
+    }
+  });
+
   it.each(['before', 'while'])('a host who reloads and chooses the same file %s the link comes back carries on too', async (when) => {
     const w = nightWorld();
     const a = w.open('maker');

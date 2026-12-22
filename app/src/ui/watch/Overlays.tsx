@@ -31,7 +31,7 @@ export function Subtitles({ subs, position, prefs }: { subs: SubsSession; positi
   return (
     <div className={prefs.box ? 'subtitle subtitle--box' : 'subtitle'} style={{ '--sub-scale': SIZE_FRACTION[prefs.size] } as CSSProperties}>
       {cues.map((c, i) => (
-        <p key={`${c.start}-${c.end}-${i}`}>
+        <p key={`${c.start}-${c.end}-${i}`} dir="auto">
           <span>
             {c.spans.map((s, j) => {
               let el = <Fragment key={j}>{s.text}</Fragment>;

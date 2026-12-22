@@ -25,11 +25,14 @@ export async function madeFrom(saved: RoomRecord | null, key: string): Promise<P
 
 /**
  * Joining by `link` while `saved` is this laptop's room: the earlier rooms whose history comes along.
- * None unless the link proves that whoever made it had the saved room.
+ * None unless the link proves that whoever made it had the saved room, or the one the saved room was made
+ * from: both may have made a new room at the same time.
  */
 export async function carriedFrom(saved: RoomRecord | null, link: InviteLink): Promise<string[]> {
   if (!saved || !link.key || saved.key === link.key || !link.from) return [];
-  if (!link.from.includes(await carryProof(saved.key, link.key))) return [];
+  const known = [saved.key, ...(saved.role === 'maker' && saved.past ? [saved.past[0]!] : [])];
+  const proofs = await Promise.all(known.map((key) => carryProof(key, link.key!)));
+  if (!proofs.some((p) => link.from!.includes(p))) return [];
   return [saved.key, ...(saved.past ?? [])].slice(0, MAX_PAST);
 }
 

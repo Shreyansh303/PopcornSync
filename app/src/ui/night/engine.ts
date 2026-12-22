@@ -140,7 +140,7 @@ interface Watch {
   autoPlay: boolean;
 }
 
-const BLANK_SIDE = { ready: false, can: null, pos: null, testing: false, speed: null };
+const BLANK_SIDE = { ready: false, can: null, pos: null, playing: null, testing: false, speed: null };
 export const newId = (): string => randomId(8);
 
 export class Night {
@@ -589,7 +589,9 @@ export class Night {
     this.watch = watch;
     if (role === 'host') {
       // Carrying on after the file was chosen again: from where the other person was.
-      const resume = this.stage === 'watching' ? (this.side(otherSeat(this.seat))?.pos ?? 0) : 0;
+      const theirs = this.stage === 'watching' ? this.side(otherSeat(this.seat)) : null;
+      const resume = theirs?.pos ?? 0;
+      if (theirs?.playing === false) watch.autoPlay = false; // it was paused: it stays paused
       this.attachSync(watch, this.local!.movie, resume);
       return;
     }
@@ -702,11 +704,17 @@ export class Night {
         this.share.put('stage', { stage: 'ended', of: stage.of, starter: stage.starter });
       }
       // Where the viewer is, so a host who reloads can carry on from there.
-      if (w.role === 'viewer' && now - this.posAt >= POS_EVERY_MS && t.syncLinked && t.stats().clockReady) {
-        this.posAt = now;
+      if (w.role === 'viewer' && t.syncLinked && t.stats().clockReady) {
+        const { state } = t.session;
         const pos = Math.round(w.port!.position() * 10) / 10;
-        const had = this.side(this.seat)?.pos;
-        if (pos > 0 && (had == null || Math.abs(had - pos) >= 1)) this.putSide({ pos });
+        const had = this.side(this.seat);
+        // 0 is a spot only once the two have agreed on it; before, it is a player that has not started.
+        const known = state.ver > 0 && (pos > 0 || t.session.positionNow() < 1);
+        const turned = had?.playing !== state.playing;
+        if (known && (turned || now - this.posAt >= POS_EVERY_MS)) {
+          this.posAt = now;
+          if (turned || had?.pos == null || Math.abs(had.pos - pos) >= 1) this.putSide({ pos, playing: state.playing });
+        }
       }
     }
     this.reconcile();

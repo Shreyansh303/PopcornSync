@@ -62,6 +62,8 @@ export interface SideReg extends Stamp {
   can: boolean | null;
   /** Movie seconds this person was last at, while watching. */
   pos: number | null;
+  /** Whether the movie was playing for both then; null while not watching. */
+  playing: boolean | null;
   testing: boolean;
   /** Measured by the connection test, bytes per second. */
   speed: number | null;
@@ -122,7 +124,8 @@ function parseSide(x: unknown): SideReg | null {
   const { rev, by, of, ready, can, pos, testing, speed } = x as unknown as SideReg;
   if (!text(of, ID_RE) || typeof ready !== 'boolean' || (can !== null && typeof can !== 'boolean') || typeof testing !== 'boolean') return null;
   if ((pos !== null && !num(pos, 0, 1e6)) || (speed !== null && !num(speed, 0, 1e11))) return null;
-  return { rev, by, of, ready, can, pos, testing, speed };
+  const playing = typeof x.playing === 'boolean' ? x.playing : null; // a page from before this field
+  return { rev, by, of, ready, can, pos, playing, testing, speed };
 }
 
 const PARSERS = { show: parseShow, stage: parseStage, maker: parseSide, joiner: parseSide } as const;

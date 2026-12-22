@@ -59,7 +59,7 @@ function act(share: NightShare, seat: Seat, rand: () => number): void {
   const show = share.state.show;
   if (pick === 0 || !show) share.put('show', { id: id(Math.floor(rand() * 1e9)), host: rand() < 0.5 ? 'maker' : 'joiner', movie: rand() < 0.7 ? movie(Math.floor(rand() * 9)) : null, open: rand() < 0.5 ? '' : id(Math.floor(rand() * 1e9)) });
   else if (pick === 1) share.put('stage', { stage: (['lobby', 'starting', 'watching', 'ended'] as const)[Math.floor(rand() * 4)]!, of: show.id, starter: seat });
-  else share.put(seat, { of: show.id, ready: rand() < 0.5, can: rand() < 0.5 ? null : rand() < 0.5, pos: rand() < 0.5 ? null : rand() * 100, testing: rand() < 0.5, speed: rand() < 0.5 ? null : rand() * 1e7 });
+  else share.put(seat, { of: show.id, ready: rand() < 0.5, can: rand() < 0.5 ? null : rand() < 0.5, pos: rand() < 0.5 ? null : rand() * 100, playing: rand() < 0.5 ? null : rand() < 0.5, testing: rand() < 0.5, speed: rand() < 0.5 ? null : rand() * 1e7 });
 }
 
 describe('shared state', () => {
@@ -101,7 +101,7 @@ describe('shared state', () => {
     const full = { t: 'night', k: 'state', need: false, ...good };
     expect(parseNightWire(full)).not.toBeNull();
     const show = good.show!;
-    const side = { rev: 9e15, by: id(2), of: id(1), ready: true, can: true, pos: 0, testing: false, speed: 0 };
+    const side = { rev: 9e15, by: id(2), of: id(1), ready: true, can: true, pos: 0, playing: true, testing: false, speed: 0 };
     const bad: unknown[] = [
       null, 7, [], 'night', { t: 'night' },
       { ...full, k: 'other' }, { ...full, need: 1 }, { ...full, show: {} }, { ...full, stage: undefined },

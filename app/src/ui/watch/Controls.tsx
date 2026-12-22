@@ -146,7 +146,7 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
           {icon(t('ctl.subs'), 'cc', c.toggleSubs, { pressed: c.subsOn })}
           <button type="button" className="timing-btn" data-timing="open" aria-expanded={false} aria-label={t('ctl.timingLabel', { name })}
             disabled={c.offsetMs === null} onClick={(e) => c.openTiming(e.detail === 0)}>
-            {t('ctl.timing')} <span className="timing-btn__value tnum">{signed(offset)}</span>
+            <span className="timing-btn__label">{t('ctl.timing')}</span> <span className="timing-btn__value tnum">{signed(offset)}</span>
           </button>
           {icon(t('ctl.chat'), 'chat', c.toggleChat, { pressed: c.chatOpen })}
           <PanelButtons />
