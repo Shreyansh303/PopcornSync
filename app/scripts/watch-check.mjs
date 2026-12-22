@@ -14,7 +14,11 @@
 //   drop          (~6 min) the link is cut for about 10 s and then about 70 s (both pages' peer connections
 //                 and signaling sockets are closed by an injected script; see watch-lib.mjs): reconnecting on
 //                 both, "dropped out" after 60 s with its choices, then both continue from the same spot after
-//                 the countdown; no console errors other than the deliberate socket failures.
+//                 the countdown, with voice back by itself; a chat message written during each side's first
+//                 short cut arrives exactly once; no console errors other than the deliberate socket failures.
+//   voice         (~3 min) voice (fake microphones) while the movie plays in sync and streams: loss,
+//                 concealment, jitter buffer, sync gap, dropped frames; mute and unmute on each side; then
+//                 injected voice trouble while the host sends: the movie's ceiling must step down and recover.
 //   movie         (the whole movie, ~2 h 40 min; WATCH_DURATION_MIN=N plays only N minutes and then jumps to
 //                 the end) plays with a pause every 20 minutes and one seek, samples gap, heap, cache,
 //                 dropped frames and nudges into watch-movie.csv, and checks the gap, the bounds and "Ended".
@@ -31,6 +35,10 @@
 //   catchup: WATCH_CATCHUP_SEEK_SEC (1800), WATCH_THROTTLE_BPS (100000 bytes/s), WATCH_CATCHUP_WAIT_SEC (150)
 //   drop: WATCH_PLAY_SEC, WATCH_SHORT_CUT_SEC (10), WATCH_LONG_CUT_SEC (70), WATCH_SHORT_CUTS (1: how many short
 //         cuts in a row), WATCH_DROP_LONG (1; 0 skips the long cut)
+//   voice: WATCH_VOICE_SEC (30), WATCH_VOICE_SEEK_SEC (1800), WATCH_VOICE_SEEK2_SEC (3600),
+//          WATCH_VOICE_SETTLE_MAX_SEC (20: the longest wait for voice's buffer to come down after the link), WATCH_RECOVER_MS (100000), WATCH_VIEWER_FIRST=1 (open the
+//          viewer's page first), WATCH_BREAK=all|stuck|no-mic (break things on purpose: the run must FAIL)
+//   drop also: WATCH_BREAK=no-voice|no-chat|chat-twice|no-cut
 //   movie: WATCH_DURATION_MIN (whole movie), WATCH_SAMPLE_SEC (5), WATCH_PAUSE_EVERY_MIN (20),
 //          WATCH_HEAP_GROWTH_MB (200)
 //
@@ -42,10 +50,11 @@ import {
   runScenario, sample, setExtraSummary, setup, sleep, startPlaying, stats, syncPanel, untilBothMoving,
 } from './watch-lib.mjs';
 import { absStats, distinct, firstAfter, growth, spread, toCsv } from './watch-stats.mjs';
+import { checkChatAfterCut, checkVoice, voice, writeChatDuringCut } from './watch-voice.mjs';
 
 const env = process.env;
 const num = (name, dflt) => (env[name] !== undefined && env[name] !== '' ? Number(env[name]) : dflt);
-const SCENARIOS = ['normal', 'simultaneous', 'catchup', 'drop', 'movie'];
+const SCENARIOS = ['normal', 'simultaneous', 'catchup', 'drop', 'voice', 'movie'];
 const scenario = process.argv[2] || env.WATCH_SCENARIO || 'normal';
 if (!SCENARIOS.includes(scenario)) {
   console.error(`watch-check: unknown scenario "${scenario}"; one of ${SCENARIOS.join(', ')}`);
@@ -156,6 +165,8 @@ async function normal() {
   result.seeks['short rewind'] = { by: 'viewer', toSec: after.host.pos, fromSec: r1(before.host.pos), bothMovingWallMs: rwMs, host: await lastSeek(host), viewer: await lastSeek(viewer) };
   await playStretch(host, viewer, 5, 'after rewind');
   await collectNotesAndCounters(host, viewer);
+  // voice (fake microphones) was on beside all of the above
+  result.steps.voice = await checkVoice(host, viewer, 'at the end');
 
   const g = result.gap['play together'];
   asserts.check('gap while playing together under 200 ms', g.maxMs === null || g.maxMs <= 200, `max ${g.maxMs} ms`);
@@ -335,16 +346,18 @@ async function drop() {
   const { host, viewer } = await setup({ faults: true });
   await startPlaying(host, viewer);
   await playStretch(host, viewer, Math.min(PLAY_SEC, 15), 'play together');
+  result.steps.voiceBefore = await checkVoice(host, viewer, 'before the cuts');
   const pages = [host, viewer];
   const socketErrors = /WebSocket|ERR_(CONNECTION|INTERNET|NAME)/i;
   const reconnecting = (ev) => ev.some((e) => e.phase === 'reconnecting');
   const dropped = (ev) => ev.some((e) => e.phase === 'dropped-out');
 
   /** Cuts the link and holds it for holdMs (and until `untilBoth` holds on both pages, up to 40 s longer). */
-  async function cutFor(holdMs, untilBoth) {
+  async function cutFor(holdMs, untilBoth, during) {
     const before = await sample(host, viewer);
     const cutAt = Date.now();
-    await setCut(pages, true);
+    if (env.WATCH_BREAK !== 'no-cut') await setCut(pages, true);
+    await during?.();
     const reached = await waitBoth(host, viewer, cutAt, untilBoth, holdMs + 40_000);
     const remaining = cutAt + holdMs - Date.now();
     if (remaining > 0) await sleep(remaining);
@@ -367,6 +380,8 @@ async function drop() {
     asserts.check(`${label}: both on the same spot (within 0.5 s)`, s.both && Math.abs(s.gapMs) < 500, `gap ${r1(s.gapMs)} ms`);
     asserts.check(`${label}: the movie did not jump back`, s.host.pos >= before.host.pos - 1 && s.viewer.pos >= before.host.pos - 1, `was ${r1(before.host.pos)} s, host ${r1(s.host.pos)} s, viewer ${r1(s.viewer.pos)} s`);
     await playStretch(host, viewer, 8, `after ${label}`, 3);
+    if (env.WATCH_BREAK === 'no-voice') await host.evaluate(() => window.popcornVoice.setMuted(true));
+    const voiceAfter = await checkVoice(host, viewer, `${label}, after the restore`);
     // How the way back went, relative to the restore: the sync timeline and the room's connection log.
     const keep = /^(status|relays|attempt|retrying|relay-wake|peer-arrived|peer-connected|link-lost|signaling-error|connection-state)$/;
     const net = { host: await readNetLog(host, restoredAt - 15_000), viewer: await readNetLog(viewer, restoredAt - 15_000) };
@@ -382,7 +397,7 @@ async function drop() {
       way[k] = await page.evaluate((from) => (window.__fault?.log ?? []).filter((e) => e.t >= from), restoredAt - 15_000).then((xs) => xs.map((e) => `${e.t - restoredAt} ${e.ev} #${e.id}${e.state ? ` ${e.state}` : ''}${e.cut ? ' (made during the cut)' : ''}`));
     }
     for (const k of ['host', 'viewer']) if (way.linkedAfterMs[k] !== null) way.linkedAfterMs[k] -= restoredAt;
-    return { restoredMs: ms, countdown: cd, way };
+    return { restoredMs: ms, countdown: cd, way, voiceAfter };
   }
 
   // 1. a short cut (WATCH_SHORT_CUTS times)
@@ -390,11 +405,15 @@ async function drop() {
   for (let n = 1; n <= SHORT_CUTS; n++) {
     const label = SHORT_CUTS > 1 ? `short cut ${n}` : 'short cut';
     if (n > 1) await sleep(3000);
-    const a = await cutFor(SHORT, reconnecting);
+    // chat: one message from each side while the first cut holds
+    let chat = null;
+    const a = await cutFor(SHORT, reconnecting, n === 1 ? async () => { await sleep(1500); chat = await writeChatDuringCut(host, viewer); } : undefined);
     asserts.check(`${label}: reconnecting on both`, reconnecting(a.tl.host) && reconnecting(a.tl.viewer), `noticed after ${a.reached} ms`);
     asserts.check(`${label}: not "dropped out" yet`, !dropped(a.tl.host) && !dropped(a.tl.viewer));
     const restoredA = await restore(a.cutAt);
-    result.steps.shortCuts.push({ heldMs: restoredA - a.cutAt, ...(await afterRestore(label, restoredA, a.before)) });
+    const after = await afterRestore(label, restoredA, a.before);
+    if (chat) result.steps.chatAcrossCut = await checkChatAfterCut(chat);
+    result.steps.shortCuts.push({ heldMs: restoredA - a.cutAt, ...after });
   }
   result.steps.shortCut = result.steps.shortCuts[0];
 
@@ -571,4 +590,4 @@ async function movie() {
 if (!env.E2E_TIMEOUT_MS) {
   config.TIMEOUT_MS = scenario === 'movie' ? (env.WATCH_DURATION_MIN ? Number(env.WATCH_DURATION_MIN) + 15 : 4 * 60) * 60_000 : 15 * 60_000;
 }
-await runScenario(scenario, { normal, simultaneous, catchup, drop, movie }[scenario]);
+await runScenario(scenario, { normal, simultaneous, catchup, drop, voice, movie }[scenario]);

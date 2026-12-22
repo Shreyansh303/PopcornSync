@@ -123,6 +123,38 @@ async function joinRoomPanel(page, room, pass, name, role) {
   await panel.getByRole('button', { name: 'Join', exact: true }).click();
 }
 
+/**
+ * The fake microphone's signal, a WAV file written at run time: speech-like (harmonics with vibrato in
+ * syllable bursts, 1.3 s talking and 0.7 s pause). Every check uses it: no real microphone is opened.
+ */
+export function writeFakeVoice(file) {
+  const rate = 48000;
+  const n = rate * 20;
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + n * 2, 4);
+  buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(1, 22); // mono
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    if (t % 2 >= 1.3) continue;
+    const f0 = 180 + 25 * Math.sin(2 * Math.PI * 5 * t) + 40 * Math.sin(2 * Math.PI * 0.3 * t);
+    let x = 0;
+    for (let h = 1; h <= 6; h++) x += Math.sin(2 * Math.PI * f0 * h * t + h) / h;
+    buf.writeInt16LE(Math.round(x * 0.2 * (0.55 + 0.45 * Math.sin(2 * Math.PI * 4 * t)) * 32767), 44 + i * 2);
+  }
+  fs.writeFileSync(file, buf);
+  return file;
+}
+
 export const muteAll = (page) => page.evaluate(() => document.querySelectorAll('video').forEach((v) => (v.muted = true)));
 export const syncPanel = (page) => page.locator('section.stream-dev .sync-panel');
 export const press = (page, name) => syncPanel(page).getByRole('button', { name, exact: true }).click();
@@ -239,7 +271,8 @@ export const lastSeek = async (page) => {
 
 /**
  * Opens the app: preview server, Chrome (muted), host page playing the test movie, viewer page watching.
- * opts.faults: inject the link-cut layer into both pages. Returns { host, viewer, context }.
+ * opts.faults: inject the link-cut layer into both pages. opts.initScripts: more scripts for both pages.
+ * opts.viewerFirst: open the viewer's page before the host's. Both pages get a fake microphone. Returns { host, viewer, context }.
  */
 export async function setup(opts = {}) {
   const { chromium } = await import('playwright-core').catch(() => die('playwright-core is not installed. Run: npm install --no-save playwright-core@1.66.1'));
@@ -257,6 +290,10 @@ export async function setup(opts = {}) {
     // (hidden or occluded), and the host is the time base.
     args: [
       '--mute-audio',
+      // Voice starts at Join: a fake microphone, granted without a prompt.
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${writeFakeVoice(path.join(config.OUT, 'fake-voice.wav'))}`,
       '--autoplay-policy=no-user-gesture-required',
       '--disable-features=WebRtcHideLocalIpsWithMdns',
       '--disable-background-timer-throttling',
@@ -267,10 +304,13 @@ export async function setup(opts = {}) {
   result.environment = { chrome: browser.version(), os: `${os.platform()} ${os.release()}` };
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   if (opts.faults) await context.addInitScript(FAULT_SCRIPT);
+  for (const script of opts.initScripts ?? []) await context.addInitScript(script);
   const relays = env.E2E_RELAYS ? `&relays=${encodeURIComponent(env.E2E_RELAYS)}` : '';
   const room = `watch-${crypto.randomBytes(6).toString('hex')}`;
   const pass = crypto.randomBytes(12).toString('hex');
   const { BASE_URL } = config;
+
+  const early = opts.viewerFirst ? await context.newPage() : null;
 
   // host: join, play the test movie (sync attaches: the host's player waits for Play)
   const host = await context.newPage();
@@ -297,7 +337,7 @@ export async function setup(opts = {}) {
   await muteAll(host);
 
   // viewer: join, start watching (joins at the host's state)
-  const viewer = await context.newPage();
+  const viewer = early ?? (await context.newPage());
   watchPage(viewer, 'viewer');
   await viewer.goto(new URL(`?movie=/__movie&tabs=0&hdr=ignore${relays}`, BASE_URL).href);
   await joinRoomPanel(viewer, room, pass, 'Viewer', 'viewer');
@@ -310,6 +350,7 @@ export async function setup(opts = {}) {
     await sleep(300);
   }
   await muteAll(viewer);
+  for (const page of [host, viewer]) await page.evaluate(() => window.popcornVoice?.setOutputMuted(true));
   await installMonitor(host);
   await installMonitor(viewer);
   return { host, viewer, context };

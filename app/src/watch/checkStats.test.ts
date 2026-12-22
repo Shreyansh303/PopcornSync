@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absStats, createAssertions, distinct, firstAfter, growth, pct, spread, toCsv } from '../../scripts/watch-stats.mjs';
+import { absStats, createAssertions, distinct, echoVerdict, firstAfter, growth, levelDb, pct, spread, spreadStats, toCsv, voiceTotals } from '../../scripts/watch-stats.mjs';
 
 describe('watch check helpers', () => {
   it('computes gap statistics on absolute values', () => {
@@ -36,5 +36,22 @@ describe('watch check helpers', () => {
     a.check('one', true);
     a.check('two', false, 'because');
     expect(a.failed()).toEqual([{ name: 'two', ok: false, detail: 'because' }]);
+  });
+
+  it('totals voice loss and concealment over intervals, weighted by packets', () => {
+    expect(voiceTotals([{ packets: 90, lossPct: 10, concealPct: 4 }, { packets: 100, lossPct: 0, concealPct: 0 }, null])).toEqual({ packets: 190, lossPct: 5, concealPct: 1.9 });
+    expect(voiceTotals([{ packets: 0, lossPct: null, concealPct: null }])).toEqual({ packets: 0, lossPct: null, concealPct: null });
+    expect(spreadStats([3, null, 1, 2])).toEqual({ p50: 2, p95: 3, max: 3 });
+  });
+
+  it('turns levels into dB and judges the echo', () => {
+    expect(levelDb([0.1, 0.1])).toEqual({ samples: 2, meanDb: -20, p95Db: -20 });
+    expect(levelDb([0]).meanDb).toBe(-127);
+    expect(levelDb([]).meanDb).toBeNull();
+    expect(echoVerdict({ floor: -60, on: -57, off: -25 })).toMatchObject({ verdict: 'pass', removedDb: 32, aboveFloorDb: 3 });
+    expect(echoVerdict({ floor: -60, on: -45, off: -25 }).verdict).toBe('partial');
+    expect(echoVerdict({ floor: -60, on: -30, off: -25 }).verdict).toBe('fail');
+    expect(echoVerdict({ floor: -60, on: -59, off: -55 }).verdict).toBe('inconclusive');
+    expect(echoVerdict({ floor: null, on: -59, off: -25 }).verdict).toBe('inconclusive');
   });
 });

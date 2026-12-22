@@ -79,3 +79,56 @@ export function distinct(events, field) {
   for (const e of events) if (out[out.length - 1] !== e[field]) out.push(e[field]);
   return out;
 }
+
+// ---- voice ------------------------------------------------------------------------------------------
+
+/** Overall packet loss and concealment (percent) from per-interval voice samples { packets, lossPct, concealPct }. */
+export function voiceTotals(intervals) {
+  let got = 0;
+  let lost = 0;
+  let concealed = 0;
+  for (const i of intervals) {
+    if (!i || !(i.packets > 0)) continue;
+    const loss = Math.min(99, i.lossPct ?? 0);
+    got += i.packets;
+    lost += (i.packets * loss) / (100 - loss);
+    concealed += i.packets * (i.concealPct ?? 0);
+  }
+  return got ? { packets: got, lossPct: round1((100 * lost) / (lost + got)), concealPct: round1(concealed / got) } : { packets: 0, lossPct: null, concealPct: null };
+}
+
+/** p50, p95 and max of the finite values, rounded to 0.1 (null without any). */
+export function spreadStats(values) {
+  const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return { p50: null, p95: null, max: null };
+  return { p50: round1(pct(v, 0.5)), p95: round1(pct(v, 0.95)), max: round1(v[v.length - 1]) };
+}
+
+/** The level of a stretch from linear amplitude samples (0..1): the mean power and the 95th percentile, in dB (floor -127). */
+export function levelDb(samples) {
+  const v = samples.filter((x) => Number.isFinite(x) && x >= 0);
+  if (!v.length) return { samples: 0, meanDb: null, p95Db: null };
+  const db = (power) => round1(Math.max(-127, 10 * Math.log10(power)));
+  const powers = v.map((x) => x * x).sort((a, b) => a - b);
+  return { samples: v.length, meanDb: db(powers.reduce((a, b) => a + b, 0) / v.length), p95Db: db(pct(powers, 0.95)) };
+}
+
+/**
+ * The echo verdict from three mean levels in dB, as received by the other side: floor (movie silent),
+ * on (movie loud, echo cancellation as shipped), off (movie loud, cancellation off: the control).
+ * - inconclusive: the control is not clearly above the floor, so there was no echo to remove;
+ * - pass: with cancellation on, the level stays within 6 dB of the room's floor;
+ * - fail: cancellation removes less than 10 dB of the control's echo;
+ * - partial: in between (some movie sound gets through).
+ * removedDb is a lower bound when the cancelled level is down at the floor.
+ */
+export function echoVerdict({ floor, on, off }) {
+  if (![floor, on, off].every(Number.isFinite)) return { verdict: 'inconclusive', why: 'a stretch gave no voice samples', removedDb: null, aboveFloorDb: null };
+  const removedDb = round1(off - Math.max(on, floor));
+  const aboveFloorDb = round1(on - floor);
+  const out = (verdict, why) => ({ verdict, why, removedDb, aboveFloorDb });
+  if (off - floor < 10) return out('inconclusive', 'the control (cancellation off) shows no clear echo: headphones on, speakers or microphone too quiet, or a noisy room');
+  if (aboveFloorDb <= 6) return out('pass', 'with echo cancellation on, the movie stays at the room’s noise floor');
+  if (removedDb < 10) return out('fail', 'the movie reaches the other side: cancellation removes less than 10 dB');
+  return out('partial', 'some of the movie reaches the other side, above the room’s noise floor');
+}

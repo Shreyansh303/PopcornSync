@@ -1251,8 +1251,9 @@ until leaving, independent of watching. Plain dev UI only (`views/VoicePanel.tsx
   own data channel, applying only offers with media lines once its channel is open. The control and
   bulk channels (pre-negotiated, ids 10 and 11) are not touched: the drop check and the unit tests show
   no change to them.
-- The host adds its track when the link comes up, the viewer 700 ms later (`viewerAttachDelayMs`), so
-  the two offers do not cross. Each side's track is one renegotiation; after that, mute, device
+- The host adds its track when the link comes up, the viewer 150 ms later (`viewerAttachDelayMs`), so
+  the two offers seldom cross (if they do, trystero settles it). Not longer: until the viewer adds its
+  own track, Chrome queues what it hears, and plays it that much late until the queue drains. Each side's track is one renegotiation; after that, mute, device
   switches and a lost microphone need none (`track.enabled`, `replaceTrack`).
 - **Mute** (button, or M when not typing in a field; a key repeat does nothing): `track.enabled =
   false`, so silence is sent (about 1 kbit/s) and the track stays on. A `voice` state message tells
@@ -1518,13 +1519,15 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   and reports what it has. Results go to `E2E_OUT` (`watch-<scenario>-summary.md` and `-report.json`; the
   normal scenario's are `watch-summary.md` and `watch-report.json`). Exit code 0 pass, 1 fail, 2 could not start.
   Shared code: `scripts/watch-lib.mjs` (harness), `scripts/watch-stats.mjs` (pure helpers, unit tested in
-  `src/watch/checkStats.test.ts`). No app code was added for these checks: the link cut is injected into the
+  `src/watch/checkStats.test.ts`; the voice and chat steps are in `scripts/watch-voice.mjs`). No app code was added for these checks: the link cut is injected into the
   pages by the script, and the throttle uses `window.popcornStreamer`, so the production build has no test hooks.
+  Both pages get a fake microphone (a speech-like WAV the script writes into `E2E_OUT`), since voice
+  starts at Join; no real microphone is opened and both ends' voice output is muted.
 
   ```sh
   npm run build
   npm install --no-save playwright-core@1.66.1
-  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [normal|simultaneous|catchup|drop|movie]
+  MOVIE_PATH=/path/to/movie.mkv node scripts/watch-check.mjs [normal|simultaneous|catchup|drop|voice|movie]
   ```
 
   | Scenario | Command | Takes | Asserts |
@@ -1532,11 +1535,32 @@ headless page is never hidden, so the hidden-host case is then not really exerci
   | normal | `node scripts/watch-check.mjs normal` | about 3 min | The viewer pauses and the host resumes (neither moves while paused, both resume); host seek to 1:00:00 and viewer seek to 0:20:00 and a rewind all resume on both; gap while playing together at most 200 ms. Reports gap p50/p95/max per stretch, seek-to-playing times (viewer: first window, appended, ready, playing), notes, counters. Needs the full movie (`WATCH_PLAY_SEC`, `WATCH_HOST_SEEK_SEC`, `WATCH_VIEWER_SEEK_SEC` lower the targets for a short clip). |
   | simultaneous | `node scripts/watch-check.mjs simultaneous` | about 3 min | 10 rounds (`WATCH_ROUNDS`) in which both pages press within 0-150 ms of each other (button clicks timed in the pages on one wall clock; the real gap is reported): play/pause on both, both seek to different spots, host pause against viewer −10 s, host toggle against viewer seek. Both pages must hold one shared state (the same digest, the same phase) within 1.5 s of the second press (`WATCH_MERGE_MS`), and play/pause rounds must also have settled by then. After each round both pages are in the same phase, both moving or both still, positions within 300 ms (150 ms when still), within 30 s (timed from the second press; a seek waits for its data); no mismatches on either page; at least one "just after" note shown. Each round's timeline (phase, moving, clock, digest per page) and seek timings are in the report. |
   | catchup | `node scripts/watch-check.mjs catchup` | about 3 min | After a far viewer seek (to 0:30:00, `WATCH_CATCHUP_SEEK_SEC`), the host's send rate is cut to 100 kB/s (`WATCH_THROTTLE_BPS`, through `popcornStreamer.room.setMaxRate`; Chrome's network emulation does not reach WebRTC). Both pages must show "Catching up" and not move; after the rate is restored both show "Back in N", resume within 0.2 s of each other, and the gap over the next 9 s (after 3 s of settling) has p95 under 50 ms. |
-  | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. `WATCH_SHORT_CUTS=N` repeats the short cut, `WATCH_DROP_LONG=0` skips the long one; each restore's way back (sync timeline and the rooms' connection logs) is in the report. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
+  | drop | `node scripts/watch-check.mjs drop` | about 4 min | The link is cut twice by closing both pages' peer connections and signaling sockets (an injected script; new sockets go to a dead local address until restored). Cut of 10 s: "Reconnecting" on both, not "dropped out"; after the restore both play again, show "Back in N", sit within 0.5 s of each other and have not jumped back. Cut of 70 s: "dropped out" on both after 50-90 s (the room gives up at 60 s) with choices offered ("Wait for ..." clicked on both), then the same checks after the restore. At the end both are linked and playing. `WATCH_SHORT_CUTS=N` repeats the short cut, `WATCH_DROP_LONG=0` skips the long one; each restore's way back (sync timeline and the rooms' connection logs) is in the report. After each restore voice is back by itself, both ways and heard. During the first short cut each side writes a chat message: not there while the link is down, then there exactly once on both and marked delivered. Console errors from the deliberately failed sockets in the cut windows are ignored; any other fails. |
+| voice | `node scripts/watch-check.mjs voice` | about 3 min | First gives voice's buffer up to 20 s (`WATCH_VOICE_SETTLE_MAX_SEC`) to come down after the link; the rows are in the report. Then 30 s (`WATCH_VOICE_SEC`) of the movie playing in sync with two far viewer seeks: voice in each direction flows and is heard, loss under 1%, concealment under 2%, buffer delay p95 under 200 ms; sync gap p95 under 50 ms. Reports jitter, send rate and dropped frames. Mute on each side: nothing is heard on the other; unmute: heard again. Then voice is made to suffer while the host sends (the viewer stops and starts watching to empty its cache; the host's ceiling is 5x the movie's average rate meanwhile): the movie's ceiling must step down, and recover to where it was within 100 s. **Injected**: loss and concealment added to what `getStats()` reports in the viewer's page. **Real**: the health messages, the monitor, the ceiling on the sender and the recovery. `WATCH_VIEWER_FIRST=1` opens the viewer's page first. |
   | movie | `node scripts/watch-check.mjs movie` | the movie's length, about 2 h 40 min for the test movie (needs the machine for that long) | Plays the whole movie, the viewer pausing for 20 s every 20 min (`WATCH_PAUSE_EVERY_MIN`) and one viewer seek 2 minutes ahead at half way. Every 5 s (`WATCH_SAMPLE_SEC`) one CSV row (`watch-movie.csv`, written as it goes): gap, positions, phases, JS heap of both pages (CDP `Runtime.getHeapUsage`, and `performance.memory`), cache bytes, windows and evictions, dropped frames, rate nudges, hard seeks, the host's planned worker recycles (read from the page when its diagnostics show it). Asserts: gap p95 under 50 ms (samples 8 s after a pause or seek on); heap of both pages grew less than 200 MB (`WATCH_HEAP_GROWTH_MB`; last third against first third, only for runs of 10 minutes or more); the cache never above its cap; the pauses and the seek resume; "Ended" on both. `WATCH_DURATION_MIN=45` plays 45 minutes, then jumps to 45 s before the end and waits for "Ended" (a 3 minute smoke run: `WATCH_DURATION_MIN=3`). |
 
-  The Mac job runs the normal and the simultaneous scenarios on the generated 60 s clip, with the targets
-  scaled down (see below).
+  `WATCH_BREAK` breaks things on purpose to show that the assertions can fail: `all`, `stuck` or `no-mic`
+  for `voice`; `no-voice`, `no-chat`, `chat-twice` or `no-cut` for `drop`.
+
+  The Mac job runs the normal, simultaneous and voice scenarios on the generated 60 s clip, with the targets
+  scaled down (see below), and the chat check.
+- **Chat** (`node scripts/chat-check.mjs`, after `npm run build`; no movie, headless, about a minute):
+  keys, pop-ups, full screen, history over a reload, a second tab, swapped roles and delete for both, each
+  person with a browser profile of their own.
+- **Echo** (`scripts/echo-check.mjs`, by hand, with the person at the laptop; **uses the real microphone
+  and speakers**, about 2 minutes): does the movie, playing out loud, reach the other side? A host page
+  with the real microphone and the movie loud, a muted viewer page that measures the voice it receives:
+  the movie silent (room noise floor), then the same scene with echo cancellation as shipped, then with it
+  off (the script replaces the sent track; no app change). Prints the three levels in dB, how much the
+  canceller removes and a verdict: pass (within 6 dB of the floor), fail (less than 10 dB removed),
+  partial, or inconclusive (the control shows no echo, for example with headphones). Nothing is recorded.
+  Instructions and a countdown come before any sound. `ECHO_AT_SEC` (60) picks the scene, `ECHO_SEC` (20)
+  the length of each stretch. `ECHO_FAKE=mic` or `ECHO_FAKE=-60,-57,-25` (tones at those levels) try the
+  script silently with a fake microphone.
+
+  ```sh
+  MOVIE_PATH=/path/to/movie.mkv node scripts/echo-check.mjs
+  ```
 - **By hand** (the two-tab run in a browser you watch): `MOVIE_PATH=... npm run preview`, host tab on
   `http://localhost:4173/?movie=/__movie&tabs=0` (join as host, **Play test movie**), viewer tab on
   `http://localhost:4173/?tabs=0` (join as viewer, **Start watching**), same room and passphrase. The
@@ -1545,8 +1569,9 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 - **Mac**: `.github/workflows/mac-app-test.yml` (manual run, or a push touching `app/`) generates a 60 s
   4K HDR10 HEVC + E-AC-3 clip with ffmpeg on `macos-15` (arm64), builds the app and runs `scripts/e2e.mjs`
   in the runner's headed Chrome, then `scripts/watch-check.mjs` normal and simultaneous (`WATCH_PLAY_SEC=10 WATCH_HOST_SEEK_SEC=40
-  WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes); their summaries and reports are in the same
-  `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
+  WATCH_VIEWER_SEEK_SEC=20 WATCH_SPAN_SEC=40`, each step at most 4 minutes), `watch-check.mjs voice`
+  (`WATCH_VOICE_SEC=25 WATCH_VOICE_SEEK_SEC=40 WATCH_VOICE_SEEK2_SEC=5`, at most 6 minutes) and `chat-check.mjs` (at
+  most 4 minutes); their summaries, reports and the chat log are in the same `mac-app-test` artifact. The spike's job (`mac-player-test.yml`) is separate and unchanged.
 
 ## Chat
 
