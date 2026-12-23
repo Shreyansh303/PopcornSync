@@ -12,10 +12,9 @@ html, body, #root { min-height: 100%; }
 .panel .owner { padding: 20px 0 4px; }
 
 .ticket { width: min(var(--ticket-width), 100%); overflow-wrap: anywhere; }
-.ticket--tall { min-height: 500px; }
 .ticket--wide { width: min(960px, 100%); }
 .ticket--plain { width: min(820px, 100%); }
-.ticket__title { white-space: pre-line; }
+.ticket__title { white-space: pre-line; text-wrap: balance; }
 .ticket__title--key { font-size: 64px; }
 .ticket__title--codec { font-size: 54px; }
 .ticket__title--tabs { font-size: 60px; }
@@ -25,11 +24,12 @@ html, body, #root { min-height: 100%; }
 .input-row > .btn { height: 50px; flex: none; }
 
 .stub-body { font-size: 14px; line-height: 1.45; }
-.stub-text { font-size: 13px; line-height: 1.4; color: var(--color-ticket-text); }
 .stub-fine { font-size: 13px; line-height: 1.45; color: var(--color-ticket-muted); }
-.stub-action { margin-top: auto; }
-.seats { display: flex; gap: 8px; }
-.seats span { width: 44px; height: 44px; border-radius: 4px; border: 2px dashed var(--color-ticket-ink); }
+/* The stub is where the button is: tear here */
+.ticket__stub--go { width: 268px; justify-content: center; }
+.ticket__body { text-wrap: balance; }
+.ticket__stub--go .btn { width: 100%; max-width: none; height: auto; min-height: 72px; padding: 10px 12px; white-space: normal; line-height: 1.1; }
+.stub-note { font-size: 17px; line-height: 1.4; text-align: center; text-wrap: balance; color: var(--color-ticket-ink); }
 .dot--hollow { background: transparent; border: 2px solid currentColor; }
 .ticket__list--steps { font-size: 14px; gap: 10px; }
 
@@ -39,15 +39,10 @@ html, body, #root { min-height: 100%; }
 .checks--ticket { color: var(--color-ticket-text); }
 .checks li.is-failed { color: var(--color-ticket-ink); font-weight: 700; }
 .key--input { font-size: 16px; letter-spacing: 0.02em; }
-.key--shown { color: var(--color-ticket-ink); font-weight: 700; overflow-wrap: break-word; }
-.warning-box { display: flex; gap: 12px; padding: 14px 16px; border: 2px solid var(--color-ticket-ink); border-radius: var(--radius-s); color: var(--color-ticket-text); font-size: 14px; line-height: 1.45; }
-.warning-box .icon { color: var(--color-ticket-ink); }
 
 /* Lobby */
 .lobby { padding: var(--space-5) 0; }
-.lobby-width, .lobby-row { width: min(var(--content-width), 100%); }
-.lobby-row, .people { flex-wrap: wrap; }
-.person { overflow-wrap: anywhere; }
+.lobby-width { width: min(var(--content-width), 100%); }
 .marquee { overflow-wrap: anywhere; }
 .marquee__title--quiet { font-size: 64px; color: var(--color-on-marquee-muted); }
 .marquee__text { font-size: 15px; line-height: 1.5; color: var(--color-on-marquee-muted); }
@@ -79,9 +74,8 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 @media (max-width: 760px) {
   .screen { padding: 20px; } /* room for the ticket's notches */
   .ticket { flex-direction: column; }
-  .ticket--tall { min-height: 0; }
   .ticket__main { padding: 24px 20px; }
-  .ticket__stub { width: auto; padding: 24px 20px; border-left: 0; border-top: var(--perforation) var(--color-ticket-ink); }
+  .ticket .ticket__stub { width: auto; padding: 24px 20px; border-left: 0; border-top: var(--perforation) var(--color-ticket-ink); }
   .ticket__stub::before, .ticket__stub::after { top: calc(var(--notch-size) / -2 - 1.5px); bottom: auto; }
   .ticket__stub::before { left: calc(var(--notch-size) / -2); }
   .ticket__stub::after { left: auto; right: calc(var(--notch-size) / -2); }
@@ -99,14 +93,14 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .dialog--share .segmented, .dialog--share .segmented span { border-color: var(--color-burgundy); }
 .dialog--share .segmented input:checked + span { background: var(--color-burgundy); color: var(--color-white); }
 .dialog__hints { display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
-.know { margin: 0; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
-.know div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; }
-.know dt { font-weight: var(--weight-bold); }
-.know dd { margin: 0; }
 .stage.marquee__inner { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 28px 40px; padding: 26px; }
 .stage__preview { flex: 3 1 420px; min-width: 0; max-width: 560px; aspect-ratio: 16 / 9; object-fit: contain; background: var(--color-black); box-shadow: 0 0 0 4px var(--color-black), 0 0 60px rgba(232,160,166,.3); }
 .stage__side { flex: 2 1 300px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
 .stage__side .marquee__title { font-size: 60px; }
+.stage__side > .quiet-btn { margin-left: -14px; }
+.stage__preview--all { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--color-text-muted); }
+.stage__preview--all .icon { width: 56px; height: 56px; }
+.long__sub { font-size: 14px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stage .segmented, .stage .segmented span { border-color: var(--color-on-marquee-muted); }
 .controls__say { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 14px; color: var(--color-text-muted); }
 
@@ -268,8 +262,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 }
 @media (max-height: 740px) and (min-width: 1000px) {
   .screen--centred { gap: 12px; padding-block: 12px 10px; }
-  .screen--centred :is(.ticket__main, .ticket__stub) { padding-block: 20px; gap: 12px; }
-  .screen--centred .ticket__title { font-size: 46px; }
 }
 /* Much room (a big monitor, or 4K without Windows' magnifying): everything a size up. */
 @media (min-width: 2200px) and (min-height: 1150px) { .screen { --ui: 1.25; } }
@@ -294,8 +286,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .lobby .marquee { padding: 14px; }
   .lobby .marquee__inner:not(.stage) { min-height: 236px; padding-block: 18px; gap: 16px; }
   .lobby .marquee__title--movie { font-size: clamp(42px, calc(2700px / var(--len)), 76px); }
-  .lobby .person { min-height: 164px; padding-block: 14px; } /* while sharing a screen */
-  .lobby .lobby-actions { gap: 10px; }
   .screen:has(> .lobby) .owner { padding-top: 6px; }
 }
 
@@ -308,8 +298,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .countdown { font-size: 44px; color: var(--color-on-marquee-accent); }
 .movie-row { flex-wrap: wrap; }
 .movie-row__actions { flex-wrap: wrap; align-items: center; }
-.lobby-actions { min-width: 240px; }
-.lobby-actions--centred { justify-content: center; }
 .fine { font-size: 13px; color: var(--color-text-subtle); }
 .screen__main--middle { display: flex; align-items: safe center; justify-content: center; }
 .empty > .icon { width: 30px; height: 30px; color: var(--color-rose); }
@@ -477,9 +465,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .room__actions { flex-wrap: wrap; gap: 4px var(--space-2); }
 .room__actions .btn--ghost:first-child { margin-left: calc(-1 * var(--space-3)); }
 .headphones { display: flex; gap: 6px; align-items: center; }
-.lobby-actions .start { display: flex; flex-wrap: wrap; gap: 12px; }
-.lobby-actions .start .btn--primary { flex: 1 1 auto; width: auto; }
-.lobby-actions .start .btn--secondary { height: var(--control-height-lg); padding: 0 var(--space-4); font-size: var(--text-sm); }
 /* The bar is short with a panel beside it: the icon says enough. */
 .beside.has-panel .rooms-btn__text { display: none; }
 /* A short screen (1280x720): less air, so that Start stays on screen.
@@ -531,8 +516,8 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .leaf::after { content: ""; position: absolute; top: 47%; height: 26%; width: 15px; border-radius: 2px; background: #b9a6a6; }
 .leaf:first-of-type::after { right: 12px; }
 .leaf:last-of-type::after { left: 12px; }
-.door__text { position: relative; z-index: 1; display: block; margin-top: 30px; }
-.door__what { display: block; min-height: 42px; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.door__text { position: relative; z-index: 1; display: block; min-height: 66px; margin-top: 30px; }
+.door__what { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; }
 .door__title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .door__when { display: block; min-height: 19px; margin-top: 4px; font-size: 13px; color: var(--color-text-subtle); }
 .door__tools { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: 4px; visibility: hidden; }
@@ -574,8 +559,8 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 [data-many] .leaf:first-of-type::after { right: 7px; }
 [data-many] .leaf:last-of-type::after { left: 7px; }
 [data-many] .door__pair::after { left: -16px; right: -16px; height: 130px; }
-[data-many] .door__text { margin-top: 20px; }
-[data-many] .door__what { min-height: 40px; font-size: 14px; }
+[data-many] .door__text { min-height: 63px; margin-top: 20px; }
+[data-many] .door__what { font-size: 14px; }
 /* Only the icons fit; the words stay for screen readers and as tooltips. */
 [data-many] .door__tools .btn { padding: 0 10px; }
 [data-many] .door__tools .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

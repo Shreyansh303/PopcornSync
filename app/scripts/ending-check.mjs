@@ -263,7 +263,6 @@ async function end() {
   check('both reach the end screen', reached, [await night(ann), await night(bo)].map((s) => s?.stage));
   check('it says they watched it together and counts the message', await says(bo, 'you watched it together') && (await says(bo, 'sent each other 1 message', 3000)));
   check('the viewer is told what was deleted, and it is', (await says(bo, 'the parts of the movie on this laptop have been deleted', 10_000)) && (await stored(bo)).length === 0, await stored(bo));
-  check('and the host is told the same of the viewer’s laptop', await says(ann, 'the parts of the movie on quillon’s laptop have been deleted', 10_000));
   check('the screens are let go', await until(async () => (await ann.evaluate(() => window.__locks)) === 0 && (await bo.evaluate(() => window.__locks)) === 0, 3000));
   await shot(ann, 'F1-end-host');
   await shot(bo, 'F2-end-viewer');

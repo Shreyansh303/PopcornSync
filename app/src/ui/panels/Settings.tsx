@@ -54,7 +54,7 @@ function You() {
 
 /** A new name is joined with again (names travel in the hello), so it is taken on Enter or leaving. */
 function Name() {
-  const { record, name, snapshot: s, onRename } = usePanels();
+  const { record, snapshot: s, onRename } = usePanels();
   const [value, setValue] = useState(record.me);
   const typed = useRef(value);
   const set = (v: string) => { typed.current = v; setValue(v); };
@@ -80,7 +80,6 @@ function Name() {
           if (e.key === 'Enter') commit();
           if (e.key === 'Escape') set(record.me); // leaving the field then changes nothing
         }} />
-      <p className="setting__desc">{t('settings.nameHint', { name })}</p>
       {felt && cleanText(value, MAX_NAME) !== record.me && <p className="setting__desc" role="status"><strong>{felt}</strong></p>}
     </div>
   );
@@ -136,13 +135,11 @@ function Sound({ voice, name }: { voice: VoiceSession; name: string }) {
             <option value="">{t('settings.default')}</option>
             {outputs.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${t('settings.output')} ${i + 1}`}</option>)}
           </select>
-          <p className="setting__desc">{t('settings.outputHint', { name })}</p>
         </div>
       )}
       <div className="setting">
         <Volume id="set-movie-volume" label={t('settings.movieVolume')} value={s.volumes.movie} onChange={(v) => voice.setMovieVolume(v)} />
         <Volume id="set-voice-volume" label={t('settings.voiceVolume', { name })} value={s.volumes.voice} onChange={(v) => voice.setVoiceVolume(v)} />
-        <p className="setting__desc">{t('settings.volumeHint', { name })}</p>
       </div>
     </>
   );
@@ -185,9 +182,6 @@ function Subtitles() {
         <div><button type="button" className="btn btn--secondary btn--sm" disabled={!night} onClick={pickSubs}>{t(file ? 'subs.another' : 'settings.subsAdd')}</button></div>
         {s.subs.problem && <p className="setting__desc" role="alert"><strong>{s.subs.problem}</strong></p>}
         {percent !== null && <p className="setting__desc">{t('settings.subsGetting', { percent })}</p>}
-        {file?.ready && s.linked && (
-          <p className="setting__desc">{t(file.from === 'you' ? 'settings.subsAddedByYou' : 'settings.subsAddedByThem', { name })}</p>
-        )}
       </div>
       <div className="setting">
         <span className="setting__title">{t('settings.subsTiming', { name })}</span>
@@ -197,9 +191,7 @@ function Subtitles() {
           <button type="button" className="icon-btn" aria-label={t('timing.later')} disabled={!file} onClick={() => night?.subs.nudge(STEP_MS)}><PanelIcon name="plus" /></button>
           <button type="button" className="btn btn--ghost btn--sm" disabled={offset === 0} onClick={() => night?.subs.resetTiming()}>{t('timing.reset')}</button>
         </div>
-        <p className="setting__desc">
-          {offset === 0 ? t('settings.subsTimingZero') : t(offset > 0 ? 'settings.subsTimingLater' : 'settings.subsTimingEarlier', { n: seconds(offset) })}
-        </p>
+        {offset !== 0 && <p className="setting__desc">{t(offset > 0 ? 'settings.subsTimingLater' : 'settings.subsTimingEarlier', { n: seconds(offset) })}</p>}
       </div>
       <div className="setting">
         <span className="setting__title" id="set-size">{t('settings.subsSize')}</span>
@@ -215,10 +207,7 @@ function Subtitles() {
       <div className="setting">
         <div className="switch-row">
           <button type="button" className="switch" role="switch" aria-checked={prefs.box} aria-labelledby="set-box" onClick={() => setPrefs({ box: !prefs.box })} />
-          <div className="switch-row__text">
-            <span id="set-box" className="switch-row__title">{t('settings.subsBox')}</span>
-            <span className="switch-row__desc">{t('settings.subsBoxHint')}</span>
-          </div>
+          <span id="set-box" className="switch-row__title">{t('settings.subsBox')}</span>
         </div>
       </div>
     </>
@@ -290,7 +279,6 @@ function Room() {
   return (
     <>
       <div className="setting">
-        <span className="setting__title">{t('settings.invite')}</span>
         <button type="button" className="btn btn--secondary" onClick={() => copy(inviteLink)}>
           <PanelIcon name={copied ? 'check' : 'copy'} />
           <span aria-live="polite">{copied ? t('created.copied') : t('settings.inviteCopy')}</span>
@@ -298,38 +286,22 @@ function Room() {
         {/* The link holds the key: it is written out only once the key is shown. */}
         {failed && !shown && <p className="setting__desc" role="alert">{t('settings.copyFailed')}</p>}
         {failed && shown && <input className="input" readOnly aria-label={t('settings.invite')} value={inviteLink} onFocus={(e) => e.target.select()} />}
-        <p className="setting__desc">{t('settings.inviteHint', { name })}</p>
-      </div>
-      <div className="setting">
-        <span className="setting__title">{t('settings.key')}</span>
         <div className="setting__row panel__key">
-          <span className="key tnum">{shown ? formatKey(record.key) : '••••-'.repeat(6) + '••••'}</span>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShown(!shown)}>
+          <span className="key tnum" aria-label={shown ? undefined : t('settings.key')}>{shown ? formatKey(record.key) : '••••-'.repeat(6) + '••••'}</span>
+          <button type="button" className="btn btn--ghost btn--sm" aria-label={t(shown ? 'settings.keyHideLabel' : 'settings.keyShowLabel')} onClick={() => setShown(!shown)}>
             <PanelIcon name="eye" size="sm" />{t(shown ? 'settings.keyHide' : 'settings.keyShow')}
           </button>
         </div>
         <p className="setting__desc">{t('settings.keyHint')}</p>
       </div>
       <div className="setting">
-        <span className="setting__title">{t('settings.chat')}</span>
-        <p className="setting__desc">{t('settings.chatCount', { count, name })}</p>
-        <div><button type="button" className="btn btn--danger btn--sm" disabled={count === 0} onClick={() => setAsking('chat')}><PanelIcon name="trash" size="sm" />{t('settings.chatDelete')}</button></div>
+        <div className="setting__row"><button type="button" className="btn btn--secondary btn--sm" onClick={() => setAsking('room')}><PanelIcon name="plus" size="sm" />{t('settings.newRoomBtn')}</button></div>
+        {/* T24: for when something is wrong. */}
+        <div className="setting__row"><CopyDetails className="btn btn--secondary btn--sm" details={() => gatherDetails(night)} /><span className="setting__desc">{t('details.hint')}</span></div>
       </div>
       <div className="setting">
-        <span className="setting__title">{t('settings.newLink')}</span>
-        <p className="setting__desc">{t('settings.newLinkHint', { name })}</p>
-        <div><button type="button" className="btn btn--danger btn--sm" onClick={() => setAsking('link')}><PanelIcon name="key" size="sm" />{t('settings.newLinkBtn')}</button></div>
-      </div>
-      <div className="setting">
-        <span className="setting__title">{t('settings.newRoom')}</span>
-        <p className="setting__desc">{t('settings.newRoomHint', { name })}</p>
-        <div><button type="button" className="btn btn--secondary btn--sm" onClick={() => setAsking('room')}><PanelIcon name="plus" size="sm" />{t('settings.newRoomBtn')}</button></div>
-      </div>
-      {/* T24: for when something is wrong. */}
-      <div className="setting">
-        <span className="setting__title">{t('details.title')}</span>
-        <p className="setting__desc">{t('details.hint')}</p>
-        <div><CopyDetails className="btn btn--secondary btn--sm" details={() => gatherDetails(night)} /></div>
+        <div className="setting__row"><button type="button" className="btn btn--danger btn--sm" onClick={() => setAsking('link')}><PanelIcon name="key" size="sm" />{t('settings.newLinkBtn')}</button><span className="setting__desc">{t('settings.newLinkHint')}</span></div>
+        <div className="setting__row"><button type="button" className="btn btn--danger btn--sm" disabled={count === 0} onClick={() => setAsking('chat')}><PanelIcon name="trash" size="sm" />{t('settings.chatDelete')}</button><span className="setting__desc">{t(count === 1 ? 'settings.chatOne' : 'settings.chatCount', { count })}</span></div>
       </div>
       <Owner />
       {asking === 'chat' && (

@@ -8,7 +8,6 @@ export function ElsewhereScreen({ name, onUse }: { name: string; onUse: () => vo
     <Centred>
       <section className="ticket ticket--plain" aria-labelledby="tabs-h">
         <div className="ticket__main">
-          <p className="ticket__eyebrow">{t('tabs.eyebrow')}</p>
           <h1 id="tabs-h" className="ticket__title ticket__title--tabs mq">{t('tabs.title')}</h1>
           <p className="ticket__body">{t('tabs.body', { name })}</p>
           <div className="actions">

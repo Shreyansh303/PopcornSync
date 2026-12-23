@@ -230,7 +230,7 @@ async function kept() {
   await press(ann, 'Show subtitles later, ]');
   await ann.keyboard.press('Enter');
   await settings(bo, 'Subtitles');
-  check('the other has the file and the timing', (await says(bo, 'Evening.en.srt')) && (await says(bo, '+0.2 s')) && (await says(bo, 'Added by Ann. Your laptop got a copy.')));
+  check('the other has the file and the timing', (await says(bo, 'Evening.en.srt')) && (await says(bo, '+0.2 s')));
   await press(bo, 'Show subtitles earlier, [');
   check('and can change the timing for both', await says(ann, '+0.1 s'));
   await tabTo(ann, 'Medium');
@@ -288,10 +288,9 @@ async function chat() {
   check('messages reach both histories', (await has(ann, ['popcorn ready', 'headphones on'])) && (await has(bo, ['popcorn ready', 'headphones on'])));
   const day = `${new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format()} ${new Date().getDate()} ${new Intl.DateTimeFormat('en-GB', { month: 'long' }).format()}, The Quiet Orchard`;
   check('under a heading with weekday, date and movie', await says(ann, day, 3000), await ann.locator('.msg-day').allInnerTexts());
-  check('saying when in the movie', await says(ann, 'In the lobby', 3000));
 
   await settings(bo, 'Room and chat');
-  check('the count is said', await says(bo, '2 messages, saved on this laptop and Ann’s.', 3000));
+  check('the count is said', await says(bo, '2 messages', 3000));
   await press(bo, 'Delete chat history');
   check('asks first, on the safe choice', (await focused(bo)) === 'Keep them' && (await says(bo, 'Delete all 2 messages?', 2000)), await focused(bo));
   await bo.keyboard.press('Escape');

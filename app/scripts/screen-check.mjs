@@ -155,7 +155,7 @@ async function showing() {
   const { ann, bo } = await room({ tone: true });
   check('both have the way in', (await says(ann, 'Your screen')) && (await says(bo, 'Choose something yourself')));
   await askToShare(ann);
-  check('the dialog asks for the picture and the movement', (await says(ann, 'Movement')) && (await says(ann, 'Those sites block sharing')));
+  check('the dialog asks for the picture and the movement', (await says(ann, 'Movement')) && (await says(ann, 'those sites block sharing')));
   await shot(ann, 'dialog');
   await ann.keyboard.press('Escape');
   check('Esc closes it, and the focus is back', await until(() => ann.evaluate(() => !document.querySelector('dialog[open]') && document.activeElement?.getAttribute('aria-label') === 'Share your screen')));
@@ -169,8 +169,8 @@ async function showing() {
   check('the voices go on, on their own connection', await until(() => bo.evaluate(() => window.popcornVoice.stats().linked)));
   // Four parts share one browser here, and a crowded line makes the picture smaller. It has to come back by itself.
   const since = Date.now();
-  check('Ann reads what Bo gets', await until(async () => /getting \d+p/.test(await text(ann))), await screen(ann));
-  check('and it is, or gets back to, the full size', await says(ann, 'Getting 1080p', 60_000), await screen(ann));
+  check('Ann reads what Bo gets', await until(async () => /\d+p, \d+ fps/.test(await text(ann))), await screen(ann));
+  check('and it is, or gets back to, the full size', await says(ann, '1080p, ', 60_000), await screen(ann));
   if (Date.now() - since > 3000) console.log(`     full size after ${Math.round((Date.now() - since) / 1000)} s`);
   await sleep(1500);
   await shot(ann, 'sharing');
@@ -294,7 +294,17 @@ async function failing() {
   const before = await lines();
   await bo.evaluate(() => window.made.filter((pc) => pc.getReceivers().some((r) => r.track.kind === 'video')).at(-1).close());
   check('a broken connection is replaced', (await until(async () => (await lines()) > before, 15_000)) && (await watching(bo)) && (await until(() => moves(bo))));
-  await ann.evaluate(() => window.popcornNight.state());
+  // All of the only screen there is: this page would be in its own small picture, over and over.
+  await button(ann, 'Stop sharing').click();
+  await is(ann, (s) => s.role === null);
+  await ann.evaluate(() => {
+    const real = MediaStreamTrack.prototype.getSettings;
+    MediaStreamTrack.prototype.getSettings = function () { return { ...real.call(this), displaySurface: 'monitor' }; };
+    Object.defineProperty(window.screen, 'isExtended', { value: false, configurable: true });
+  });
+  await share(ann);
+  check('all of the only screen: no picture of it in itself, and Bo sees it', (await says(ann, 'All of your screen')) && (await ann.locator('video.stage__preview').count()) === 0 && (await watching(bo)));
+  await shot(ann, 'all-of-it');
 }
 
 /** What arrives of a picture that moves all the time, and how late. */
@@ -345,7 +355,7 @@ const [only, size = '1080', fps = '60'] = process.argv.slice(2);
 const startedAt = Date.now();
 try {
   if (process.env.LINE) line = await startLine({ ...LINES[process.env.LINE], ...JSON.parse(process.env.LINE_SET ?? '{}') });
-  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok))) throw new Error('the preview server did not start');
   const run = only === 'numbers' ? [() => numbers(Number(size), Number(fps))] : only ? [parts[only]] : Object.values(parts);
   for (const r of await Promise.allSettled(run.map((part) => part()))) if (r.status === 'rejected') check('a part ran to the end', false, r.reason.message);

@@ -187,7 +187,7 @@ async function watch([ann, bo], name) {
 
 try {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use`);
-  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(() => fetch(base).then((r) => r.ok)))) throw new Error('the preview server did not start');
   const started = Date.now();
   const recorder = Object.keys(RECORDED).some(wanted) ? await chrome() : null;

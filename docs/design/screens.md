@@ -49,6 +49,14 @@ The states below are drawn in [lobby.html](mockups/lobby.html), from before; wha
 | Couldn't connect (no direct route, no relay) | C9 | Steps to try, retries every 30 s. |
 | Connection status, all states | C10 | Not here yet, connecting, testing, connected, slow, the long way round (relay), reconnecting, can't reach, offline. |
 
+### 3a. The other screens, after the lobby
+
+The same rule everywhere but in the player: once, and only what someone needs right now. The mockups are from before; what they say about states still counts.
+
+- **Sharing a screen and the end of the movie** stand on the lobby's one long ticket, with "Stop sharing" or the next step between the two names. The less important way out is on the board, without a box. Sharing the only screen there is shows no small picture of it, which would hold this page over and over.
+- **Making a room, the link, the invite:** the stub holds the one button. No steps, no second copy of the key: it is in the link, and in Settings.
+- **Settings, chat, the doors:** no line under a control that its name explains already. A line stays where something is shared, gets lost or can go wrong.
+
 ### 3b. The bar over the lobby and the end screen — [topbar.html](mockups/topbar.html), direction B
 
 - **The ticket in the middle**: the connection, and after the tear line the microphone and the headphones. White once the two are linked, a dashed outline until then. It keeps its size when a voice goes off.

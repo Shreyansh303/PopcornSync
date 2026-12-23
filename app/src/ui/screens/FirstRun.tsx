@@ -39,18 +39,14 @@ export function InviteScreen({ link, savedName, current, renews, onJoin, onKeep 
   };
   return (
     <Centred foot={t('invite.privacy', { name: them })}>
-      <section className="ticket ticket--tall" aria-labelledby="invite-h">
+      <section className="ticket" aria-labelledby="invite-h">
         <div className="ticket__main">
-          {them && <p className="ticket__eyebrow">{t('invite.eyebrow', { name: them })}</p>}
           <h1 id="invite-h" className="ticket__title mq">{them ? t('invite.title', { name: them }) : t('invite.noName')}</h1>
           <p className="ticket__body">{t('invite.body')}</p>
-          <form className="field" onSubmit={submit} noValidate>
+          <form id="invite" className="field" onSubmit={submit} noValidate>
             <label className="field__label" htmlFor="invite-name">{t('invite.nameLabel')}</label>
-            <div className="input-row">
-              <input id="invite-name" className="input input--ticket" value={name} maxLength={MAX_NAME} autoFocus autoComplete="nickname"
-                aria-invalid={empty} aria-describedby={[empty && 'invite-empty', current !== null && 'invite-other', 'invite-hint'].filter(Boolean).join(' ')} onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
-              <button className="btn btn--ink btn--named"><span>{t('invite.join', { name: them })}</span></button>
-            </div>
+            <input id="invite-name" className="input input--ticket" value={name} maxLength={MAX_NAME} autoFocus autoComplete="nickname"
+                aria-invalid={empty} aria-describedby={[empty && 'invite-empty', current !== null && 'invite-other'].filter(Boolean).join(' ') || undefined} onFocus={(e) => e.target.select()} onChange={(e) => { setName(e.target.value); setEmpty(false); }} />
             {empty && <FieldError id="invite-empty">{t('invite.nameEmpty', { name: them })}</FieldError>}
             {current !== null && (
               <p id="invite-other" className="replaces">
@@ -59,19 +55,11 @@ export function InviteScreen({ link, savedName, current, renews, onJoin, onKeep 
                 <button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button>
               </p>
             )}
-            <p id="invite-hint" className="field__hint">{t('invite.nameHint', { name: them })}</p>
           </form>
         </div>
-        <aside className="ticket__stub" aria-label={t('invite.stubTitle')}>
-          <p className="ticket__stub-title mq">{t('invite.stubTitle')}</p>
-          <div className="seats" aria-hidden="true"><span /><span /></div>
-          <ol className="ticket__list ticket__list--steps">
-            <li>{t('invite.step1', { name: them })}</li>
-            <li>{t('invite.step2', { name: them })}</li>
-            <li>{t('invite.step3')}</li>
-          </ol>
-          <p className="stub-text">{t('invite.maybeAbsent', { name: them })}</p>
-          {link.note && <p className="stub-fine">{t('invite.noteFrom', { name: them, note: link.note })}</p>}
+        <aside className="ticket__stub ticket__stub--go">
+          {link.note && <p className="stub-note">{t('invite.note', { note: link.note })}</p>}
+          <button form="invite" className="btn btn--ink btn--named"><span>{t('invite.join', { name: them })}</span></button>
         </aside>
       </section>
     </Centred>
@@ -91,15 +79,14 @@ export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (l
   };
   return (
     <Centred>
-      <section className="ticket ticket--tall" aria-labelledby="key-h">
+      <section className="ticket ticket--plain" aria-labelledby="key-h">
         <div className="ticket__main">
-          <p className="ticket__eyebrow">{t('key.eyebrow')}</p>
           <h1 id="key-h" className="ticket__title ticket__title--key mq">{t('key.title')}</h1>
           <p className="ticket__body">{t('key.body', { name: them })}</p>
           <form className="field" onSubmit={submit} noValidate>
             <label className="field__label" htmlFor="key-input">{t('key.label')}</label>
             <div className="input-row">
-              <input id="key-input" className="input input--ticket key key--input" value={value} autoFocus autoComplete="off" spellCheck={false}
+              <input id="key-input" className="input input--ticket key key--input" value={value} autoFocus autoComplete="off" spellCheck={false} placeholder={t('key.placeholder')}
                 aria-invalid={error !== null} aria-describedby={error ? 'key-error' : undefined} onChange={(e) => { setValue(e.target.value); setError(null); }} />
               <button className="btn btn--ink"><Big>{t('key.submit')}</Big></button>
             </div>
@@ -107,23 +94,17 @@ export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (l
             {onKeep && <p className="replaces"><button type="button" className="link-btn" onClick={onKeep}>{t('invite.keep')}</button></p>}
           </form>
         </div>
-        <aside className="ticket__stub" aria-label={t('key.stubTitle')}>
-          <p className="ticket__stub-title mq">{t('key.stubTitle')}</p>
-          <p className="stub-body">{t('key.stubBody', { name: them })}</p>
-          <p className="stub-fine">{t('key.stubHint')}</p>
-        </aside>
       </section>
     </Centred>
   );
 }
 
 /** A4: Safari or Firefox, or a phone. The page keeps the whole link, key and all. */
-export function BrowserScreen({ url, name, phone }: { url: string; name: string; phone: boolean }) {
+export function BrowserScreen({ url, phone }: { url: string; phone: boolean }) {
   return (
     <Centred>
       <section className="ticket" aria-labelledby="browser-h">
         <div className="ticket__main">
-          <p className="ticket__eyebrow">{t('browser.eyebrow', { name })}</p>
           <h1 id="browser-h" className="ticket__title mq">{t(phone ? 'phone.title' : 'browser.title')}</h1>
           <p className="ticket__body">{t(phone ? 'phone.body' : 'browser.body')}</p>
           <LinkField link={url} label={t('browser.linkLabel')} hint={t(phone ? 'phone.hint' : 'browser.hint')} copyLabel={t('browser.copy')} copiedLabel={t('browser.copied')} />
@@ -131,7 +112,6 @@ export function BrowserScreen({ url, name, phone }: { url: string; name: string;
         <aside className="ticket__stub" aria-label={t('browser.stubTitle')}>
           <p className="ticket__stub-title mq">{t('browser.stubTitle')}</p>
           <p className="stub-body">{t('browser.stubBody')}</p>
-          <p className="stub-fine">{t('browser.stubAccount')}</p>
         </aside>
       </section>
     </Centred>
@@ -150,7 +130,6 @@ export function CodecScreen({ name, check, retried, onRetry, onJoinAnyway }: { n
     <Centred>
       <section className="ticket" aria-labelledby="codec-h">
         <div className="ticket__main">
-          <p className="ticket__eyebrow">{t('codec.eyebrow', { name })}</p>
           <h1 id="codec-h" className="ticket__title ticket__title--codec mq">{t('codec.title')}</h1>
           <p className="ticket__body">{t('codec.body', { name })}</p>
           <div className="actions">

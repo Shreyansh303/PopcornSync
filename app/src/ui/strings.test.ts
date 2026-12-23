@@ -10,7 +10,7 @@ describe('strings', () => {
   });
 
   it('does not fill a placeholder that a value brings with it', () => {
-    expect(t('invite.noteFrom', { name: '{note}', note: '$& {name}' })).toBe('{note} wrote: “$& {name}”');
+    expect(t('rooms.spot', { time: '{title}', title: '$& {time}' })).toBe('Stopped at {title} in $& {time}');
   });
 
   it('holds no markup', () => {

@@ -8,7 +8,7 @@ import { parsePasted, type InviteLink } from '../link.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
-import { Big, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
+import { Big, FieldError, Owner, LongTicket, TicketEnd, useCopy } from '../parts.tsx';
 import { firstNight } from '../firstNight.ts';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
@@ -181,7 +181,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       <TopBar night={night} snapshot={s} name={name} here={present} line={full ? null : { text: status, tip, mark }}
         rooms={<RoomsButton />} chatOpen={chatOpen} onChat={() => setChatOpen(true)} onMic={onMic} />
       {night && s.screen?.role === 'sharing' ? (
-        <SharingScreen night={night} snapshot={s} name={name || t('invite.stubTitle')} />
+        <SharingScreen night={night} snapshot={s} name={name || t('name.unknown')} />
       ) : offline && s.stage === 'lobby' ? (
         <Offline name={name} onRetry={onRetry} />
       ) : noRoute && s.stage === 'lobby' ? (
@@ -241,8 +241,7 @@ function Ticket({ night, record, session, snapshot: s, inviteLink, present, take
     const done = host ? s.movie !== null && !s.checking && s.needFile === null : mine ? s.ready.you : s.ready.them;
     const not = host ? (mine && !s.checking ? 'stamp.pickMovie' : 'stamp.picking') : mine ? 'stamp.notReady' : 'stamp.gettingReady';
     return (
-      <div key={seat} role="listitem" className={`long__end long__end--${here ? (seat === 'maker' ? 'a' : 'b') : 'gone'}`}>
-        <TicketName name={mine ? t('lobby.you') : name || t('invite.stubTitle')} className="long__name" smallest={20} />
+      <TicketEnd key={seat} seat={seat} here={here} name={mine ? t('lobby.you') : name || t('name.unknown')}>
         {here ? (
           <div className="long__under">
             {!mine && s.theirDeaf && <span className="long__deaf" title={t('lobby.theirDeaf', { name })}><Icon name="headphonesOff" /><span className="sr-only">{t('lobby.theirDeaf', { name })}</span></span>}
@@ -258,15 +257,11 @@ function Ticket({ night, record, session, snapshot: s, inviteLink, present, take
         )}
         {mine && !host && done && s.stage === 'lobby' && <button type="button" className="link-btn long__undo" title={t('lobby.readyKey')} onClick={() => setReady(night, false)}>{t('lobby.notReadyBtn')}</button>}
         {!here && failed && <input className="input" readOnly aria-label={t('created.linkLabel')} value={inviteLink} onFocus={(e) => e.target.select()} />}
-      </div>
+      </TicketEnd>
     );
   };
   return (
-    <div className="long lobby-width" role="list" aria-label={t('lobby.who')}>
-      {end('maker')}
-      <div className="long__mid" role="listitem"><Go night={night} snapshot={s} name={name} takeFocus={takeFocus} /></div>
-      {end('joiner')}
-    </div>
+    <LongTicket ends={[end('maker'), end('joiner')]}><Go night={night} snapshot={s} name={name} takeFocus={takeFocus} /></LongTicket>
   );
 }
 

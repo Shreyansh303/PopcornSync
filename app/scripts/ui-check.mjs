@@ -113,7 +113,6 @@ async function makeRoom(context, me, them, note) {
   const key = (await saved(page)).key;
   keys.add(key);
   check(`${me}: the link holds the key after the #, the name and the note`, link === `${base}?ui=1#k=${key}&n=${encodeURIComponent(me)}&t=${encodeURIComponent(them)}${note ? `&m=${encodeURIComponent(note)}` : ''}`, link.replaceAll(key, '<key>'));
-  check(`${me}: the key is shown in 7 groups`, (await page.locator('.key--shown').innerText()) === formatKey(key));
   return { page, link, key };
 }
 
@@ -138,9 +137,8 @@ async function together() {
 
   const bo = await open(bosLaptop, link);
   check('the link shows the invite', await shows(bo, 'Ann saved you a seat'));
-  check('it does not claim to know whether Ann is here', await says(bo, 'If Ann isn’t here yet, come in anyway.', 2000));
   check('his name is filled in and selected', (await bo.locator('#invite-name').inputValue()) === 'Bo' && (await bo.evaluate(() => String(getSelection()))) === 'Bo');
-  check('the note is plain text', (await says(bo, `Ann wrote: “${note}”`, 2000)) && (await bo.locator('.ticket__stub b').count()) === 0);
+  check('the note is plain text', (await says(bo, `“${note}”`, 2000)) && (await bo.locator('.ticket__stub b').count()) === 0);
   await sleep(2500);
   check('looking at the invite does not show up over there', await status(ann, 'Bo isn’t here yet', 500));
   check('before Join nothing is saved', (await saved(bo)) === null);

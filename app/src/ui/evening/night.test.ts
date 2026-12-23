@@ -75,7 +75,7 @@ describe('the end of the movie', () => {
     const { w, host, viewer } = await evening();
     await finish(w, host, viewer);
     expect(viewer.s.summary).toEqual({ together: false, messages: null });
-    expect(summaryText(viewer.s)).toBe('The movie has ended. It runs 10 min.');
+    expect(summaryText(viewer.s)).toBe('10 min');
   });
 
   it('counts the messages since Start, and says nothing of them once the history was deleted', async () => {

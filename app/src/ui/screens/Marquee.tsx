@@ -7,7 +7,7 @@ import type { Night, NightSnapshot } from '../night/engine.ts';
 import { is4k, lengthWords, mbps, type Failure } from '../night/movie.ts';
 import { canPickFolder } from '../../views/pickFiles.ts';
 import { Icon } from '../icons.tsx';
-import { Big } from '../parts.tsx';
+import { Big, Quieter } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { usePanels } from '../panels/context.ts';
 import { ShareTile } from './Sharing.tsx';
@@ -86,10 +86,6 @@ function Choices({ choose, engine, night: s, name }: { choose: Choose; engine: N
     </div>
   );
 }
-
-const Quieter = ({ icon, children, ...more }: { icon: Parameters<typeof Icon>[0]['name']; children: ReactNode; onClick: () => void; disabled?: boolean; 'data-change'?: boolean }) => (
-  <button type="button" className="quiet-btn" {...more}><Icon name={icon} small /><span>{children}</span></button>
-);
 
 export interface MarqueeProps {
   night: NightSnapshot;

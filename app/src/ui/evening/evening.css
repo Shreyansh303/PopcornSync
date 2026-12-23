@@ -1,12 +1,6 @@
 /* The end of the movie, the warnings and the crash screen: what the mockups set inline. */
 .end-screen .screen__main { gap: 28px; }
 .wrap-board .marquee__title { font-size: 96px; }
-.wrap-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.wrap-actions .btn--primary { flex: 1; }
-.torn { display: flex; flex-wrap: wrap; gap: 16px; }
-.torn .person { min-height: 150px; }
-.done-note { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--color-text-muted); }
-.done-note .icon { color: var(--color-white); }
 .evening-toast { pointer-events: auto; white-space: normal; }
 .crash .empty > .icon { width: 24px; height: 24px; margin-bottom: 8px; color: var(--color-rose); }
 .crash .empty__title { font-size: 48px; }

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import logo from '../../../docs/design/brand/popcornsync-logo.svg';
 import { Icon } from './icons.tsx';
+import type { Seat } from './night/messages.ts';
 import { t } from './strings.ts';
 
 export function Brand({ large }: { large?: boolean }) {
@@ -68,6 +69,32 @@ export function TicketName({ name, className = 'person__name', smallest = SMALLE
   return <span ref={el} className={`${className} mq`}>{name}</span>;
 }
 
+/** One end of the long ticket: whose it is, and under the name what there is to say about them, if anything. */
+export function TicketEnd({ seat, name, here = true, children }: { seat: Seat; name: string; here?: boolean; children?: ReactNode }) {
+  return (
+    <div role="listitem" className={`long__end long__end--${here ? (seat === 'maker' ? 'a' : 'b') : 'gone'}`}>
+      <TicketName name={name} className="long__name" smallest={20} />
+      {children}
+    </div>
+  );
+}
+
+/** One ticket for the two of them, with the one button between. ends: who made the room first, on both laptops. */
+export function LongTicket({ ends, children }: { ends: [ReactNode, ReactNode]; children: ReactNode }) {
+  return (
+    <div className="long lobby-width" role="list" aria-label={t('lobby.who')}>
+      {ends[0]}
+      <div className="long__mid" role="listitem">{children}</div>
+      {ends[1]}
+    </div>
+  );
+}
+
+/** A button for what is less important: words and a small icon, no box. */
+export const Quieter = ({ icon, children, ...more }: { icon: Parameters<typeof Icon>[0]['name']; children: ReactNode; onClick: () => void; disabled?: boolean; 'data-change'?: boolean }) => (
+  <button type="button" className="quiet-btn" {...more}><Icon name={icon} small /><span>{children}</span></button>
+);
+
 /** The clipboard, with "Copied" for 2 s. `failed`: the browser refused. */
 export function useCopy(): { copied: boolean; failed: boolean; copy: (text: string) => void } {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -89,11 +116,11 @@ export function useCopy(): { copied: boolean; failed: boolean; copy: (text: stri
 }
 
 /** A read-only invite link with its copy button. */
-export function LinkField({ link, label, hint, copyLabel, copiedLabel }: { link: string; label: string; hint: string; copyLabel: string; copiedLabel: string }) {
+export function LinkField({ link, label, hint, copyLabel, copiedLabel }: { link: string; /** For a screen reader: the title over it says it already. */ label: string; hint: string; copyLabel: string; copiedLabel: string }) {
   const { copied, failed, copy } = useCopy();
   return (
     <div className="field">
-      <label className="field__label" htmlFor="invite-link">{label}</label>
+      <label className="sr-only" htmlFor="invite-link">{label}</label>
       <div className="input-row">
         <input id="invite-link" className="input input--ticket" readOnly value={link} onFocus={(e) => e.target.select()} />
         <button type="button" className="btn btn--ink" autoFocus onClick={() => copy(link)}>

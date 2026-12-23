@@ -30,7 +30,7 @@ function Door({ room, on, opening, onOpen, onRemove, linkOf }: { room: KnownRoom
         <span className="door__sign" title={name}><TicketName name={name} className="door__name" smallest={17} /></span>
         <span className="door__pair" aria-hidden="true"><i className="leaf" /><i className="leaf" /></span>
         <span id={`door-${room.key}`} className="door__text">
-          <span className="door__what">{spot ? <><span className="door__title">{spot.title}</span>{t('home.stopped', { time: formatTime(spot.sec) })}</> : t('home.nothing')}</span>
+          {spot && <span className="door__what"><span className="door__title">{spot.title}</span>{t('home.stopped', { time: formatTime(spot.sec) })}</span>}
           <span className="door__when">{room.usedAt > 0 && t('rooms.last', { day: dayOf(room.usedAt, Date.now()) })}</span>
         </span>
       </button>
@@ -117,7 +117,6 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
             <button type="button" className="door__go" aria-label={t('settings.newRoomBtn')} onClick={() => setAsking('new')}>
               <span className="door__sign"><TicketName name={t('home.new')} className="door__name" smallest={17} /></span>
               <span className="door__pair" aria-hidden="true"><Icon name="plus" /></span>
-              <span className="door__text"><span className="door__what">{t('home.newHint')}</span></span>
             </button>
           </li>
         </ul>

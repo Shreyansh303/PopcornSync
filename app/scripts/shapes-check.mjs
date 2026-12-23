@@ -247,7 +247,7 @@ const only = process.argv[2];
 const startedAt = Date.now();
 try {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });
+  server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok))) throw new Error('the preview server did not start');
   for (const r of await Promise.allSettled((only ? [parts[only]] : Object.values(parts)).map((part) => part()))) if (r.status === 'rejected') check('a part ran to the end', false, r.reason.message.replace(/\s+/g, ' ').slice(0, 400));
   check('no page errors', errors.length === 0, errors.slice(0, 5));

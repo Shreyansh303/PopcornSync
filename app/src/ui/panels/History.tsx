@@ -70,14 +70,12 @@ export function History() {
               <li key={g.key} className="msg-day">{g.movie ? t('history.day', { weekday: g.day, movie: g.movie }) : g.day}</li>,
               ...g.messages.map((m) => {
                 const mine = chat!.isMine(m);
+                const waiting = mine && !m.delivered && !chat!.linked;
                 return (
                   <li key={m.id} className="msg">
                     <span className={`msg__who msg__who--${mine ? (other === 'a' ? 'b' : 'a') : other}`}>{mine ? t('lobby.you') : name || t('history.them')}</span>
                     <p className="msg__text" dir="auto">{m.text}</p>
-                    <span className="msg__time">
-                      {m.at === null ? t('history.inLobby') : t('history.at', { time: formatTime(m.at) })}
-                      {mine && !m.delivered && !chat!.linked && ` · ${t('chat.notSent')}`}
-                    </span>
+                    {(m.at !== null || waiting) && <span className="msg__time">{[m.at !== null && t('history.at', { time: formatTime(m.at) }), waiting && t('chat.notSent')].filter(Boolean).join(' · ')}</span>}
                   </li>
                 );
               }),

@@ -210,11 +210,10 @@ export function DesignedApp() {
 
   const linkOf = (record: RoomRecord) => linkInto(location.origin + location.pathname, record);
   const inviteLink = saved ? linkOf(saved) : '';
-  const theirName = link?.name || saved?.them || '';
 
   return (
     <>
-      {screen === 'browser' && <BrowserScreen url={location.href} name={theirName} phone={phone} />}
+      {screen === 'browser' && <BrowserScreen url={location.href} phone={phone} />}
       {screen === 'key' && <KeyScreen key={link!.raw} link={link!} onKey={setLink} onKeep={saved && keep} />}
       {screen === 'codec' && (
         <CodecScreen name={link!.name} check={check!} retried={retried} onJoinAnyway={() => setJoinAnyway(true)}
@@ -223,7 +222,7 @@ export function DesignedApp() {
       {screen === 'invite' && <InviteScreen key={link!.key} link={link!} savedName={saved?.me || link!.you || rooms[0]?.me || ''} current={saved && saved.them} renews={renews && renews.them} onJoin={join} onKeep={keep} />}
       {screen === 'home' && <HomeScreen rooms={rooms} linkOf={linkOf} onOpen={openRoom} onRemove={remove} onNew={(next) => void make(next)} onLink={setLink} />}
       {screen === 'setup' && <SetupScreen onMake={make} />}
-      {screen === 'created' && <CreatedScreen link={inviteLink} roomKey={saved!.key} name={saved!.them} onLobby={() => setCreated(null)} />}
+      {screen === 'created' && <CreatedScreen link={inviteLink} name={saved!.them} onLobby={() => setCreated(null)} />}
       {screen === 'elsewhere' && <ElsewhereScreen name={room.peerName || saved!.them} onUse={() => session.useThisTab()} />}
       {screen === 'lobby' && (
         <NightScreen key={saved!.key} record={saved!} session={room.key === saved!.key ? room : { ...room, phase: 'idle', peerName: '', present: false }}

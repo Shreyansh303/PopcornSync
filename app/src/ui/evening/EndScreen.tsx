@@ -2,11 +2,9 @@
 // the next movie and back to the lobby, and the chat as everywhere else.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isTextField } from '../../chat/keys.ts';
-import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
-import { PanelIcon } from '../panels/icons.tsx';
-import { Big, Owner, TicketName } from '../parts.tsx';
+import { Big, LongTicket, Owner, Quieter, TicketEnd } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
 import { lengthText } from '../screens/Marquee.tsx';
@@ -68,18 +66,11 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
     : session.phase === 'reconnecting' ? ['busy', t('status.reconnecting', { name: them })]
     : ['away', t(record.role === 'maker' ? 'status.away' : 'status.offlineThem', { name: them })];
   const seen = s.summary?.together === true;
-  const ticket = (seat: Seat) => {
-    const mine = seat === s.seat;
-    return (
-      <li key={seat} className={`person person--${seat === 'maker' ? 'a' : 'b'}`}>
-        <span className="person__label">{t('lobby.admitOne')}</span>
-        <TicketName name={mine ? t('lobby.you') : them || t('invite.stubTitle')} />
-        <div className="person__stamp-row">
-          {seen && <span className={seat === 'joiner' ? 'stamp stamp--tilt-right mq' : 'stamp mq'}>{t('stamp.seen')}</span>}
-        </div>
-      </li>
-    );
-  };
+  const end = (seat: Seat) => (
+    <TicketEnd key={seat} seat={seat} name={seat === s.seat ? t('lobby.you') : them || t('name.unknown')}>
+      {seen && <div className="long__under"><span className={seat === 'joiner' ? 'stamp stamp--tilt-right mq' : 'stamp mq'}>{t('stamp.seen')}</span></div>}
+    </TicketEnd>
+  );
 
   return (
     <div className={panel ? 'beside has-panel' : 'beside'}>
@@ -90,29 +81,20 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
             <div className="marquee__inner">
               <p className="marquee__eyebrow mq">{s.movie?.title}</p>
               <h1 id="lobby-h" className="marquee__title mq">{t('end.title')}</h1>
-              <p className="marquee__meta">{summaryText(s)}</p>
+              <div className="board-row">
+                <p className="marquee__meta">{summaryText(s)}</p>
+                <div className="board-row__end">
+                  {host ? <Quieter icon="refresh" disabled={!s.canWatchAgain} onClick={() => night.watchAgain()}>{t('end.again')}</Quieter>
+                    : <Quieter icon="back" onClick={() => night.leaveEnd()}>{t('watch.backToLobby')}</Quieter>}
+                </div>
+              </div>
             </div>
           </section>
-          <div className="lobby-row">
-            <ul className="torn" aria-label={t('lobby.who')}>{ticket('maker')}{ticket('joiner')}</ul>
-            <div className="lobby-actions">
-              {!host && session.present && <p className="why">{t('end.viewerHint', { name: them })}</p>}
-              <div className="wrap-actions">
-                {host ? (
-                  <>
-                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={() => night.leaveEnd()}><Big>{t('end.another')}</Big></button>
-                    <button type="button" className="btn btn--secondary btn--lg" disabled={!s.canWatchAgain} onClick={() => night.watchAgain()}><Icon name="refresh" />{t('end.again')}</button>
-                  </>
-                ) : (
-                  <>
-                    <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={openChat}><Big>{t('end.stay')}</Big></button>
-                    <button type="button" className="btn btn--secondary btn--lg" onClick={() => night.leaveEnd()}>{t('watch.backToLobby')}</button>
-                  </>
-                )}
-              </div>
-              {s.deleted && <p className="done-note" role="status"><PanelIcon name="check" />{t(host ? 'end.deletedThem' : 'end.deletedYou', { name: them })}</p>}
-            </div>
-          </div>
+          <LongTicket ends={[end('maker'), end('joiner')]}>
+            {host ? <button ref={first} type="button" className="btn btn--ink" onClick={() => night.leaveEnd()}><Big>{t('end.another')}</Big></button>
+              : <button ref={first} type="button" className="btn btn--ink" onClick={openChat}><Big>{t('end.stay')}</Big></button>}
+          </LongTicket>
+          {s.deleted && !host && <p className="fine" role="status">{t('end.deletedYou')}</p>}
         </main>
         <Owner />
         {night.chat && panel !== 'history' && <LobbyChat chat={night.chat} seat={s.seat} name={them} open={chatOpen} onClose={() => setChatOpen(false)} />}

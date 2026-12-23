@@ -43,7 +43,7 @@ function useBehind(video: HTMLVideoElement | null): number | null {
 }
 
 export function ScreenWatch({ night, snapshot: s, name: peerName }: { night: Night; snapshot: NightSnapshot; name: string }) {
-  const name = peerName || t('invite.stubTitle');
+  const name = peerName || t('name.unknown');
   const view = s.screen!;
   const player = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);

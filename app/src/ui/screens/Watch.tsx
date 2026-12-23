@@ -40,7 +40,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
   /** Files are being dragged over the page. */
   dropping: boolean;
 }) {
-  const name = peerName || t('invite.stubTitle');
+  const name = peerName || t('name.unknown');
   const player = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);

@@ -135,7 +135,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
           {lines.reverse().map(({ p, m, mine }) => (
             <p key={p.id} className={`chat-line chat-line--${(seat === 'maker') === mine ? 'a' : 'b'}`} style={{ opacity: p.fading ? 0 : 1 }}>
               <Stub />
-              <span className="chat-line__who">{mine ? t('lobby.you') : name || t('invite.stubTitle')}</span>{' '}
+              <span className="chat-line__who">{mine ? t('lobby.you') : name || t('name.unknown')}</span>{' '}
               <span className="chat-line__text" dir="auto">{m.text}</span>
             </p>
           ))}
@@ -162,7 +162,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
           const author = mine ? seat : seat === 'maker' ? 'joiner' : 'maker';
           return (
             <p key={p.id} className={`bubble bubble--${author === 'maker' ? 'a' : 'b'}`} style={{ opacity: p.fading ? 0 : 1 }}>
-              <span className="bubble__who">{mine ? t('lobby.you') : name || t('invite.stubTitle')}</span>
+              <span className="bubble__who">{mine ? t('lobby.you') : name || t('name.unknown')}</span>
               <span className="bubble__text" dir="auto">{m.text}</span>
               {mine && !m.delivered && !chat.linked && <em className="bubble__who">{t('chat.notSent')}</em>}
             </p>

@@ -8,21 +8,15 @@ export const STRINGS = {
   'brand.owner': '© 2026 Shreyansh Jain',
 
   // Invite and first open
-  'invite.eyebrow': 'A private screening, from {name}',
   'invite.title': '{name} saved\nyou a seat',
-  'invite.body': 'Watch movies together from your two homes, in sync, and talk while you do. Nothing to install, no account.',
+  'invite.body': 'Watch movies together, in sync, and talk while you do. Nothing to install.',
   'invite.nameLabel': 'Your name',
-  'invite.nameHint': '{name} will see this name. You can change it later.',
   'invite.nameEmpty': 'Type a name for {name} to see.',
   'invite.join': 'Join {name}',
-  'invite.stubTitle': 'Admit two',
-  'invite.step1': '1. Tell {name} your name.',
-  'invite.step2': '2. {name} picks a movie.',
-  'invite.step3': '3. It plays here, in sync.',
+  'name.unknown': 'Your friend',
   // Not in microcopy.md: whether they are here can't be known before joining.
-  'invite.maybeAbsent': 'If {name} isn’t here yet, come in anyway. This tab connects as soon as {name} opens PopcornSync.',
-  'invite.privacy': 'The movie comes straight from {name}’s laptop to yours. It’s never uploaded anywhere, and the parts you’ve watched are deleted as it plays.',
-  'invite.noteFrom': '{name} wrote: “{note}”',
+  'invite.privacy': 'Movies come straight from {name}’s laptop to yours. Nothing is uploaded.',
+  'invite.note': '“{note}”',
   'invite.noName': 'Someone saved\nyou a seat',
 
   // Not in microcopy.md: a link to another room than the saved one
@@ -32,7 +26,6 @@ export const STRINGS = {
   'invite.keep': 'Not now',
 
   // Key missing or wrong
-  'key.eyebrow': 'Almost there',
   'key.title': 'This link needs\nits key',
   'key.body': 'Invite links end with a long room key. This one arrived without it, or part of it got cut off. Paste the key here, or ask {name} to send the link again.',
   'key.label': 'Room key',
@@ -43,12 +36,9 @@ export const STRINGS = {
   'key.errLong': 'That key has {n} characters too many. It should be 7 groups of 4.',
   'key.errTypo': 'One of these characters is wrong. Check it against the link, or ask {name} to send it again.',
   'key.errEmpty': 'Paste the room key here.',
-  'key.stubTitle': 'Lost key?',
-  'key.stubBody': 'Only {name} has it. Ask them to copy the invite link from Settings and send it again.',
-  'key.stubHint': 'Keys look like H7QM-2XPA-… and come at the end of the link, after #k=',
+  'key.placeholder': 'H7QM-2XPA-…',
 
   // Safari and Firefox
-  'browser.eyebrow': '{name} saved you a seat, but first',
   'browser.title': 'Open this in\nChrome',
   'browser.body': 'PopcornSync needs Chrome to play 4K HDR movies and keep the two of you in sync. Your invite is part of the link, so nothing gets lost.',
   'browser.linkLabel': 'Your invite link',
@@ -61,10 +51,8 @@ export const STRINGS = {
   'phone.hint': 'Send the link to yourself, then open it in Chrome on your laptop.',
   'browser.stubTitle': 'No Chrome?',
   'browser.stubBody': 'It’s free from google.com/chrome and takes a couple of minutes.',
-  'browser.stubAccount': 'It works on Windows and Mac, and you don’t need a Google account.',
 
   // Can't play this kind of video
-  'codec.eyebrow': '{name} saved you a seat, but first',
   'codec.title': 'This laptop can’t\nplay the movies yet',
   'codec.body': '{name}’s movies are in 4K HDR, and the Chrome on this laptop can’t play that kind of video. Updating Chrome fixes it most of the time. If it doesn’t, this laptop’s graphics may be too old, and another laptop will work.',
   'codec.retry': 'Check again',
@@ -80,43 +68,28 @@ export const STRINGS = {
   'codec.stillNo': 'Still can’t play it. Try another laptop, or join anyway for voice and chat.',
 
   // Room setup
-  'setup.eyebrow': 'Set up your room',
   'setup.title': 'A room\nfor two',
-  'setup.body': 'A private room for you and one other person. It stays the same every time, so you only do this once.',
   'setup.youLabel': 'Your name',
   'setup.themLabel': 'Who’s it for?',
   'setup.noteLabel': 'A note on the invite',
   'setup.optional': '(optional)',
   'setup.notePlaceholder': 'Popcorn’s on me. Friday at 8?',
   'setup.submit': 'Make the room',
-  'setup.stubTitle': 'How it works',
-  'setup.step1': '1. Make the room.',
-  'setup.step2': '2. Send {name} the link.',
-  'setup.step3': '3. Pick a movie on this laptop.',
-  'setup.step4': '4. It plays on both, in sync.',
-  'setup.stubNote': 'No account and no upload. The room lives in its link.',
   'setup.nameEmpty': 'Type a name for {name} to see.',
 
   // Room made
-  'created.eyebrow': 'Your room is ready',
   'created.title': 'Send {name} the link',
   'created.titleNoName': 'Send the link',
   'created.linkLabel': 'Invite link',
   'created.copy': 'Copy link',
   'created.copied': 'Copied',
   'created.copyFailed': 'Couldn’t copy. Select the link and copy it.', // not in microcopy.md
-  'created.linkHint': 'Send it in a private message, like a text. {name} opens it in Chrome and is in.',
-  'created.keyLabel': 'Room key',
-  'created.warnTitle': 'The key is the only lock on this room.',
-  'created.warnBody': 'Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, get a new link in Settings.',
-  'created.nextTitle': 'Next',
-  'created.nextBody': 'Head to the lobby and pick a movie while you wait for {name}.',
+  'created.linkHint': 'Anyone with this link can join and read your chat, so send it only to {name}.',
   'created.next': 'To the lobby',
 
   // Lobby (the parts T20 shows)
   'lobby.tonight': 'Tonight’s movie',
   'lobby.notChosen': 'Not chosen yet',
-  'lobby.admitOne': 'Admit one',
   'lobby.you': 'You',
   'lobby.copyInvite': 'Copy invite link',
   'lobby.who': 'Who’s coming',
@@ -312,7 +285,6 @@ export const STRINGS = {
   'oldLink.same': 'That’s the link to the room you’re already in. Ask {name} for the newest one.', // not in microcopy.md
 
   // Another tab (F6)
-  'tabs.eyebrow': 'One tab at a time',
   'tabs.title': 'PopcornSync is open\nin another tab',
   'tabs.body': 'Only one tab can talk to {name} at once. Switch to the other tab, or use this one instead and the other one stops.',
   'tabs.use': 'Use this tab',
@@ -320,7 +292,7 @@ export const STRINGS = {
   // New room (E7), new link
   'settings.newRoomBtn': 'Make a new room',
   'confirm.newRoom.title': 'Make a new room',
-  'confirm.newRoom.body': 'It gets its own link and its own chat. The rooms you have stay in your list.',
+  'confirm.newRoom.body': 'The rooms you have stay in your list.',
   'confirm.newRoom.cancel': 'Not now',
   'confirm.newRoom.ok': 'Make the room',
   'settings.newLinkBtn': 'Get a new link',
@@ -346,9 +318,7 @@ export const STRINGS = {
   'rooms.removeLabel': 'Remove the room with {name}',
   'home.enter': 'Go into the room with {name}',
   'home.stopped': 'Stopped at {time}',
-  'home.nothing': 'Nothing left unfinished',
   'home.new': 'New room',
-  'home.newHint': 'Make a room and send the link',
   'home.join': 'Join with a link',
   'home.joinBody': 'Paste the link you were sent. The room key alone works too.',
   'home.joinOk': 'Open the link',
@@ -366,12 +336,11 @@ export const STRINGS = {
   'history.close': 'Close chat history (Esc)',
   'history.messages': 'Messages', // not in microcopy.md
   'history.day': '{weekday}, {movie}',
-  'history.inLobby': 'In the lobby',
   'history.at': 'At {time}',
   'history.saved': 'Saved only on your two laptops.',
   'history.them': 'Them', // not in microcopy.md: their name is not known
   'history.emptyTitle': 'No messages yet',
-  'history.emptyBody': 'Say something to {name}. During the movie, press T to write without leaving the picture.',
+  'history.emptyBody': 'Say something to {name}.',
   'history.notSaved': 'Chat isn’t being saved on this laptop. Messages are kept until you close this page.', // not in microcopy.md
   'history.hidden': 'Messages from your earlier room are kept here, and hidden: this isn’t the laptop you had them with.', // not in microcopy.md
   'chat.notSent': 'Not sent. It goes when you’re connected again.',
@@ -383,7 +352,6 @@ export const STRINGS = {
   'settings.tab.storage': 'Storage',
   'settings.tab.room': 'Room and chat',
   'settings.name': 'Your name',
-  'settings.nameHint': '{name} sees this on your ticket and your messages.',
   'settings.nameFeltHost': 'A new name joins the room again, so you’ll need to choose the movie again.', // not in microcopy.md, like the next two
   'settings.nameFeltWatching': 'A new name joins the room again, so the movie stops here for a moment.',
   'settings.nameFeltReady': 'A new name joins the room again, so you’ll need to say you’re ready again.',
@@ -393,21 +361,16 @@ export const STRINGS = {
   'settings.micTest': 'Talk to see your level.',
   'settings.default': 'Default', // not in microcopy.md
   'settings.output': 'Sound comes out of',
-  'settings.outputHint': 'Headphones stop {name} hearing the movie back through your microphone.',
   'settings.movieVolume': 'Movie volume',
   'settings.voiceVolume': '{name}’s voice',
-  'settings.volumeHint': 'Separate from each other, so you can turn the movie up without {name} getting louder. ↑ and ↓ change the movie volume during the movie.',
   'settings.subsFile': 'Subtitles file, shared with {name}',
-  'settings.subsAddedByYou': 'Added by you. {name}’s laptop got a copy.',
-  'settings.subsAddedByThem': 'Added by {name}. Your laptop got a copy.',
   'settings.subsGetting': 'Getting the subtitles… {percent}%', // not in microcopy.md
   'settings.subsAdd': 'Add a subtitles file (.srt)',
   'settings.subsUse': 'Use {file}',
   'settings.subsRemove': 'Remove',
   'settings.subsTiming': 'Timing, shared with {name}',
-  'settings.subsTimingLater': 'Showing {n} s later than the file says. [ and ] change it during the movie.',
-  'settings.subsTimingEarlier': 'Showing {n} s earlier than the file says. [ and ] change it during the movie.',
-  'settings.subsTimingZero': 'As the file says. [ and ] change it during the movie.',
+  'settings.subsTimingLater': '{n} s later than the file says',
+  'settings.subsTimingEarlier': '{n} s earlier than the file says',
   'timing.earlier': 'Show subtitles earlier, [',
   'timing.later': 'Show subtitles later, ]',
   'timing.reset': 'Reset',
@@ -417,12 +380,11 @@ export const STRINGS = {
   'settings.subsSize.l': 'Large',
   'settings.subsSize.xl': 'Extra large',
   'settings.subsBox': 'Dark box behind subtitles',
-  'settings.subsBoxHint': 'Easier to read over bright scenes.',
   'settings.space': 'Space for the movie while streaming',
   'settings.spaceRecommended': '{n} GB (recommended)',
   'settings.spaceOption': '{n} GB',
-  'settings.spaceUse': 'Using {used} right now, about {minutes} minutes ahead. Watched parts are deleted as you go.',
-  'settings.spaceIdle': 'Used only while a movie streams to this laptop. Watched parts are deleted as you go.', // not in microcopy.md
+  'settings.spaceUse': 'Using {used} right now, about {minutes} minutes ahead.',
+  'settings.spaceIdle': 'Watched parts are deleted as you go.',
   'settings.spaceNext': 'Applies from the next movie.', // not in microcopy.md
   'settings.disk': 'This laptop',
   // Changed: a page can't know the disk's free space, only what Chrome would let it use.
@@ -430,19 +392,17 @@ export const STRINGS = {
   'settings.diskUnknown': 'Chrome doesn’t say how much PopcornSync is using.', // not in microcopy.md
   'settings.invite': 'Invite link',
   'settings.inviteCopy': 'Copy invite link',
-  'settings.inviteHint': 'Send it to {name} if they lost it or got a new laptop.',
   'settings.copyFailed': 'Couldn’t copy. Press Show below, then select the link here.', // not in microcopy.md
   'settings.key': 'Room key',
   'settings.keyShow': 'Show',
   'settings.keyHide': 'Hide',
-  'settings.keyHint': 'The only lock on this room. Anyone with it can join and read your chat.',
-  'settings.chat': 'Chat history',
-  'settings.chatCount': '{count} messages, saved on this laptop and {name}’s.',
+  'settings.keyShowLabel': 'Show the room key',
+  'settings.keyHideLabel': 'Hide the room key',
+  'settings.keyHint': 'Anyone with the link or the key can join and read your chat.',
+  'settings.chatCount': '{count} messages',
+  'settings.chatOne': '1 message',
   'settings.chatDelete': 'Delete chat history',
-  'settings.newLink': 'New link',
-  'settings.newLinkHint': 'For when the link got out. The old one stops working, so you’ll need to send {name} the new one.',
-  'settings.newRoom': 'Another room',
-  'settings.newRoomHint': 'For watching with someone else. This one stays in your list.',
+  'settings.newLinkHint': 'The old one stops working',
   'confirm.chat.title': 'Delete all {count} messages?',
   'confirm.chat.body': 'They’re deleted from this laptop and from {name}’s. This can’t be undone.',
   'confirm.chat.cancel': 'Keep them',
@@ -497,39 +457,28 @@ export const STRINGS = {
   'share.fps': 'Movement',
   'share.rate': '{n} fps',
   'share.picture': '{lines}, {fps} fps',
-  'share.fpsHint': '60 fps for videos and games. 30 fps for pages and photos: when the line is slow, small letters stay sharp.',
   'share.tooMuch': 'This screen is {width} × {height}. {asked}p won’t look sharper than {size}p from here.',
-  'share.soundAsk': 'Want sound too?',
-  'share.sound': 'Share a tab or your entire screen, and switch the sound on in Chrome’s window. A single app’s window may come without sound.',
-  'share.blackAsk': 'Netflix and the like',
-  'share.black': '{name} would see a black picture. Those sites block sharing.',
+  'share.sound': 'For sound, share a tab or your entire screen, and switch the sound on in Chrome’s window.',
+  'share.black': 'Netflix and the like come out black: those sites block sharing.',
   'share.cancel': 'Cancel',
   'share.choose': 'Choose what to share',
   'share.blocked': 'Chrome isn’t allowed to record this screen. On a Mac: System Settings, Privacy & Security, Screen & System Audio Recording, switch Chrome on. Then start Chrome again.',
   'share.failed': 'Chrome couldn’t start sharing that. Try again, or choose something else.',
   'share.on': 'Your screen is on',
+  'share.all': 'All of your screen',
   'share.preview': 'What {name} sees',
   'share.sees.monitor': '{name} sees your entire screen.',
   'share.sees.window': '{name} sees one window of yours.',
   'share.sees.browser': '{name} sees one tab of yours.',
   'share.sees.any': '{name} sees what you share.',
-  'share.hears': 'Its sound goes along.',
-  'share.silent': 'Its sound doesn’t go along: that is a switch in Chrome’s window.',
-  'share.go': 'Go wherever you like: your voices keep working there.',
+  'share.silent': 'Without sound. That is a switch in Chrome’s window.',
   'share.else': 'Show something else',
   'share.held.bandwidth': 'The line is slow right now, so {name} gets a softer picture.',
   'share.held.cpu': 'This laptop can’t keep up. A smaller picture or 30 fps makes it easier.',
-  'share.withSound': 'Sharing, with sound.',
-  'share.noSound': 'Sharing, without sound.',
-  'share.showing': 'Showing',
-  'share.watching': 'Watching',
-  'share.stampConnecting': 'Connecting',
-  'share.connecting': 'Here. The picture is on its way.',
-  'share.getting': 'Getting {picture}.',
-  'share.away': 'Not here right now. It goes on when they’re back.',
-  'share.keepOpen': 'Don’t close this tab: the picture goes to {name} from here.',
+  'share.connecting': 'Connecting',
+  'share.away': 'Not here right now',
+  'share.keepOpen': 'Keep this tab open: the picture goes to {name} from here.',
   'share.stop': 'Stop sharing',
-  'share.stopHint': '“Stop sharing” in Chrome’s own bar does the same.',
   'live.title': '{name}’s screen',
   'live.coming': '{name}’s screen is on its way…',
   'live.waiting': 'The connection to {name} dropped. Their screen comes back with it.',
@@ -605,12 +554,10 @@ export const STRINGS = {
   'end.summary': 'You watched it together, {length}, and sent each other {count} messages.',
   'end.summaryOne': 'You watched it together, {length}, and sent each other 1 message.', // not in microcopy.md
   'end.summaryNoChat': 'You watched it together, {length}.',
-  'end.summaryAlone': 'The movie has ended. It runs {length}.', // not in microcopy.md: "together" is said only when it was seen
+  'end.summaryAlone': '{length}',
   'end.another': 'Pick another movie',
   'end.again': 'Watch again',
-  'end.deletedThem': 'The parts of the movie on {name}’s laptop have been deleted.',
   'end.deletedYou': 'The parts of the movie on this laptop have been deleted.',
-  'end.viewerHint': '{name} can pick another movie or play this one again. You’ll see it here.',
   'end.stay': 'Stay and talk',
   'stamp.seen': 'Seen',
 
@@ -638,8 +585,7 @@ export const STRINGS = {
   'crash.copied': 'Details copied. They don’t include your chat or names.',
   'crash.copyFailed': 'Couldn’t copy. Select the text below and copy it.', // not in microcopy.md
   'crash.details': 'Details', // not in microcopy.md
-  'details.title': 'Something not working?', // not in microcopy.md
-  'details.hint': 'A technical report for whoever looks after this site. It has no chat, names, movie name or room key.', // not in microcopy.md
+  'details.hint': 'For when something is wrong. No chat, names or room key in it.',
 
 } as const;
 

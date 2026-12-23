@@ -28,7 +28,7 @@ for (const movie of process.argv.slice(2)) {
   let browser = null;
   try {
     if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use`);
-    server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore', env: { ...process.env, MOVIE_PATH: movie } });
+    server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore', env: { ...process.env, MOVIE_PATH: movie } });
     for (let i = 0; i < 60 && !(await fetch(base).then((r) => r.ok, () => false)); i++) await sleep(250);
     browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: process.env.E2E_HEADLESS === '1', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
     const page = await browser.newPage({ viewport: { width: 960, height: 700 } });

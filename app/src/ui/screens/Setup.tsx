@@ -1,7 +1,5 @@
 // Making the room, once: B1 and B2.
 import { useState, type FormEvent } from 'react';
-import { Icon } from '../icons.tsx';
-import { formatKey } from '../key.ts';
 import { Big, Centred, FieldError, LinkField } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from '../text.ts';
@@ -24,10 +22,8 @@ export function SetupScreen({ onMake }: { onMake: (room: NewRoom) => void }) {
   return (
     <Centred>
       <section className="ticket" aria-labelledby="setup-h">
-        <form className="ticket__main" onSubmit={submit} noValidate>
-          <p className="ticket__eyebrow">{t('setup.eyebrow')}</p>
+        <form id="setup" className="ticket__main" onSubmit={submit} noValidate>
           <h1 id="setup-h" className="ticket__title mq">{t('setup.title')}</h1>
-          <p className="ticket__body">{t('setup.body')}</p>
           <div className="pair">
             <div className="field">
               <label className="field__label" htmlFor="setup-you">{t('setup.youLabel')}</label>
@@ -44,44 +40,25 @@ export function SetupScreen({ onMake }: { onMake: (room: NewRoom) => void }) {
             <label className="field__label" htmlFor="setup-note">{t('setup.noteLabel')} {optional}</label>
             <input id="setup-note" className="input input--ticket" value={note} maxLength={MAX_NOTE} autoComplete="off" placeholder={t('setup.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <div><button className="btn btn--ink btn--lg"><Big>{t('setup.submit')}</Big></button></div>
         </form>
-        <aside className="ticket__stub" aria-label={t('setup.stubTitle')}>
-          <p className="ticket__stub-title mq">{t('setup.stubTitle')}</p>
-          <ol className="ticket__list ticket__list--steps">
-            <li>{t('setup.step1')}</li>
-            <li>{t('setup.step2', { name })}</li>
-            <li>{t('setup.step3')}</li>
-            <li>{t('setup.step4')}</li>
-          </ol>
-          <p className="stub-fine">{t('setup.stubNote')}</p>
+        <aside className="ticket__stub ticket__stub--go">
+          <button form="setup" className="btn btn--ink"><Big>{t('setup.submit')}</Big></button>
         </aside>
       </section>
     </Centred>
   );
 }
 
-export function CreatedScreen({ link, roomKey, name, onLobby }: { link: string; roomKey: string; name: string; onLobby: () => void }) {
+export function CreatedScreen({ link, name, onLobby }: { link: string; name: string; onLobby: () => void }) {
   return (
     <Centred>
       <section className="ticket ticket--wide" aria-labelledby="created-h">
         <div className="ticket__main">
-          <p className="ticket__eyebrow">{t('created.eyebrow')}</p>
           <h1 id="created-h" className="ticket__title ticket__title--key mq">{name ? t('created.title', { name }) : t('created.titleNoName')}</h1>
           <LinkField link={link} label={t('created.linkLabel')} hint={t('created.linkHint', { name })} copyLabel={t('created.copy')} copiedLabel={t('created.copied')} />
-          <div className="field">
-            <span className="field__label">{t('created.keyLabel')}</span>
-            <p className="key key--shown">{formatKey(roomKey)}</p>
-          </div>
-          <div className="warning-box">
-            <Icon name="lock" />
-            <p><strong>{t('created.warnTitle')}</strong> {t('created.warnBody', { name })}</p>
-          </div>
         </div>
-        <aside className="ticket__stub" aria-label={t('created.nextTitle')}>
-          <p className="ticket__stub-title mq">{t('created.nextTitle')}</p>
-          <p className="stub-body">{t('created.nextBody', { name })}</p>
-          <button type="button" className="btn btn--ink stub-action" onClick={onLobby}><Big>{t('created.next')}</Big></button>
+        <aside className="ticket__stub ticket__stub--go">
+          <button type="button" className="btn btn--ink" onClick={onLobby}><Big>{t('created.next')}</Big></button>
         </aside>
       </section>
     </Centred>

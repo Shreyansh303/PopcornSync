@@ -27,46 +27,39 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 
 | Key | String |
 |---|---|
-| invite.eyebrow | A private screening, from {name} |
 | invite.title | {name} saved you a seat |
-| invite.body | Watch movies together from your two homes, in sync, and talk while you do. Nothing to install, no account. |
+| invite.body | Watch movies together, in sync, and talk while you do. Nothing to install. |
 | invite.nameLabel | Your name |
-| invite.nameHint | {name} will see this name. You can change it later. |
 | invite.nameEmpty | Type a name for {name} to see. |
 | invite.join | Join {name} |
+| invite.note | “{note}” (over Join, when there is one) |
+| name.unknown | Your friend (as a name, while theirs is not known) |
 | invite.joinWait | Join and wait |
-| invite.stubTitle | Admit two |
 | invite.present | {name} is here now |
 | invite.absent | {name} isn’t here right now |
 | invite.absentBody | Come in anyway. This tab connects as soon as {name} opens PopcornSync. |
-| invite.steps | 1. Tell {name} your name. 2. {name} picks a movie. 3. It plays here, in sync. |
-| invite.privacy | The movie comes straight from {name}’s laptop to yours. It’s never uploaded anywhere, and the parts you’ve watched are deleted as it plays. |
-| invite.noteFrom | {name} wrote: “{note}” (shown on the stub when the invite has a note) |
+| invite.privacy | Movies come straight from {name}’s laptop to yours. Nothing is uploaded. |
 | invite.noName | Someone saved you a seat (when the link has no inviter name) |
 
 ### Key missing or wrong
 
 | Key | String |
 |---|---|
-| key.eyebrow | Almost there |
 | key.title | This link needs its key |
 | key.body | Invite links end with a long room key. This one arrived without it, or part of it got cut off. Paste the key here, or ask {name} to send the link again. |
 | key.label | Room key |
+| key.placeholder | H7QM-2XPA-… |
 | key.submit | Open the room |
 | key.errShort | That key is one character short. It should be 7 groups of 4. |
 | key.errShortMany | That key is {n} characters short. It should be 7 groups of 4. |
 | key.errLong | That key has {n} characters too many. It should be 7 groups of 4. |
 | key.errTypo | One of these characters is wrong. Check it against the link, or ask {name} to send it again. |
 | key.errEmpty | Paste the room key here. |
-| key.stubTitle | Lost key? |
-| key.stubBody | Only {name} has it. Ask them to copy the invite link from Settings and send it again. |
-| key.stubHint | Keys look like H7QM-2XPA-… and come at the end of the link, after #k= |
 
 ### Safari and Firefox
 
 | Key | String |
 |---|---|
-| browser.eyebrow | {name} saved you a seat, but first |
 | browser.title | Open this in Chrome |
 | browser.body | PopcornSync needs Chrome to play 4K HDR movies and keep the two of you in sync. Your invite is part of the link, so nothing gets lost. |
 | browser.linkLabel | Your invite link |
@@ -75,13 +68,11 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | browser.hint | Then open Chrome on this laptop and paste it into the address bar. |
 | browser.stubTitle | No Chrome? |
 | browser.stubBody | It’s free from google.com/chrome and takes a couple of minutes. |
-| browser.stubAccount | It works on Windows and Mac, and you don’t need a Google account. |
 
 ### Can't play this kind of video
 
 | Key | String |
 |---|---|
-| codec.eyebrow | {name} saved you a seat, but first |
 | codec.title | This laptop can’t play the movies yet |
 | codec.body | {name}’s movies are in 4K HDR, and the Chrome on this laptop can’t play that kind of video. Updating Chrome fixes it most of the time. If it doesn’t, this laptop’s graphics may be too old, and another laptop will work. |
 | codec.retry | Check again |
@@ -98,28 +89,17 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 
 | Key | String |
 |---|---|
-| setup.eyebrow | Set up your room |
 | setup.title | A room for two |
-| setup.body | A private room for you and one other person. It stays the same every time, so you only do this once. |
 | setup.youLabel | Your name |
 | setup.themLabel | Who’s it for? (optional) |
 | setup.noteLabel | A note on the invite (optional) |
 | setup.notePlaceholder | Popcorn’s on me. Friday at 8? |
 | setup.submit | Make the room |
-| setup.stubTitle | How it works |
-| setup.steps | 1. Make the room. 2. Send {name} the link. 3. Pick a movie on this laptop. 4. It plays on both, in sync. |
-| setup.stubNote | No account and no upload. The room lives in its link. |
-| created.eyebrow | Your room is ready |
 | created.title | Send {name} the link (or "Send the link" with no name) |
 | created.linkLabel | Invite link |
 | created.copy | Copy link |
 | created.copied | Copied |
-| created.linkHint | Send it in a private message, like a text. {name} opens it in Chrome and is in. |
-| created.keyLabel | Room key |
-| created.warnTitle | The key is the only lock on this room. |
-| created.warnBody | Anyone who has it can join, watch with you and read your chat. Share it only with {name}. If it ever gets out, get a new link in Settings. |
-| created.nextTitle | Next |
-| created.nextBody | Head to the lobby and pick a movie while you wait for {name}. |
+| created.linkHint | Anyone with this link can join and read your chat, so send it only to {name}. |
 | created.next | To the lobby |
 
 ## Lobby
@@ -142,7 +122,6 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.checking | Checking the movie… |
 | lobby.choosing | {name} is choosing |
 | lobby.chooseYourself | Choose something yourself |
-| lobby.admitOne | Admit one (while sharing a screen, and at the end) |
 | lobby.copyInvite | Copy invite link |
 | lobby.headphonesTip | Best with headphones on, both of you. (until the first movie) |
 | stamp.ready | Ready |
@@ -359,39 +338,28 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | share.fps | Movement |
 | share.rate | {n} fps |
 | share.picture | {lines}, {fps} fps |
-| share.fpsHint | 60 fps for videos and games. 30 fps for pages and photos: when the line is slow, small letters stay sharp. |
 | share.tooMuch | This screen is {width} × {height}. {asked}p won’t look sharper than {size}p from here. |
-| share.soundAsk | Want sound too? |
-| share.sound | Share a tab or your entire screen, and switch the sound on in Chrome’s window. A single app’s window may come without sound. |
-| share.blackAsk | Netflix and the like |
-| share.black | {name} would see a black picture. Those sites block sharing. |
+| share.sound | For sound, share a tab or your entire screen, and switch the sound on in Chrome’s window. |
+| share.black | Netflix and the like come out black: those sites block sharing. |
 | share.cancel | Cancel |
 | share.choose | Choose what to share |
 | share.blocked | Chrome isn’t allowed to record this screen. On a Mac: System Settings, Privacy & Security, Screen & System Audio Recording, switch Chrome on. Then start Chrome again. |
 | share.failed | Chrome couldn’t start sharing that. Try again, or choose something else. |
 | share.on | Your screen is on |
+| share.all | All of your screen (instead of the small picture, when it is the only screen: this page would be in it) |
 | share.preview | What {name} sees |
 | share.sees.monitor | {name} sees your entire screen. |
 | share.sees.window | {name} sees one window of yours. |
 | share.sees.browser | {name} sees one tab of yours. |
 | share.sees.any | {name} sees what you share. |
-| share.hears | Its sound goes along. |
-| share.silent | Its sound doesn’t go along: that is a switch in Chrome’s window. |
-| share.go | Go wherever you like: your voices keep working there. |
+| share.silent | Without sound. That is a switch in Chrome’s window. |
 | share.else | Show something else |
 | share.held.bandwidth | The line is slow right now, so {name} gets a softer picture. |
 | share.held.cpu | This laptop can’t keep up. A smaller picture or 30 fps makes it easier. |
-| share.withSound | Sharing, with sound. |
-| share.noSound | Sharing, without sound. |
-| share.showing | Showing |
-| share.watching | Watching |
-| share.stampConnecting | Connecting |
-| share.connecting | Here. The picture is on its way. |
-| share.getting | Getting {picture}. |
-| share.away | Not here right now. It goes on when they’re back. |
-| share.keepOpen | Don’t close this tab: the picture goes to {name} from here. |
+| share.connecting | Connecting |
+| share.away | Not here right now |
+| share.keepOpen | Keep this tab open: the picture goes to {name} from here. |
 | share.stop | Stop sharing |
-| share.stopHint | “Stop sharing” in Chrome’s own bar does the same. |
 | live.title | {name}’s screen |
 | live.coming | {name}’s screen is on its way… |
 | live.waiting | The connection to {name} dropped. Their screen comes back with it. |
@@ -558,11 +526,10 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | history.title | Chat |
 | history.close | Close chat history (Esc) |
 | history.day | {weekday}, {movie} |
-| history.inLobby | In the lobby |
 | history.at | At {time} |
 | history.saved | Saved only on your two laptops. |
 | history.emptyTitle | No messages yet |
-| history.emptyBody | Say something to {name}. During the movie, press T to write without leaving the picture. |
+| history.emptyBody | Say something to {name}. |
 
 ## Settings
 
@@ -575,15 +542,12 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.tab.storage | Storage |
 | settings.tab.room | Room and chat |
 | settings.name | Your name |
-| settings.nameHint | {name} sees this on your ticket and your messages. |
 | settings.mic | Microphone |
 | settings.micLevel | Your level |
 | settings.micTest | Talk to see your level. |
 | settings.output | Sound comes out of |
-| settings.outputHint | Headphones stop {name} hearing the movie back through your microphone. |
 | settings.movieVolume | Movie volume |
 | settings.voiceVolume | {name}’s voice |
-| settings.volumeHint | Separate from each other, so you can turn the movie up without {name} getting louder. ↑ and ↓ change the movie volume during the movie. |
 | settings.subsFile | Subtitles file, shared with {name} |
 | settings.subsAddedBy | Added by {who}. {other}’s laptop got a copy. |
 | settings.subsAdd | Add a subtitles file (.srt) |
@@ -594,10 +558,9 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.subsSize | Size, just for you |
 | settings.subsSize.s / m / l / xl | Small / Medium / Large / Extra large |
 | settings.subsBox | Dark box behind subtitles |
-| settings.subsBoxHint | Easier to read over bright scenes. |
 | settings.space | Space for the movie while streaming |
 | settings.spaceOption | 1 GB (recommended) / 2 GB / 5 GB |
-| settings.spaceUse | Using {used} right now, about {minutes} minutes ahead. Watched parts are deleted as you go. |
+| settings.spaceUse | Using {used} right now, about {minutes} minutes ahead. |
 | settings.saved | Movies sent ahead |
 | settings.savedNone | None. Movies sent ahead show up here. |
 | settings.savedDelete | Delete |
@@ -610,26 +573,24 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.diskValue | {free} free. PopcornSync is using {used}. |
 | settings.invite | Invite link |
 | settings.inviteCopy | Copy invite link |
-| settings.inviteHint | Send it to {name} if they lost it or got a new laptop. |
 | settings.key | Room key |
 | settings.keyShow | Show |
+| settings.keyShowLabel | Show the room key (its accessible name) |
+| settings.keyHideLabel | Hide the room key (its accessible name) |
 | settings.keyHide | Hide |
-| settings.keyHint | The only lock on this room. Anyone with it can join and read your chat. |
-| settings.chat | Chat history |
-| settings.chatCount | {count} messages, saved on this laptop and {name}’s. |
+| settings.keyHint | Anyone with the link or the key can join and read your chat. |
+| settings.chatCount | {count} messages |
+| settings.chatOne | 1 message |
 | settings.chatDelete | Delete chat history |
-| settings.newLink | New link |
-| settings.newLinkHint | For when the link got out. The old one stops working, so you’ll need to send {name} the new one. |
+| settings.newLinkHint | The old one stops working |
 | settings.newLinkBtn | Get a new link |
 | confirm.newLink.title | Get a new link? |
 | confirm.newLink.body | {name}’s link stops working right away, and they’ll be disconnected if they’re here. You’ll get a new link to send them. Your chat history stays. |
 | confirm.newLink.keep | Keep this link |
 | confirm.newLink.ok | Get a new link |
-| settings.newRoom | Another room |
-| settings.newRoomHint | For watching with someone else. This one stays in your list. |
 | settings.newRoomBtn | Make a new room |
 | confirm.newRoom.title | Make a new room |
-| confirm.newRoom.body | It gets its own link and its own chat. The rooms you have stay in your list. |
+| confirm.newRoom.body | The rooms you have stay in your list. |
 | (fields) | The first room's three, with your own name filled in: setup.youLabel, setup.themLabel, setup.noteLabel |
 | confirm.newRoom.cancel | Not now |
 | confirm.newRoom.ok | Make the room |
@@ -645,9 +606,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | rooms.remove | Remove |
 | home.enter | Go into the room with {name} (for screen readers) |
 | home.stopped | Stopped at {time} |
-| home.nothing | Nothing left unfinished |
 | home.new | New room |
-| home.newHint | Make a room and send the link |
 | home.join | Join with a link |
 | home.joinBody | Paste the link you were sent. The room key alone works too. |
 | home.joinOk | Open the link |
@@ -676,11 +635,9 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | end.another | Pick another movie |
 | end.again | Watch again |
 | end.credits | Back to the credits |
-| end.deletedThem | The parts of the movie on {name}’s laptop have been deleted. |
 | end.deletedYou | The parts of the movie on this laptop have been deleted. |
 | end.savedDeleted | The saved copy ({size}) was deleted from this laptop. |
 | end.savedKept | The saved copy ({size}) is kept on this laptop. Delete it any time in Settings. |
-| end.viewerHint | {name} can pick another movie or play this one again. You’ll see it here. |
 | end.stay | Stay and talk |
 | end.leave | Leave |
 
@@ -697,7 +654,6 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | oldLink.title | {name} says they’re online but you can’t see each other? |
 | oldLink.body | The link may be from an old room. Ask {name} to copy the invite link from Settings and send it again. |
 | oldLink.paste | Paste a new link |
-| tabs.eyebrow | One tab at a time |
 | tabs.title | PopcornSync is open in another tab |
 | tabs.body | Only one tab can talk to {name} at once. Switch to the other tab, or use this one instead and the other one stops. |
 | tabs.use | Use this tab |

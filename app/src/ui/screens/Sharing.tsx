@@ -5,7 +5,7 @@ import type { Reading, ScreenView } from '../../screen/session.ts';
 import { RATES, scaleFor, SIZES, type Quality } from '../../screen/quality.ts';
 import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
-import { Big, TicketName } from '../parts.tsx';
+import { Big, LongTicket, Quieter, TicketEnd } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { linesOf, pictureWords, useReading } from '../watch/live.ts';
 
@@ -41,7 +41,7 @@ function TooMuch({ q }: { q: Quality }) {
   return <p>{t('share.tooMuch', { width, height, size: smaller, asked: q.size })}</p>;
 }
 
-function ShareDialog({ night, view, name, onClose }: { night: Night; view: ScreenView; name: string; onClose: () => void }) {
+function ShareDialog({ night, view, onClose }: { night: Night; view: ScreenView; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [quality, setQuality] = useState(view.quality);
   useLayoutEffect(() => {
@@ -57,13 +57,10 @@ function ShareDialog({ night, view, name, onClose }: { night: Night; view: Scree
       <h2 id="share-h" className="dialog__title mq">{t('share.title')}</h2>
       <QualityPick id="ask" value={quality} onChange={setQuality} />
       <div className="dialog__hints">
-        <p>{t('share.fpsHint')}</p>
         <TooMuch q={quality} />
+        <p>{t('share.sound')}</p>
+        <p>{t('share.black')}</p>
       </div>
-      <dl className="know">
-        <div><dt>{t('share.soundAsk')}</dt><dd>{t('share.sound')}</dd></div>
-        <div><dt>{t('share.blackAsk')}</dt><dd>{t('share.black', { name })}</dd></div>
-      </dl>
       {view.problem && <p className="field__error" role="alert">{t(`share.${view.problem}`)}</p>}
       <div className="dialog__actions">
         <button type="button" className="btn btn--ink-outline" onClick={onClose}>{t('share.cancel')}</button>
@@ -84,10 +81,13 @@ export function ShareTile({ night, snapshot: s, name }: { night: Night | null; s
         night.screen!.clear();
         setAsking(true);
       }}><Icon name="screen" /><span>{t('share.tile')}</span></button>
-      {asking && <ShareDialog night={night} view={view} name={name} onClose={() => setAsking(false)} />}
+      {asking && <ShareDialog night={night} view={view} onClose={() => setAsking(false)} />}
     </>
   );
 }
+
+/** Its only screen, all of it: a small picture of that shows this page, with the picture in it, with the picture in it. */
+const mirrors = (view: ScreenView) => view.surface === 'monitor' && (window.screen as Screen & { isExtended?: boolean }).isExtended === false;
 
 /** This laptop's screen as it goes out, small and without sound. */
 function Preview({ night, version, label }: { night: Night; version: number; label: string }) {
@@ -118,54 +118,37 @@ export function SharingScreen({ night, snapshot: s, name }: { night: Night; snap
   const view = s.screen!;
   const reading = useReading(night);
   const held = useHeldBack(view.live ? reading : null);
-  const what = view.surface ?? 'any';
   const maker = s.seat === 'maker';
   const stop = useRef<HTMLButtonElement>(null);
   useEffect(() => stop.current?.focus({ preventScroll: true }), []);
 
-  const you = (
-    <li key="you" className={`person person--${maker ? 'a' : 'b'}`}>
-      <span className="person__label">{t('lobby.admitOne')}</span>
-      <TicketName name={t('lobby.you')} />
-      <span className="person__sub">{t(view.sound ? 'share.withSound' : 'share.noSound')}</span>
-      <div className="person__stamp-row"><span className={`stamp mq is-landing${maker ? '' : ' stamp--tilt-right'}`}>{t('share.showing')}</span></div>
-    </li>
-  );
+  const you = <TicketEnd key="you" seat={maker ? 'maker' : 'joiner'} name={t('lobby.you')} />;
   const them = (
-    <li key="them" className={s.linked ? `person person--${maker ? 'b' : 'a'}` : 'person person--empty'}>
-      <span className="person__label">{t('lobby.admitOne')}</span>
-      <TicketName name={name} />
-      <span className="person__sub">{!s.linked ? t('share.away') : view.live && reading && linesOf(reading) > 0 ? t('share.getting', { picture: pictureWords(reading) }) : t('share.connecting')}</span>
-      {s.linked && (
-        <div className="person__stamp-row">
-          {view.live ? <span className={`stamp mq is-landing${maker ? ' stamp--tilt-right' : ''}`}>{t('share.watching')}</span> : <span className="stamp stamp--pending mq">{t('share.stampConnecting')}</span>}
-        </div>
-      )}
-    </li>
+    <TicketEnd key="them" seat={maker ? 'joiner' : 'maker'} name={name} here={s.linked}>
+      <span className="long__sub">{!s.linked ? t('share.away') : view.live && reading && linesOf(reading) > 0 ? pictureWords(reading) : t('share.connecting')}</span>
+    </TicketEnd>
   );
   return (
     <main className="screen__main lobby">
       <section className="marquee lobby-width" aria-labelledby="lobby-h">
         <div className="marquee__inner stage">
-          <Preview night={night} version={view.version} label={t('share.preview', { name })} />
+          {mirrors(view) ? <div className="stage__preview stage__preview--all"><Icon name="screen" /><span>{t('share.all')}</span></div>
+            : <Preview night={night} version={view.version} label={t('share.preview', { name })} />}
           <div className="stage__side">
             <h1 id="lobby-h" className="marquee__title mq">{t('share.on')}</h1>
-            <p className="marquee__text">{t(`share.sees.${what}`, { name })} {t(view.sound ? 'share.hears' : 'share.silent')} {t('share.go')}</p>
+            <p className="sr-only">{t(`share.sees.${view.surface ?? 'any'}`, { name })}</p>
             <QualityPick id="live" value={view.quality} onChange={(q) => night.screen?.setQuality(q)} />
+            {!view.sound && <p className="marquee__text">{t('share.silent')}</p>}
             {held && <p className="marquee__text" role="status">{t(`share.held.${held}`, { name })}</p>}
             {view.problem && <p className="marquee__text" role="alert">{t(`share.${view.problem}`)}</p>}
-            <button type="button" className="link-btn" disabled={view.picking} onClick={() => void night.screen?.start()}>{t('share.else')}</button>
+            <Quieter icon="screen" disabled={view.picking} onClick={() => void night.screen?.start()}>{t('share.else')}</Quieter>
           </div>
         </div>
       </section>
-      <div className="lobby-row">
-        <ul className="people" aria-label={t('lobby.who')}>{maker ? [you, them] : [them, you]}</ul>
-        <div className="lobby-actions">
-          <p className="why">{t('share.keepOpen', { name })}</p>
-          <button ref={stop} type="button" className="btn btn--primary btn--lg" onClick={() => night.screen?.end()}><Big>{t('share.stop')}</Big></button>
-          <p className="fine">{t('share.stopHint')}</p>
-        </div>
-      </div>
+      <LongTicket ends={maker ? [you, them] : [them, you]}>
+        <button ref={stop} type="button" className="btn btn--ink" onClick={() => night.screen?.end()}><Big>{t('share.stop')}</Big></button>
+      </LongTicket>
+      <p className="fine">{t('share.keepOpen', { name })}</p>
     </main>
   );
 }
