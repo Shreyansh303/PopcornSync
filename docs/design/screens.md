@@ -78,7 +78,7 @@ The same rule everywhere but in the player: once, and only what someone needs ri
 | Jump note | D7 | "Jumped back to 1:02:40 from 1:12:03". |
 | Both paused, catching up | D8 | Who's waiting, progress ring, a way out after 10 s. |
 | Resume countdown | D9 | "Back in 2". |
-| Subtitles and their timing, shared | D10 | The one subtitles button turns the control bar into the subtitles bar: the files of this movie, with a check on the one in use, and "Add another" (for both), the switch (just for you) and the timing (for both). |
+| Subtitles and their timing, shared | D10 | The one subtitles button turns the control bar into the subtitles bar: the files of this movie, with a check on the one in use, and "Add another" (for both), the switch (just for you) and the timing (for both). Subtitles inside the movie file stand in the same row. A movie with several sounds has a row for them above it: the laptop with the file chooses, the other one reads which it is. |
 | Connection | - | A globe in the control bar. Hover or focus shows what is loaded ahead, the speed now and what the movie needs. A rose dot when it is too slow and little is loaded. |
 | Loading a jump | - | While the movie stands still: a small card on the laptop that is loading, a line at the top on the other. |
 | Exit to the lobby | - | An icon, top left, with the controls and with every card. Asks first while the movie is playing for both; at once when it can't go on. |

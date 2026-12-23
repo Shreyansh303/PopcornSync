@@ -222,6 +222,26 @@ async function together() {
   check('the address bars hold no key', noKeyIn(await address(ann)) && noKeyIn(await address(bo2)));
 }
 
+/** Each made a room, and each opens the other's link: they end up in one of the two. */
+async function crossing() {
+  const browser = await chrome();
+  const [annsLaptop, bosLaptop] = [await laptop(browser, 'Ann'), await laptop(browser, 'Bo')];
+  const [a, b] = await Promise.all([makeRoom(annsLaptop, 'Ann', 'Bo', ''), makeRoom(bosLaptop, 'Bo', 'Ann', '')]);
+  const [ann, bo] = await Promise.all([open(annsLaptop, b.link), open(bosLaptop, a.link)]);
+  await Promise.all([a.page.close(), b.page.close()]);
+  await Promise.all([ann, bo].map(async (p) => { await shows(p, 'saved you a seat'); await p.keyboard.press('Enter'); }));
+  check('crossed: each waits in the other’s room', (await until(async () => (await saved(ann)).key === b.key && (await saved(bo)).key === a.key, 5000)));
+  const t0 = Date.now();
+  check('and they still find each other', (await status(ann, 'Connected to Bo', 45_000)) && (await status(bo, 'Connected to Ann', 45_000)), `${Date.now() - t0} ms`);
+  const key = [a.key, b.key].sort()[0];
+  check('in one of the two rooms, with the other in the list', (await saved(ann)).key === key && (await saved(bo)).key === key && (await listed(ann)).length === 2 && (await listed(bo)).length === 2);
+  const [stays, moved, name] = key === b.key ? [ann, bo, 'Ann'] : [bo, ann, 'Bo'];
+  check('the one who was moved is told', (await says(moved, `${name} was waiting in this room, so you’re in it now too.`, 3000)) && !(await stays.locator('body').innerText()).includes('was waiting in this room'));
+  if (process.env.SHOTS) await moved.screenshot({ path: path.join(process.env.SHOTS, 'moved.png') });
+  await sleep(12_000);
+  check('and they stay together', (await status(ann, 'Connected to Bo', 500)) && (await status(bo, 'Connected to Ann', 500)) && !(await moved.locator('body').innerText()).includes('was waiting in this room'));
+}
+
 /** Several rooms: the list in the lobby, the first screen with its doors, links into rooms, removing. */
 async function several() {
   const browser = await chrome();
@@ -513,7 +533,9 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const parts = await Promise.allSettled([together(), several(), links(), troubles(), twoTabs(), panels()]);
+  const all = { together, several, links, troubles, twoTabs, panels, crossing };
+  const only = process.argv.slice(2);
+  const parts = await Promise.allSettled(Object.entries(all).filter(([n]) => !only.length || only.includes(n)).map(([, f]) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   const leaks = outward.filter((line) => !noKeyIn(line));
   check(`no key in any request, socket message or console line (${outward.length} looked at)`, outward.length > 0 && leaks.length === 0, leaks.slice(0, 3).map((l) => l.slice(0, 60)));

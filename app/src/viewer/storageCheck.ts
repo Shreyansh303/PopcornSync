@@ -1,6 +1,6 @@
 // What this app keeps in the browser's storage, for the "nothing left behind" check (T9) and the dev UI.
 import { CHAT_DB_PREFIX } from '../chat/store.ts';
-import { type DirLike, listTree, opfsRoot } from './opfs.ts';
+import { type DirLike, listTree, movieRoots } from './opfs.ts';
 
 export interface StorageReport {
   /** Every path in this origin's OPFS (the app is the only user of it). */
@@ -28,9 +28,9 @@ const keys = (s: Storage | undefined): string[] => {
 };
 
 export async function listAppStorage(root?: DirLike | null): Promise<StorageReport> {
-  const dir = root !== undefined ? root : await opfsRoot();
+  const dirs = root === null ? [] : root ? [root] : await movieRoots();
   const g = globalThis as { indexedDB?: IDBFactory; caches?: CacheStorage; localStorage?: Storage; sessionStorage?: Storage };
-  const opfs = dir ? await listTree(dir).catch(() => null) : null;
+  const opfs = dirs.length ? await Promise.all(dirs.map((d) => listTree(d))).then((l) => l.flat(), () => null) : null;
   let indexedDB: string[] | null = null;
   try {
     indexedDB = g.indexedDB?.databases ? (await g.indexedDB.databases()).map((d) => d.name ?? '(unnamed)') : null;

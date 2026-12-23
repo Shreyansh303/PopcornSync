@@ -201,6 +201,7 @@ const opfsEntries = (page) =>
       out.length = 0;
       try {
         await walk(await navigator.storage.getDirectory(), '');
+        for (const n of (await navigator.storageBuckets?.keys()) ?? []) await walk(await (await navigator.storageBuckets.open(n)).getDirectory(), `${n}:`);
         return out;
       } catch (e) {
         if (!(e instanceof DOMException && e.name === 'NotFoundError') || attempt >= 4) throw e;

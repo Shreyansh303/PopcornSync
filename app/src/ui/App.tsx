@@ -14,6 +14,7 @@ import { createNight } from './night/browser.ts';
 import { NightScreen } from './screens/NightScreen.tsx';
 import { CreatedScreen, SetupScreen, type NewRoom } from './screens/Setup.tsx';
 import { dropHistory, madeFrom, renewedBy } from './panels/carry.ts';
+import { LOOK_AT, watchCrossing } from './crossing.ts';
 import { RoomSession } from './session.ts';
 import { moveSpots } from './spots.ts';
 import { t } from './strings.ts';
@@ -115,6 +116,29 @@ export function DesignedApp() {
   useEffect(() => {
     if (browserOk && known) openRoom(known);
   }, [browserOk, known, openRoom]);
+
+  // Alone here: the other one may be waiting in another room of the two (crossing.ts).
+  const [moved, setMoved] = useState<string | null>(null);
+  const here = (screen === 'lobby' || screen === 'created') && room.key === saved?.key && room.phase === 'waiting' ? saved!.key : null;
+  const others = rooms.filter((r) => r.key !== here).slice(0, LOOK_AT).map((r) => r.key).join(' ');
+  useEffect(() => {
+    if (!here || !others) return;
+    const stop = watchCrossing({
+      here, others: others.split(' '),
+      onMove: (key) => {
+        const there = loadRooms(store).find((r) => r.key === key);
+        if (!there) return;
+        openRoom(there);
+        setMoved(there.them);
+      },
+    });
+    return () => void stop();
+  }, [here, others, openRoom]);
+  useEffect(() => {
+    if (moved === null) return;
+    const timer = setTimeout(() => setMoved(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [moved]);
 
   /** The room that the link on the screen is a new link to; undefined while that is being found out. */
   const [renews, setRenews] = useState<RoomRecord | null | undefined>(undefined);
@@ -233,6 +257,7 @@ export function DesignedApp() {
           onNewRoom={(next) => void make(next)} onRenewLink={(name) => void make({ me: saved!.me, them: name, note: saved!.role === 'maker' ? saved!.note : '' }, saved)}
           onRename={(me) => save({ ...saved!, me })} />
       )}
+      {moved !== null && !blocked && <div className="banner blocked" role="status"><p className="banner__text">{t(moved ? 'rooms.moved' : 'rooms.movedNoName', { name: moved })}</p></div>}
       {blocked && <div className="banner blocked" role="status"><p className="banner__text">{t('storage.blocked')}</p></div>}
     </>
   );

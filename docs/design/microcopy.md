@@ -625,6 +625,8 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | home.join | Join with a link |
 | home.joinBody | Paste the link you were sent. The room key alone works too. |
 | home.joinOk | Open the link |
+| rooms.moved | {name} was waiting in this room, so you’re in it now too. |
+| rooms.movedNoName | You were both waiting, in different rooms. This is the one for both. |
 | rooms.saved | This list is only on this laptop. |
 | confirm.remove.title | Remove the room with {name}? |
 | confirm.remove.body | Its chat history and the places where you stopped are deleted from this laptop. {name} keeps theirs. To get back in you’d need the link again. |

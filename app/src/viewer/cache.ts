@@ -25,7 +25,7 @@
 import type { StreamWindow } from '../media/streamHeader.ts';
 import { Emitter, randomId } from '../net/channel.ts';
 import type { BroadcastLike, LockManagerLike } from '../net/tabs.ts';
-import { type DirLike, type FileLike, isQuotaError, opfsRoot } from './opfs.ts';
+import { type DirLike, type FileLike, isQuotaError, keepMovieRoot, movieRoot, movieRoots } from './opfs.ts';
 
 export const ROOT_DIR = 'popcornsync-viewer';
 export const DEFAULT_DISK_CAP = 1_000_000_000;
@@ -40,7 +40,7 @@ const SESSION_RE = /^s-([0-9a-f]{16})$/;
 export const lockName = (session: string) => `popcornsync.viewer-cache.${session}`;
 
 export interface ViewerCacheOptions {
-  /** OPFS root; default the browser's (null: memory only). */
+  /** OPFS root; default the movie's bucket (opfs.ts). null: memory only. */
   root?: DirLike | null;
   /** Web Locks; default navigator.locks. */
   locks?: LockManagerLike | null;
@@ -120,6 +120,7 @@ export class ViewerCache {
   private total = 0;
   private chain: Promise<unknown> = Promise.resolve();
   private releaseLock: (() => void) | null = null;
+  private stopKeeping: (() => void) | null = null;
   private closed = false;
   private degraded: string | null = null;
   private isFull = false;
@@ -143,6 +144,7 @@ export class ViewerCache {
     const session = opts.sessionId ?? randomId(8);
     const c = new ViewerCache(root, session, opts);
     await c.claim(locks, broadcast);
+    if (opts.root === undefined) c.stopKeeping = keepMovieRoot();
     if (root) {
       try {
         Object.assign(c.cleanupResult, await cleanOthers(root, session, locks, broadcast, opts.probeMs ?? PROBE_MS));
@@ -159,9 +161,18 @@ export class ViewerCache {
    * load. Live sessions in other tabs are left alone (their lock is held, or they answer the probe).
    */
   static async sweep(opts: Pick<ViewerCacheOptions, 'root' | 'locks' | 'broadcast' | 'probeMs'> = {}): Promise<SweepResult> {
-    const { root, locks, broadcast } = await environment(opts);
+    const roots = opts.root !== undefined ? [opts.root] : await movieRoots();
+    const { locks, broadcast } = await environment({ ...opts, root: null });
+    const out: SweepResult = { removed: 0, live: 0, unknown: 0 };
     try {
-      return root ? await cleanOthers(root, null, locks, broadcast, opts.probeMs ?? PROBE_MS) : { removed: 0, live: 0, unknown: 0 };
+      for (const root of roots) {
+        if (!root) continue;
+        const r = await cleanOthers(root, null, locks, broadcast, opts.probeMs ?? PROBE_MS);
+        out.removed += r.removed;
+        out.live += r.live;
+        out.unknown += r.unknown;
+      }
+      return out;
     } finally {
       if (opts.broadcast === undefined) (broadcast as ProbeChannel | null)?.close?.();
     }
@@ -580,6 +591,7 @@ export class ViewerCache {
     if (this.closed) return;
     await this.purge();
     this.closed = true;
+    this.stopKeeping?.();
     this.releaseLock?.();
     this.releaseLock = null;
   }
@@ -610,7 +622,7 @@ export interface SweepResult {
 }
 
 async function environment(opts: Pick<ViewerCacheOptions, 'root' | 'locks' | 'broadcast'>) {
-  const root = opts.root !== undefined ? opts.root : await opfsRoot();
+  const root = opts.root !== undefined ? opts.root : await movieRoot();
   const locks = opts.locks !== undefined ? opts.locks : ((globalThis as { navigator?: { locks?: LockManagerLike } }).navigator?.locks ?? null);
   const broadcast =
     opts.broadcast !== undefined ? opts.broadcast : locks ? null : typeof BroadcastChannel !== 'undefined' ? (new BroadcastChannel('popcornsync.viewer-cache') as unknown as BroadcastLike) : null;

@@ -164,7 +164,8 @@ The invite never says the other person is here: asking would mean joining, which
 - **Shared state** (`messages.ts`, `share.ts`): the `night` message, four registers with a counter and an author's id each, the newer one winning: the show (who hosts, the movie's cleaned title and facts, never a path), the stage (lobby, starting, watching, ended) and each person's side (ready, can play, position, connection test). A new choice has a new id, which is what clears readiness.
 - **Engine** (`engine.ts`): one `Night` per joined room, outside React. It owns voice, chat, subtitles, the player or viewer, the streamer and `WatchTogether`, and disposes them on leaving, a new room and another tab taking over. Its browser parts are passed in (`browser.ts`), so the tests use fake ones.
 - **The lobby** (`screens/Lobby.tsx`, `Marquee.tsx`; `docs/design/mockups/lobby-quiet.html`, direction C): the choices or the movie on the board, under it one ticket with Start between the two people. "No subtitles" opens the file window for subtitles, on either laptop. The line about headphones shows until the first movie (`firstNight.ts`, `popcornsync.watched` in localStorage).
-- **Reloads.** A viewer comes straight back to the movie. A host loses the file and is asked for it again; both carry on where the viewer was. In the lobby a host's reload clears the movie. If both reload at once, both are in the lobby.
+- **Reloads.** A viewer comes straight back to the movie. A host loses the file and is asked for it again; both carry on where the viewer was. In the lobby a host's reload clears the movie. If both reload at once, neither has the other to ask: while a movie is on, the tab keeps a copy of the shared state (`night/kept.ts`, sessionStorage, half an hour at most), which counts from the first word of the other side on, unless they did something newer. So both are in the movie again, the host asked for the file. Measured on one machine (`rejoin-check.mjs`): the viewer is watching again 4 to 6 s after a reload; a host is asked for the file after about 2 s, and it plays 3 to 4 s after that is chosen. Muted and deafened are kept too (sessionStorage `popcornsync.voice.quiet`).
+- **In different rooms** (`ui/crossing.ts`): each made a room and opened the other's link, or each opened another door. After 6 s alone a page also joins the meeting points of this room with the two used last before it. A meeting point's name and passphrase come from both keys, so whoever is there knows both rooms and waits in the other one. The room whose key sorts first is the one: one page moves there, with a line that says so, the other stays. A file already chosen by the one who moves has to be chosen again. Two tabs of one browser never meet (a Web Lock).
 - **Files**: see [What files play](#what-files-play). Dolby Vision without an HDR10 base layer and copy-protected files are refused, each with its own words (`night/movie.ts`).
 - **HDR on an ordinary screen.** Chrome shows HDR10 exactly by the numbers (203 nits is white), and a night scene mastered for a TV in a dark room comes out black: in one of a real movie half the picture is under 0.05 nits, 0 or 1 of 255. So the page converts it itself, on both laptops:
   - `media/plainVideo.ts` gives the init segment an ordinary colour label (`colr` and the SPS in `hvcC`), so Chrome leaves the numbers alone; `withoutRepeatedSets` (`hevc.ts`) takes the parameter sets out of the keyframes, whose label would win. Nothing of the picture is encoded again.
@@ -239,6 +240,8 @@ Each chat message now also carries tonight's movie title, for the history's day 
 `npm run build`, then:
 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
+- `node scripts/rejoin-check.mjs [viewer|host|both]` (port 4219): back in the movie after a reload, how long each step takes, mute and deafen kept. A minute; `TIMES=3` repeats it.
+- `node scripts/leftovers-check.mjs` (port 4221): what a killed Chrome leaves goes without the site being opened. 6 to 7 minutes.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
 - `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
@@ -884,7 +887,10 @@ Known issues (viewer):
   (a passphrase among them) in localStorage. `listAppStorage` lists them and does not count them as
   movie data.
 - Quitting Chrome or a crash in the middle of the movie ends the cleaner too: up to the cache's cap stays
-  until the next app load's sweep.
+  until the site is opened again, or until Chrome throws it away itself. The movie is stored in a storage
+  bucket of its own (`viewer/opfs.ts`) that expires 6 hours after a page last had it, and Chrome
+  deletes what has expired about 5 minutes after any site first stores something, this one open or not
+  (`leftovers-check.mjs`).
 
 ## Sync
 

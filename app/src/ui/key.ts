@@ -88,6 +88,13 @@ export function readKey(input: string): KeyResult {
   return isKey(key) ? { ok: true, key } : { ok: false, error: 'typo' };
 }
 
+/** The meeting point of two rooms (crossing.ts): only who has both keys can work it out. The same for both orders. */
+export async function deriveCrossing(a: string, b: string): Promise<{ roomName: string; passphrase: string }> {
+  const both = [a, b].sort().join(' ');
+  const [name, passphrase] = await Promise.all([labelled('popcornsync.crossing-name.v1', both), labelled('popcornsync.crossing-passphrase.v1', both)]);
+  return { roomName: name.slice(0, 32), passphrase };
+}
+
 async function labelled(label: string, key: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${label}\u0000${key}`));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');

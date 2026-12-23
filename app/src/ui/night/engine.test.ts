@@ -304,6 +304,89 @@ describe('Start and watching', () => {
     expect(b.s.waitingForFile).toBeNull();
   });
 
+  describe('both reload at once', () => {
+    const both = async (o: { pause?: boolean; meanwhile?: (a: ReturnType<ReturnType<typeof nightWorld>['open']>) => void } = {}) => {
+      const w = nightWorld();
+      let a = w.open('maker');
+      let b = w.open('joiner');
+      await w.watching(a, b);
+      await w.clock.run(40_000);
+      if (o.pause) b.night.parts().together!.session.pause();
+      await w.clock.run(3000);
+      const at = position(b);
+      a.close(false);
+      b.close(false);
+      a = w.open('maker', 0, a.stand);
+      b = w.open('joiner', 0, b.stand);
+      return { w, a, b, at };
+    };
+
+    it('they are back in the movie: the file is asked for, and it goes on where it was', async () => {
+      const { w, a, b, at } = await both();
+      expect([a.s.stage, b.s.stage]).toEqual(['lobby', 'lobby']); // until they have found each other
+      await w.until('asked', () => a.s.needFile !== null && b.s.waitingForFile !== null);
+      expect(a.s.needFile!.resumeSec).toBeGreaterThan(at - 4);
+      await w.clock.run(10_000);
+      await a.night.open(movieFile());
+      await w.until('playing again', () => playing(a) && playing(b), 30_000);
+      await w.clock.run(3000);
+      expect(position(a)).toBeGreaterThan(at - 4);
+      expect(position(a)).toBeLessThan(at + 30);
+      expect(Math.abs(position(a) - position(b))).toBeLessThan(0.25);
+    });
+
+    it('a pause stays a pause', async () => {
+      const { w, a, b, at } = await both({ pause: true });
+      await w.until('asked', () => a.s.needFile !== null);
+      await a.night.open(movieFile());
+      await w.clock.run(15_000);
+      expect([a.s.stage, b.s.stage, playing(a), playing(b)]).toEqual(['watching', 'watching', false, false]);
+      expect(position(b)).toBeCloseTo(at, 0);
+    });
+
+    it('the file chosen again before they found each other counts', async () => {
+      const { w, a, b, at } = await both();
+      await a.night.open(movieFile());
+      await w.until('playing again', () => playing(a) && playing(b), 30_000);
+      expect(position(a)).toBeGreaterThan(at - 4);
+    });
+
+    it('another movie chosen before they found each other is what they get, in the lobby', async () => {
+      const { w, a, b } = await both();
+      await a.night.open(movieFile('Another.mkv', 77));
+      await w.until('linked', () => a.s.synced && b.s.synced);
+      await w.clock.run(2000);
+      expect([a.s.stage, b.s.stage, b.s.movie?.title]).toEqual(['lobby', 'lobby', a.s.movie?.title]);
+    });
+
+    it('not for one who left the room', async () => {
+      const w = nightWorld();
+      const [a, b] = [w.open('maker'), w.open('joiner')];
+      await w.watching(a, b);
+      await w.clock.run(5000);
+      expect(b.stand.kept?.stage?.stage).toBe('watching');
+      b.night.dispose();
+      expect(b.stand.kept).toBeNull();
+    });
+
+    it('not after going back to the lobby', async () => {
+      const w = nightWorld();
+      let a = w.open('maker');
+      let b = w.open('joiner');
+      await w.watching(a, b);
+      await w.clock.run(20_000);
+      b.night.backToLobby();
+      await w.clock.run(3000);
+      expect([a.stand.kept, b.stand.kept]).toEqual([null, null]);
+      a.close(false);
+      b.close(false);
+      a = w.open('maker', 0, a.stand);
+      b = w.open('joiner', 0, b.stand);
+      await w.until('linked', () => a.s.synced && b.s.synced);
+      expect([a.s.stage, b.s.stage]).toEqual(['lobby', 'lobby']);
+    });
+  });
+
   it.each(['maker', 'joiner'] as const)('a host who reloads during a pause by the %s finds the movie still paused, at the same spot', async (who) => {
     for (const spot of [30, 0]) {
       const w = nightWorld();
@@ -460,6 +543,7 @@ describe('Start and watching', () => {
       const { w, a, b } = await at(300);
       a.close();
       b.close();
+      a.stand.kept = b.stand.kept = null; // new tabs
       const [c, d] = [w.open('maker', 0, a.stand), w.open('joiner', 0, b.stand)];
       expect(c.s.last).toMatchObject({ title: 'A Film', mine: true });
       expect(c.s.last!.sec).toBeGreaterThan(300);

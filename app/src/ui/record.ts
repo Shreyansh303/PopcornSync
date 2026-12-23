@@ -71,6 +71,15 @@ export function pageStore(): Store | null {
   }
 }
 
+/** The tab's own storage: it goes through a reload, and is gone with the tab. */
+export function tabStore(): Store | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function loadRecord(store: Store | null): RoomRecord | null {
   try {
     return parseRecord(store?.getItem(RECORD_KEY) ?? null);

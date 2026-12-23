@@ -1,6 +1,6 @@
 // Voice: two-way talk beside the movie. See app/README.md, "Voice".
 import type { ExtensionValidator } from '../net/protocol.ts';
-import { AudioElementOutput, BrowserLevels, browserMediaDevices, browserPermission, localStore, systemEchoWorks } from './browser.ts';
+import { AudioElementOutput, BrowserLevels, browserMediaDevices, browserPermission, localStore, systemEchoWorks, tabKeys } from './browser.ts';
 import { VOICE_EXTENSIONS } from './messages.ts';
 import { Microphone } from './mic.ts';
 import { VoiceSession, type VoiceSessionOptions } from './session.ts';
@@ -26,9 +26,9 @@ export function withVoice(other: ReadonlyMap<string, ExtensionValidator>): Reado
 }
 
 /** A VoiceSession on the real browser microphone and an <audio> output; null when the browser has no microphone API. */
-export function startBrowserVoice(opts: Omit<VoiceSessionOptions, 'mic' | 'output' | 'levels' | 'store'>): VoiceSession | null {
+export function startBrowserVoice(opts: Omit<VoiceSessionOptions, 'mic' | 'output' | 'levels' | 'store' | 'tab'>): VoiceSession | null {
   const md = browserMediaDevices();
   if (!md) return null;
   const mic = new Microphone(md, { store: localStore, permission: browserPermission, systemEcho: systemEchoWorks() });
-  return new VoiceSession({ ...opts, mic, output: new AudioElementOutput(), levels: new BrowserLevels(), store: localStore });
+  return new VoiceSession({ ...opts, mic, output: new AudioElementOutput(), levels: new BrowserLevels(), store: localStore, tab: tabKeys });
 }

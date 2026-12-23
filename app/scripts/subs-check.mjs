@@ -358,6 +358,7 @@ async function lifecycle() {
       }
     };
     await walk(await navigator.storage.getDirectory(), '');
+    for (const n of (await navigator.storageBuckets?.keys()) ?? []) await walk(await (await navigator.storageBuckets.open(n)).getDirectory(), `${n}:`);
     return {
       local: { ...localStorage },
       session: { ...sessionStorage },

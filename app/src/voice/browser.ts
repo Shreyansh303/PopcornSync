@@ -24,23 +24,26 @@ export const browserPermission: PermissionWatch = async () => {
   }
 };
 
-export const localStore: KeyStore = {
+const keysOf = (storage: () => Storage): KeyStore => ({
   get: (k) => {
     try {
-      return localStorage.getItem(k);
+      return storage().getItem(k);
     } catch {
       return null;
     }
   },
   set: (k, v) => {
     try {
-      if (v === null) localStorage.removeItem(k);
-      else localStorage.setItem(k, v);
+      if (v === null) storage().removeItem(k);
+      else storage().setItem(k, v);
     } catch {
       // storage off: nothing is remembered
     }
   },
-};
+});
+export const localStore = keysOf(() => localStorage);
+/** This tab's: through a reload, not longer. */
+export const tabKeys = keysOf(() => sessionStorage);
 
 /** The other person's voice through its own <audio> element: its volume, never the movie's. */
 export class AudioElementOutput implements VoiceOutput {

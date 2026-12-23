@@ -71,8 +71,11 @@ export interface VoiceSessionOptions {
   /** This side's lead: seconds of movie ready ahead of its playhead (the viewer, while watching), if known. Sent to the other side. */
   leadSec?: () => number | null;
   store?: KeyStore | null;
+  /** Remembers muted and deafened through a reload, for this tab only. */
+  tab?: KeyStore | null;
 }
 
+export const QUIET_KEY = 'popcornsync.voice.quiet';
 export const VOICE_VOLUME_KEY = 'popcornsync.voice.volume';
 export const MOVIE_VOLUME_KEY = 'popcornsync.movie.volume';
 export const OUTPUT_KEY = 'popcornsync.voice.output';
@@ -167,6 +170,7 @@ export class VoiceSession {
   private readonly output: VoiceOutput;
   private readonly levels: Levels;
   private readonly store: KeyStore | null;
+  private readonly tab: KeyStore | null;
   private readonly ownLead: () => number | null;
 
   constructor(opts: VoiceSessionOptions) {
@@ -176,6 +180,7 @@ export class VoiceSession {
     this.levels = opts.levels;
     this.clock = opts.clock ?? realClock;
     this.store = opts.store ?? null;
+    this.tab = opts.tab ?? null;
     this.ownLead = opts.leadSec ?? (() => null);
     this.cfg = { ...DEFAULT_VOICE_CONFIG, ...opts.config, health: { ...DEFAULT_VOICE_CONFIG.health, ...opts.config?.health }, speaking: { ...DEFAULT_VOICE_CONFIG.speaking, ...opts.config?.speaking } };
     this.selfTalk = new SpeakingDetector(this.cfg.speaking);
@@ -189,6 +194,13 @@ export class VoiceSession {
     this.sink = this.store?.get(OUTPUT_KEY) ?? null;
     this.output.setVolume(this.voiceVolume);
     if (this.sink) void this.output.setSink(this.sink);
+
+    // As it was before a reload. Nobody is told in a note: nothing changed.
+    const was = (this.tab?.get(QUIET_KEY) ?? '').split(' ');
+    this.deaf = was.includes('deaf');
+    this.mutedBefore = this.deaf && was.includes('muted');
+    this.muted = this.deaf || was.includes('muted');
+    if (this.deaf) this.output.setMuted(true);
 
     const room = this.room;
     this.monitor = new VoiceHealthMonitor(this.cfg.health, {
@@ -233,10 +245,12 @@ export class VoiceSession {
     if (this.deaf) {
       this.mutedBefore = muted;
       if (!muted) this.setDeaf(false);
+      this.keepQuiet();
       return;
     }
     if (this.muted === muted) return;
     this.applyMuted(muted);
+    this.keepQuiet();
     this.room.log.push('voice-mute', { muted });
     this.sendState();
     this.events.emit('muted', muted);
@@ -250,6 +264,7 @@ export class VoiceSession {
     this.deaf = deaf;
     this.applyMuted(deaf || this.mutedBefore);
     this.output.setMuted(deaf || this.outputMuted);
+    this.keepQuiet();
     this.room.log.push('voice-deaf', { deaf, muted: this.muted });
     this.sendState();
     this.events.emit('deaf', { deaf, muted: this.muted });
@@ -258,6 +273,10 @@ export class VoiceSession {
 
   toggleDeaf(): void {
     this.setDeaf(!this.deaf);
+  }
+
+  private keepQuiet(): void {
+    this.tab?.set(QUIET_KEY, [this.deaf && 'deaf', (this.deaf ? this.mutedBefore : this.muted) && 'muted'].filter(Boolean).join(' '));
   }
 
   private applyMuted(muted: boolean): void {

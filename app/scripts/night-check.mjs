@@ -418,6 +418,8 @@ async function unfinished() {
   await until(async () => (await at(ann)) > 1500 && (await at(bo)) > 1500, 15_000);
   await sleep(6500);
   const left = await at(ann);
+  // A new tab each, that is: this one would go on with the movie, as after a reload.
+  for (const p of [ann, bo]) await p.addInitScript(() => { if (!location.host) return; if (!sessionStorage.getItem('another-evening')) sessionStorage.removeItem('popcornsync.night'); sessionStorage.setItem('another-evening', '1'); });
   await Promise.all([ann.goto('about:blank'), bo.goto('about:blank')]);
   await Promise.all([ann.goto(app), bo.goto(app)]);
   check('the next time the lobby says what was left', await says(ann, 'Last time: The Long Road, up to', 40_000));

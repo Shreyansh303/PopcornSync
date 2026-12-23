@@ -5,6 +5,7 @@
 //
 //   MOVIE_PATH=/path/to/movie.mkv node scripts/picture-check.mjs [seconds into the movie ...]
 //
+// Moments that are not black: at the last one it looks half a second on whether anything is drawn at all.
 // GREYS=4,22,... are values the movie is known to have: they must arrive as they are in the file (within 5).
 // OUT=folder saves both pictures of every moment there. BREAK=label leaves the video its HDR label, and
 // BREAK=lost takes the canvas's graphics away for good: how it looks when the page can't convert. P3=1 pretends the

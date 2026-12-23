@@ -36,6 +36,39 @@ async function setup(opts: { hostMic?: FakeMicDevices; viewerMic?: FakeMicDevice
 }
 
 describe('VoiceSession', () => {
+  it('stays muted and deafened through a reload of the tab, and says so to the other side', async () => {
+    const { clock, host, viewer } = await setup();
+    const map = new Map<string, string | null>();
+    const tab = { get: (k: string) => map.get(k) ?? null, set: (k: string, v: string | null) => void map.set(k, v) };
+    const page = () => {
+      const output = new FakeOutput();
+      return { output, session: new VoiceSession({ room: viewer.room, mic: new Microphone(new FakeMicDevices(['v1'])), output, levels: new FakeLevels(), clock, tab }) };
+    };
+    viewer.session.dispose();
+    let p = page();
+    expect([p.session.muted, p.session.deaf]).toEqual([false, false]);
+    const reload = () => {
+      p.session.dispose();
+      p = page();
+      return [p.session.muted, p.session.deaf, p.output.muted];
+    };
+    p.session.setMuted(true);
+    expect(reload()).toEqual([true, false, false]);
+    await p.session.start();
+    expect(p.session.mic.track!.enabled).toBe(false);
+    p.session.setDeaf(true);
+    expect(reload()).toEqual([true, true, true]);
+    await clock.run(6000);
+    expect(host.session.stats().peer).toMatchObject({ muted: true, deaf: true });
+    p.session.setDeaf(false);
+    expect(reload()).toEqual([true, false, false]); // muted before it was deafened
+    p.session.setMuted(false);
+    p.session.setDeaf(true);
+    p.session.setMuted(false); // ends both
+    expect(reload()).toEqual([false, false, false]);
+    p.session.dispose();
+  });
+
   it('voice both ways: each side sends its microphone and plays the other through its own output', async () => {
     const { clock, host, viewer, pair, flowing } = await setup();
     expect(await clock.until(flowing, 5000)).toBe(true);

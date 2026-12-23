@@ -28,7 +28,7 @@ import type { ConnectionNow } from '../watch/model.ts';
 import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage, type Summary } from './messages.ts';
 import { MIN_SPOT_SEC, worthKeeping, type Spot } from '../spots.ts';
 import { cleanTitle, type Inside, type Failure, type FileFacts, type FailureReason } from './movie.ts';
-import { NightShare, type NightRoom } from './share.ts';
+import { NightShare, type Kept, type NightRoom } from './share.ts';
 
 export const COUNTDOWN_MS = 3000;
 /** The connection is slow below this times what the movie needs on average. */
@@ -118,6 +118,8 @@ export interface NightDeps {
   limit?(bps: number | null): void;
   /** Where this room's movies were left, on this laptop (spots.ts), the last watched first. */
   spots?: { all(): Spot[]; save(spot: Spot): void; drop(movie: string): void };
+  /** This tab's copy of the evening, for when both reload at once. */
+  kept?: Kept;
   /** A player failed (`stopped`: again and again, the page can't go on). */
   failed?(error: unknown, source: ErrorSource, stopped: boolean): void;
   dispose?(): void;
@@ -305,7 +307,7 @@ export class Night {
     this.clock = deps.clock ?? realClock;
     this.spots = deps.spots?.all() ?? [];
     this.subs = new SubsSession({ clock: this.clock, now: deps.now });
-    this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (theirs) => this.onFirstState(theirs) });
+    this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (found) => this.onFirstState(found), kept: deps.kept });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
     this.chat = deps.chat(() => this.watch?.port?.position() ?? null, () => this.share.state.show?.movie?.title ?? null);
     this.reactions = new Reactions(room, this.clock);
@@ -700,9 +702,9 @@ export class Night {
     void l.movie.dispose();
   }
 
-  /** The other side's state as this page found it: from before a reload, if there was one. */
-  private onFirstState(theirs: NightState): void {
-    const { show, stage } = theirs;
+  /** The evening as this page found it, on the other side or in this tab: from before a reload, if there was one. */
+  private onFirstState(found: NightState): void {
+    const { show, stage } = found;
     if (show?.movie && show.host === this.seat && stage?.of === show.id && (stage.stage === 'watching' || stage.stage === 'starting')) this.before = show;
     this.carryOn();
   }

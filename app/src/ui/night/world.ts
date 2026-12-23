@@ -11,7 +11,7 @@ import { WATCH_EXTENSIONS } from '../../watch/messages.ts';
 import type { MediaLike } from '../../watch/mediaPort.ts';
 import { Night, type HostMovie, type MovieFile, type NightDeps, type ViewerMovie } from './engine.ts';
 import type { Spot } from '../spots.ts';
-import { withNight, type Seat } from './messages.ts';
+import { withNight, type NightState, type Seat } from './messages.ts';
 import type { Inside } from './movie.ts';
 import { withReactions } from '../../chat/reactions.ts';
 import { withScreen } from '../../screen/messages.ts';
@@ -103,6 +103,8 @@ export interface Stand {
   startsAt?: number[];
   /** What this laptop keeps about its movies (spots.ts). */
   spots?: Spot[];
+  /** The tab's copy of the evening (share.ts); goes on to the next page of the same stand. */
+  kept?: NightState | null;
   /** The viewer's disk: `short` is what "Try again" finds; the fn says it is full now. */
   disk?: { short: DiskShort | null; retries: number; fill?: () => void };
   /** Players that failed; true when the page was given up. */
@@ -194,6 +196,7 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
         save: (spot) => void (stand.spots = [spot, ...(stand.spots ?? []).filter((s) => s.movie !== spot.movie)]),
         drop: (movie) => void (stand.spots = stand.spots?.filter((s) => s.movie !== movie)),
       },
+      kept: { load: () => stand.kept ?? null, save: (state) => void (stand.kept = state && structuredClone(state)) },
       voice: () => null,
       chat: () => stand.chat ?? null,
       micGranted: async () => false,
@@ -206,7 +209,9 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
       },
       /** Closes the page. A bye reaches the other side, or (a crash) nothing does. */
       close: (bye = true) => {
-        night.dispose();
+        const { kept } = stand;
+        night.dispose(); // only here, to stop its timers: a page that goes does nothing more
+        stand.kept = kept;
         if (!bye && signaling) hub.vanish(signaling);
         void room.leave();
       },

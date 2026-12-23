@@ -15,13 +15,14 @@ import type { Joined } from '../session.ts';
 import type { LogEntry } from '../../net/log.ts';
 import { carryInto } from '../panels/carry.ts';
 import { spaceBytes } from '../panels/prefs.ts';
-import { pageStore } from '../record.ts';
+import { pageStore, tabStore } from '../record.ts';
+import { keptNight } from './kept.ts';
 import { dropSpot, saveSpot, spotsOf } from '../spots.ts';
 import { browserPermission } from '../../voice/browser.ts';
 import { mergeRanges } from '../watch/model.ts';
 import { cacheDisk, needBytes, nothingStored } from '../evening/disk.ts';
 import { pageErrors } from '../evening/errors.ts';
-import { opfsRoot } from '../../viewer/opfs.ts';
+import { movieRoots } from '../../viewer/opfs.ts';
 import { canShare, startBrowserScreen } from '../../screen/browser.ts';
 import { ViewerCache } from '../../viewer/cache.ts';
 import { prepareCleaner, sayGoodbye } from '../../viewer/leaving.ts';
@@ -143,7 +144,7 @@ export function browserDeps({ room, roomName, passphrase, key }: Joined): NightD
     measure: (signal) => measureSpeed(room, signal),
     async cleared() {
       await ViewerCache.sweep().catch(() => undefined); // and what a reload or a crash left behind
-      return nothingStored(await opfsRoot());
+      return (await Promise.all((await movieRoots()).map(nothingStored))).every(Boolean);
     },
     network: () => ({ room: room.stats(), log: room.log.entries() }),
     limit: (bps) => room.limitRate('easy', bps),
@@ -156,6 +157,7 @@ export function browserDeps({ room, roomName, passphrase, key }: Joined): NightD
       save: (spot) => saveSpot(store, key, spot),
       drop: (movie) => dropSpot(store, key, movie),
     },
+    kept: keptNight(tabStore(), roomName),
     failed(error, source, stopped) {
       if (stopped) pageErrors.stop(error, source);
       else pageErrors.note(error, source);

@@ -137,6 +137,7 @@ const stored = (page) => page.evaluate(async () => {
     }
   };
   await walk(await navigator.storage.getDirectory(), '');
+  for (const n of (await navigator.storageBuckets?.keys()) ?? []) await walk(await (await navigator.storageBuckets.open(n)).getDirectory(), `${n}:`);
   return files;
 });
 
