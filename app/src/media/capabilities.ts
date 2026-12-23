@@ -17,6 +17,7 @@ export interface SupportReport {
   /** decodingInfo for the same stream without HDR fields, for comparison. */
   decodingSdr: DecodingResult | null;
   display: { dynamicRangeHigh: boolean; videoDynamicRangeHigh: boolean; gamutRec2020: boolean; gamutP3: boolean };
+  /** The stream's video, whichever codec it is. */
   hevcOk: boolean;
   audioOk: boolean;
   hdrOk: boolean;

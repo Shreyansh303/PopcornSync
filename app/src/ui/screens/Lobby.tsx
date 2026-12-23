@@ -190,7 +190,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
         <main className="screen__main lobby">
           {full && <div className="banner lobby-width" role="alert"><Icon name="warning" /><p className="banner__text">{t('lobby.roomFull')}</p></div>}
           {(noVideo || (s.role === 'viewer' && s.canPlay.you === false)) && (
-            <div className="banner lobby-width" role="status"><Icon name="warning" /><p className="banner__text">{t('lobby.noVideo', { name })}</p></div>
+            <div className="banner lobby-width" role="status"><Icon name="warning" /><p className="banner__text">{t(noVideo ? 'lobby.noVideo' : 'lobby.cantPlay', { name })}</p></div>
           )}
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}

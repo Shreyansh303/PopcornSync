@@ -20,7 +20,7 @@ export interface ScreenInput {
   browserOk: boolean;
   saved: RoomRecord | null;
   link: InviteLink | null;
-  /** Can this laptop play 4K HDR video; null while checking. */
+  /** Can this laptop play ordinary video; null while checking. */
   playable: boolean | null;
   joinAnyway: boolean;
   /** This laptop has rooms. */

@@ -22,14 +22,18 @@ export interface LaptopCheck {
 /** The check can't hold anyone up: with no answer by then the player decides once there is a movie. */
 const CHECK_MS = 5000;
 
-/** The player's own rule (stream/player.ts), asked about a typical 4K HDR10 movie before any movie is known. */
+/**
+ * Asked before any movie is known, so only about ordinary video (1080p H.264), which every movie night can fall
+ * back on. Whether a certain movie plays, 4K HDR included, is asked on both laptops once it is chosen (canPlay in
+ * night/browser.ts).
+ */
 export async function checkLaptop(): Promise<LaptopCheck> {
   const sound = typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof AudioContext === 'function';
   try {
-    const answer = checkSupport({ videoCodec: 'hvc1.2.4.L153.B0', audioCodec: 'mp4a.40.2', width: 3840, height: 2160, frameRate: 24, bitrate: 20_000_000 });
+    const answer = checkSupport({ videoCodec: 'avc1.640028', audioCodec: 'mp4a.40.2', width: 1920, height: 1080, frameRate: 24, bitrate: 8_000_000 });
     const s = await Promise.race([answer, new Promise<null>((r) => setTimeout(() => r(null), CHECK_MS))]);
     if (!s) return { video: true, sound };
-    return { video: s.hevcOk && s.audioOk && s.hdrOk, sound };
+    return { video: s.hevcOk && s.audioOk, sound };
   } catch {
     return { video: false, sound };
   }

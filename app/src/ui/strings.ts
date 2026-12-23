@@ -40,28 +40,32 @@ export const STRINGS = {
 
   // Safari and Firefox
   'browser.title': 'Open this in\nChrome',
-  'browser.body': 'PopcornSync needs Chrome to play 4K HDR movies and keep the two of you in sync. Your invite is part of the link, so nothing gets lost.',
+  'browser.body': 'PopcornSync needs Chrome to play movies in full quality and keep the two of you in sync. Your invite is part of the link, so nothing gets lost.',
   'browser.linkLabel': 'Your invite link',
   'browser.copy': 'Copy link',
   'browser.copied': 'Copied',
   'browser.hint': 'Then open Chrome on this laptop and paste it into the address bar.',
-  // On a phone (not in microcopy.md)
+  // The same without an invite: the plain address
+  'browser.bodyPlain': 'PopcornSync is a room for two: watch a movie together from different homes, in sync, and talk while you do. It needs Chrome to play movies in full quality.',
+  'browser.linkPlain': 'The address',
+  // On a phone
   'phone.title': 'Open this on\nyour laptop',
-  'phone.body': 'PopcornSync plays 4K HDR movies in Chrome, on a Windows or Mac laptop. Your invite is part of the link, so nothing gets lost.',
+  'phone.body': 'Movie night needs Chrome on a Windows or Mac laptop. Your invite is part of the link, so nothing gets lost.',
+  'phone.bodyPlain': 'PopcornSync is a room for two: watch a movie together from different homes, in sync, and talk while you do. It needs Chrome on a Windows or Mac laptop.',
   'phone.hint': 'Send the link to yourself, then open it in Chrome on your laptop.',
   'browser.stubTitle': 'No Chrome?',
   'browser.stubBody': 'It’s free from google.com/chrome and takes a couple of minutes.',
 
   // Can't play this kind of video
   'codec.title': 'This laptop can’t\nplay the movies yet',
-  'codec.body': '{name}’s movies are in 4K HDR, and the Chrome on this laptop can’t play that kind of video. Updating Chrome fixes it most of the time. If it doesn’t, this laptop’s graphics may be too old, and another laptop will work.',
+  'codec.body': 'The browser on this laptop can’t play ordinary movie files, so nothing {name} picks would show here. The newest Chrome from google.com/chrome can.',
   'codec.retry': 'Check again',
   'codec.continue': 'Join anyway',
   'codec.continueHint': 'If you join anyway, you can still talk and chat with {name}. The movie won’t play here.',
   'codec.stubTitle': 'Checked',
   'codec.checkChrome': 'Chrome {version}',
   'codec.checkSound': 'Sound and microphone',
-  'codec.checkVideo': '4K HDR video',
+  'codec.checkVideo': 'Movie files',
   'codec.checkFailed': 'not working', // not in microcopy.md: read out beside a failed check
   'codec.checkPassed': 'works', // not in microcopy.md
   'codec.howToUpdate': 'To update: Chrome menu, then Help, then About Google Chrome.',
@@ -95,6 +99,7 @@ export const STRINGS = {
   'lobby.who': 'Who’s coming',
   'lobby.roomFull': 'This room already has two people. Close PopcornSync on the other laptop, then reload this page.', // not in microcopy.md
   'lobby.noVideo': 'The movie won’t play on this laptop. You can still talk and chat with {name}.', // not in microcopy.md
+  'lobby.cantPlay': 'This movie won’t play on this laptop. {name} can see which kind of copy would.',
   'storage.blocked': 'This browser won’t let PopcornSync save anything, so this room is forgotten when you close or reload the page. Keep the invite link.', // not in microcopy.md
 
   // Lobby: the movie, readiness and Start (T21)
@@ -185,9 +190,9 @@ export const STRINGS = {
   'fail.protected.body': 'This file is copy protected. Only the shop’s own app can play it.',
   'fail.protected.fix': 'Choose a file without copy protection.',
   'fail.cant.body': 'This laptop can’t play this kind of video.', // not in microcopy.md
-  'fail.cant.fix': 'Update Chrome, or choose a 1080p or non-HDR copy.', // not in microcopy.md
+  'fail.cant.fix': 'Update Chrome, or choose a copy labelled H.264 or x264. Those play almost everywhere.', // not in microcopy.md
   'fail.them.body': 'It plays here, but {name}’s laptop can’t play this kind of video.',
-  'fail.them.fix': '{name} can update Chrome, or you can choose a 1080p or non-HDR copy.',
+  'fail.them.fix': '{name} can update Chrome, or you can choose a copy labelled H.264 or x264. Those play almost everywhere.',
   'check.file': 'The file is readable',
   'check.picture': '4K picture, {length}',
   'check.pictureOther': '{height}p picture, {length}', // not in microcopy.md

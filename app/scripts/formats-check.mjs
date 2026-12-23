@@ -1,7 +1,7 @@
 // Films in the formats people have, in headless Chrome, two people with separate profiles: each is
 // chosen, plays on both sides with picture and sound, jumps, and goes back to the lobby. The films are
 // made here: most by the app's own ffmpeg core, WebM by Chrome's recorder. With MOVIE_PATH set, 20 s of
-// that movie are put into an MP4 and an MKV, too. Run after `npm run build`; needs playwright-core.
+// that movie are put into an MP4 and an MKV, too, and a laptop without HEVC tries them. Run after `npm run build`; needs playwright-core.
 // About a minute, muted.
 //
 //   node scripts/formats-check.mjs [name ...]     only the films whose name has one of these in it
@@ -224,7 +224,25 @@ const plays = (page) => until(async () => {
   return b.t > a.t + 0.4 && b.frames > a.frames + 6 && b.sound > a.sound;
 });
 
-async function room() {
+/** A laptop like many: ordinary video plays, HEVC (so 4K HDR) doesn't. */
+function noHevc() {
+  const real = MediaSource.isTypeSupported.bind(MediaSource);
+  MediaSource.isTypeSupported = (type) => !/hvc1|hev1/.test(type) && real(type);
+}
+
+/** Bo's laptop has no HEVC: he comes in, both hear why the 4K HDR movie won't do, and an ordinary copy plays. */
+async function modest() {
+  const [ann, bo] = await room(noHevc);
+  await ann.locator('.movie-input').setInputFiles([path.join(dir, 'hevc-hdr.mkv')]);
+  const reads = (page, text) => until(async () => (await page.locator('body').innerText()).includes(text));
+  check('no HEVC at Bo: he is told this movie won’t play there', await reads(bo, 'This movie won’t play on this laptop.'));
+  check('no HEVC at Bo: Ann is told which kind of copy would', await reads(ann, 'a copy labelled H.264 or x264'));
+  if (process.env.SHOTS) for (const [who, p] of [['Ann', ann], ['Bo', bo]]) await p.screenshot({ path: path.join(process.env.SHOTS, `modest-${who}.png`) });
+  await watch([ann, bo], 'h264-aac.mp4');
+}
+
+/** `bos`: what is put into Bo's page before it loads. */
+async function room(bos = null) {
   const browser = await chrome();
   const laptop = async (who) => {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['microphone'] })).newPage();
@@ -234,6 +252,7 @@ async function room() {
     return page;
   };
   const [ann, bo] = [await laptop('Ann'), await laptop('Bo')];
+  if (bos) await bo.addInitScript(bos);
   await ann.goto(app);
   await ann.locator('#setup-you').fill('Ann');
   await ann.keyboard.press('Tab');
@@ -318,6 +337,7 @@ try {
     const people = await room();
     for (const name of mine) await watch(people, name);
   }));
+  if (['hevc-hdr.mkv', 'h264-aac.mp4'].every((n) => films.includes(n))) await modest();
   check('no errors in the pages', !errors.length, errors.length ? errors.slice(0, 6) : '');
   console.log(`${failed ? 'FAIL' : 'PASS'} in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (e) {

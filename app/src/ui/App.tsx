@@ -237,7 +237,7 @@ export function DesignedApp() {
 
   return (
     <>
-      {screen === 'browser' && <BrowserScreen url={location.href} phone={phone} />}
+      {screen === 'browser' && <BrowserScreen url={location.href} phone={phone} invited={link !== null} />}
       {screen === 'key' && <KeyScreen key={link!.raw} link={link!} onKey={setLink} onKeep={saved && keep} />}
       {screen === 'codec' && (
         <CodecScreen name={link!.name} check={check!} retried={retried} onJoinAnyway={() => setJoinAnyway(true)}

@@ -14,7 +14,7 @@ flowchart TD
   B -- Chrome --> K{Key in the link<br/>and its checksum OK?}
   K -- No --> KM[A3: This link needs its key<br/>paste the key, or ask Alex]
   KM -- valid key pasted --> V
-  K -- Yes --> V{Can this laptop<br/>play 4K HDR?}
+  K -- Yes --> V{Can this laptop<br/>play ordinary video?}
   V -- No --> VX[A5: This laptop can't play the movies yet<br/>Check again / Join anyway]
   VX -- Join anyway: voice and chat only --> P
   V -- Yes --> P{Is Alex here?}

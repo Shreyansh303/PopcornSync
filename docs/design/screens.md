@@ -11,8 +11,8 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | Link valid, Alex is here | A1 | Name prefilled from the invite. Enter joins. |
 | Link valid, Alex isn't here | A2 | "Join and wait". Saves the room on this laptop. |
 | Key missing or wrong | A3 | Paste-the-key field with inline error. The key carries a checksum, so cut-off and mistyped keys are caught at once. |
-| Opened in Safari or Firefox | A4 | Copy link button. Names Chrome only; Edge isn't blocked, just not promised. |
-| Browser can't play this kind of video | A5 | Check again / Join anyway (voice and chat only). |
+| Opened in Safari or Firefox, or on a phone | A4 | Copy link button. Names Chrome only; Edge isn't blocked, just not promised. Without an invite it says what PopcornSync is, and nothing about an invite. |
+| Browser can't play ordinary video | A5 | Only when even 1080p H.264 won't play, which is rare. Whether a certain movie plays (4K HDR, say) is asked on both laptops once it is chosen. Check again / Join anyway (voice and chat only). |
 
 ### 2. Room setup (host, first time) — [first-run.html](mockups/first-run.html)
 

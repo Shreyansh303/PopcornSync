@@ -99,15 +99,16 @@ export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (l
   );
 }
 
-/** A4: Safari or Firefox, or a phone. The page keeps the whole link, key and all. */
-export function BrowserScreen({ url, phone }: { url: string; phone: boolean }) {
+/** A4: Safari or Firefox, or a phone. The page keeps the whole link, key and all. Without an invite it says what this is instead. */
+export function BrowserScreen({ url, phone, invited }: { url: string; phone: boolean; invited: boolean }) {
+  const body = invited ? (phone ? 'phone.body' : 'browser.body') : phone ? 'phone.bodyPlain' : 'browser.bodyPlain';
   return (
     <Centred>
       <section className="ticket" aria-labelledby="browser-h">
         <div className="ticket__main">
           <h1 id="browser-h" className="ticket__title mq">{t(phone ? 'phone.title' : 'browser.title')}</h1>
-          <p className="ticket__body">{t(phone ? 'phone.body' : 'browser.body')}</p>
-          <LinkField link={url} label={t('browser.linkLabel')} hint={t(phone ? 'phone.hint' : 'browser.hint')} copyLabel={t('browser.copy')} copiedLabel={t('browser.copied')} />
+          <p className="ticket__body">{t(body)}</p>
+          <LinkField link={url} label={t(invited ? 'browser.linkLabel' : 'browser.linkPlain')} hint={t(phone ? 'phone.hint' : 'browser.hint')} copyLabel={t('browser.copy')} copiedLabel={t('browser.copied')} />
         </div>
         <aside className="ticket__stub" aria-label={t('browser.stubTitle')}>
           <p className="ticket__stub-title mq">{t('browser.stubTitle')}</p>
@@ -118,7 +119,7 @@ export function BrowserScreen({ url, phone }: { url: string; phone: boolean }) {
   );
 }
 
-/** A5: this laptop can't play 4K HDR video. */
+/** A5: this laptop's browser can't even play ordinary video. */
 export function CodecScreen({ name, check, retried, onRetry, onJoinAnyway }: { name: string; check: LaptopCheck; retried: boolean; onRetry: () => void; onJoinAnyway: () => void }) {
   const version = chromeVersion(navigator.userAgent);
   const rows = [

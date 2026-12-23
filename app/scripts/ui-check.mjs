@@ -54,11 +54,20 @@ async function tabTo(page, text) {
   return false;
 }
 
-/** Headless Chrome may have no HEVC decoder, so what it says about 4K HDR is decided by the check. */
+/**
+ * What the laptop can play is decided by the check, whatever this Chrome can: true for everything, false for
+ * nothing, 'ordinary' for H.264 but not HEVC, like many laptops.
+ */
 function videoSupport(playable) {
+  const can = (type) => (playable === 'ordinary' ? !/hvc1|hev1/.test(type) : playable);
   const real = window.MediaSource?.isTypeSupported.bind(window.MediaSource);
-  if (real) window.MediaSource.isTypeSupported = (type) => (/hvc1|hev1|mp4a/.test(type) ? playable : real(type));
-  if (navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo = async () => ({ supported: playable, smooth: playable, powerEfficient: playable });
+  if (real) window.MediaSource.isTypeSupported = (type) => (/avc1|hvc1|hev1|mp4a/.test(type) ? can(type) : real(type));
+  if (navigator.mediaCapabilities) {
+    navigator.mediaCapabilities.decodingInfo = async (asked) => {
+      const yes = can(asked.video?.contentType ?? '');
+      return { supported: yes, smooth: yes, powerEfficient: yes };
+    };
+  }
 }
 
 async function chrome() {
@@ -434,6 +443,8 @@ async function troubles() {
   const s = await open(safari, link);
   check('Safari is told to use Chrome', await shows(s, 'open this in chrome'));
   check('and is given the whole link', (await s.locator('#invite-link').inputValue()) === link);
+  const s2 = await open(safari);
+  check('without an invite Safari hears what this is, and nothing of an invite', (await says(s2, 'a room for two', 5000)) && !(await says(s2, 'invite', 300)));
 
   const phone = await laptop(browser, 'Pia', { viewport: { width: 390, height: 780 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1' });
   const p = await open(phone, link);
@@ -442,10 +453,18 @@ async function troubles() {
   check('and nothing is cut off on its screen', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await p.evaluate(() => document.documentElement.scrollWidth));
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/phone.png` });
 
+  const p2 = await open(phone);
+  check('without an invite a phone hears what this is, and nothing of an invite', (await says(p2, 'a room for two', 5000)) && !(await says(p2, 'invite', 300)));
+  if (process.env.SHOTS) await p2.screenshot({ path: `${process.env.SHOTS}/phone-plain.png` });
+
+  const ordinary = await laptop(browser, 'Fay', { playable: 'ordinary' });
+  check('a laptop that plays ordinary movies but no 4K HDR gets the invite', await shows(await open(ordinary, link), 'Ann saved you a seat'));
+  await ordinary.close();
+
   const slow = await laptop(browser, 'Flo', { playable: false });
   const f = await open(slow, link);
-  check('a laptop that can’t play 4K HDR is told before joining', await shows(f, 'can’t play the movies yet'));
-  check('with what was checked', await says(f, '4K HDR video', 2000));
+  check('a laptop that can’t play any movie is told before joining', await shows(f, 'can’t play the movies yet'));
+  check('with what was checked', await says(f, 'Movie files', 2000));
   await f.keyboard.press('Enter');
   check('"Check again" says it still can’t', await says(f, 'Still can’t play it.', 3000));
   check('Join anyway leads to the invite', (await tabTo(f, 'Join anyway')) && (await f.keyboard.press('Enter').then(() => shows(f, 'Ann saved you a seat'))));
