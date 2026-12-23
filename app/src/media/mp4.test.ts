@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseAdts } from './aac.ts';
 import { initSegment, listBoxes, mediaSegment } from './mp4.ts';
+import { readMp4Info } from './mp4Read.ts';
+import { MemorySource } from '../test/synthMkv.ts';
 import { aacRun, videoRun } from './remux.ts';
 
 const types = (buf: Uint8Array) => listBoxes(buf).map((b) => '  '.repeat(b.depth) + b.type);
@@ -24,6 +26,13 @@ describe('fMP4 writer', () => {
     expect(Array.from(c.subarray(4))).toEqual([0, 9, 0, 16, 0, 9, 0]);
     // every box size must add up to the buffer length at the top level
     expect(listBoxes(init).filter((b) => b.depth === 0).reduce((s, b) => s + b.size, 0)).toBe(init.length);
+  });
+
+  it.each([undefined, 90, 180, 270] as const)('says how a phone’s picture is turned (%s)', async (turn) => {
+    const init = initSegment({ kind: 'video', trackId: 1, timescale: 1000, width: 1920, height: 1080, turn, entry: 'avc1', config: { type: 'avcC', data: new Uint8Array([1, 77, 64, 40, 255, 224, 0]) } });
+    const [track] = (await readMp4Info(new MemorySource(init))).tracks;
+    expect(track.video).toMatchObject({ width: 1920, height: 1080 });
+    expect(track.video!.turn).toBe(turn);
   });
 
   it('writes an audio init segment with an esds AudioSpecificConfig', () => {

@@ -136,7 +136,7 @@ const asTrack = (t: Mp4Track): MkvTrack => ({
   language: t.language,
   dolbyVision: t.dolbyVision,
   defaultDurationNs: t.kind === 'video' ? usualStep(t.samples) * 1000 : undefined,
-  video: t.video && { width: t.video.width, height: t.video.height, colour: t.video.colour && { primaries: t.video.colour.primaries, transferCharacteristics: t.video.colour.transfer, matrixCoefficients: t.video.colour.matrix, range: t.video.colour.fullRange ? 2 : 1 } },
+  video: t.video && { width: t.video.width, height: t.video.height, turn: t.video.turn, colour: t.video.colour && { primaries: t.video.colour.primaries, transferCharacteristics: t.video.colour.transfer, matrixCoefficients: t.video.colour.matrix, range: t.video.colour.fullRange ? 2 : 1 } },
   audio: t.audio,
 });
 

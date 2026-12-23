@@ -16,7 +16,7 @@
 import type { ByteSource } from './byteSource.ts';
 import type { HdrSei } from './hevc.ts';
 import { type StreamHeader, type StreamWindow, windowIndexAtSec } from './streamHeader.ts';
-import { type AudioEncoder, type MoviePlan, Remuxer, type WindowResult, openMovie } from './pipeline.ts';
+import { type AudioEncoder, type MoviePlan, Remuxer, type WindowResult, openMovie, shownSize } from './pipeline.ts';
 
 export type { AudioChunkResult, AudioEncoder, MoviePlan, WindowResult } from './pipeline.ts';
 
@@ -114,7 +114,6 @@ export class WindowSource {
   async header(): Promise<StreamHeader> {
     if (this.produced === 0) this.primed = await this.produce(0);
     const p = this.plan;
-    const v = p.video.video;
     const init = this.initSegments();
     return {
       version: 1,
@@ -122,8 +121,7 @@ export class WindowSource {
       audioCodec: p.audioCodec,
       offsetSec: p.offsetSec,
       durationSec: p.durationSec,
-      width: v?.width || p.setup.width,
-      height: v?.height || p.setup.height,
+      ...shownSize(p.video, p.setup),
       frameRate: 1000 / p.frameDurationMs,
       bitrate: Math.round((p.info.segmentEnd * 8) / Math.max(1, p.durationSec)),
       colour: p.colour ?? null,

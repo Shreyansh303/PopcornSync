@@ -1,6 +1,7 @@
 // Reads MP4, M4V and MOV files: the list of samples (from `moov`, or from the fragments of a fragmented
 // file) and what each track is. The codecs get their Matroska names, so the rest of the player knows one set.
 import type { ByteSource } from './byteSource.ts';
+import type { Turn } from './mkv.ts';
 import type { Colour } from './videoCodecs.ts';
 
 export class Mp4Error extends Error {}
@@ -14,7 +15,7 @@ export interface Mp4Track {
   enabled: boolean;
   language?: string;
   encrypted: boolean;
-  video?: { width: number; height: number; colour?: Colour };
+  video?: { width: number; height: number; colour?: Colour; turn?: Turn };
   dolbyVision?: { profile: number; compatibility: number };
   audio?: { samplingFrequency: number; channels: number; bitDepth?: number };
   samples: Mp4Samples;
@@ -72,6 +73,15 @@ const find = (b: Uint8Array, within: Box, ...path: string[]): Box | undefined =>
   for (const type of path) at = at && boxes(b, at.start, at.end).find((x) => x.type === type);
   return at;
 };
+
+/** A phone stores the picture as its sensor lies, and says how to turn it. */
+function turnOf(dv: DataView, tkhd: Box): Turn | undefined {
+  const at = tkhd.start + (dv.getUint8(tkhd.start) === 1 ? 52 : 40);
+  if (at + 8 > tkhd.end) return undefined;
+  const [a, b] = [dv.getInt32(at), dv.getInt32(at + 4)];
+  if (Math.abs(b) > Math.abs(a)) return b > 0 ? 90 : 270;
+  return a < 0 && dv.getInt32(at + 16) < 0 ? 180 : undefined; // only one of them: mirrored, not turned
+}
 
 // Sample descriptions ------------------------------------------------------------------------------
 
@@ -407,6 +417,8 @@ export async function readMp4Info(src: ByteSource): Promise<Mp4Info> {
     const timescale = dv.getUint32(mdhd.start + (longDates ? 20 : 12)) || 1000;
     const lang = dv.getUint16(mdhd.start + (longDates ? 32 : 20));
     const { pcmFrame, ...what } = handler === 'vide' ? describeVideo(b, entry) : describeAudio(b, entry);
+    const turn = turnOf(dv, tkhd);
+    if (what.video && turn) what.video.turn = turn;
     const samples = readTable(b, stbl, timescale, pcmFrame);
     const shift = editShift(b, trak, movieScale, timescale);
     for (let i = 0; i < samples.count; i++) samples.time[i] = Math.round(samples.time[i] + shift);

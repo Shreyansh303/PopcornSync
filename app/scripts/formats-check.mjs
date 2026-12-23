@@ -55,8 +55,14 @@ const MADE = {
   'wmv.wmv': [...PICTURE, ...SOUND, '-c:v', 'wmv2', '-q:v', '4', '-c:a', 'wmav2', '-f', 'asf'],
   'h264-mp3.mkv': [...PICTURE, ...SOUND, ...X264, '-c:a', 'libmp3lame'],
 };
+// A phone stores its picture lying down, with a note how to turn it. Red is stored on the left, blue on the right.
+const HALVES = ['-f', 'lavfi', '-i', 'color=red:s=320x360:r=24:d=40', '-f', 'lavfi', '-i', 'color=blue:s=320x360:r=24:d=40'];
+const PHONE = [...HALVES, ...SOUND, '-filter_complex', '[0][1]hstack[v]', '-map', '[v]', '-map', '2:a', ...X264, '-pix_fmt', 'yuv420p', '-c:a', 'aac'];
+/** Degrees clockwise, and the colours at the top, right, bottom and left once it is upright. */
+const TURNED = { 'phone-90.mp4': [90, 'red', '', 'blue', ''], 'phone-180.mp4': [180, '', 'red', '', 'blue'], 'phone-270.mov': [270, 'blue', '', 'red', ''], 'phone-hdr.mp4': [90] };
+for (const name of Object.keys(TURNED).slice(0, 3)) MADE[name] = PHONE;
 const RECORDED = { 'vp9-opus.webm': 'video/webm;codecs=vp9,opus', 'av1-opus.webm': 'video/webm;codecs=av01.0.04M.08,opus', 'h264-opus-recorded.mkv': 'video/x-matroska;codecs=avc1,opus' };
-const FROM_MOVIE = { 'hevc-hdr.mp4': ['-c', 'copy', '-tag:v', 'hvc1'], 'hevc-hdr.mkv': ['-c', 'copy'] };
+const FROM_MOVIE = { 'phone-hdr.mp4': ['-c', 'copy', '-tag:v', 'hvc1'], 'hevc-hdr.mp4': ['-c', 'copy', '-tag:v', 'hvc1'], 'hevc-hdr.mkv': ['-c', 'copy'] };
 const wanted = (name) => !own.length && (!only.length || only.some((o) => name.includes(o)));
 
 async function make(name, args) {
@@ -69,7 +75,29 @@ async function make(name, args) {
   }
   const code = core.exec('-hide_banner', '-loglevel', 'error', ...input, ...args, name);
   if (code) throw new Error(`${name} could not be made: ${lines.slice(-2).join(' | ')}`);
-  fs.writeFileSync(path.join(dir, name), core.FS.readFile(name));
+  const film = Buffer.from(core.FS.readFile(name));
+  if (TURNED[name]) {
+    const at = film.indexOf('tkhd') + 4; // the picture's comes first
+    const [a, b] = { 90: [0, 1], 180: [-1, 0], 270: [0, -1] }[TURNED[name][0]];
+    [a, b, 0, -b, a].forEach((v, i) => film.writeInt32BE(v * 0x10000, at + 40 + i * 4));
+  }
+  fs.writeFileSync(path.join(dir, name), film);
+}
+
+/** The colours a little inside the picture's four edges, as they are on the screen. */
+async function edges(page) {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (b64) => {
+    const v = document.querySelector('.player__video video');
+    const [W, H] = [innerWidth, innerHeight], scale = Math.min(W / v.videoWidth, H / v.videoHeight);
+    const [w, h] = [v.videoWidth * scale * 0.3, v.videoHeight * scale * 0.2]; // clear of the notes at the top
+    const x = new OffscreenCanvas(W, H).getContext('2d');
+    x.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), 0, 0, W, H);
+    return [[0, -h], [w, 0], [0, h], [-w, 0]].map(([dx, dy]) => {
+      const [r, g, b] = x.getImageData(Math.round(W / 2 + dx), Math.round(H / 2 + dy), 1, 1).data;
+      return r > 150 && b < 90 ? 'red' : b > 150 && r < 90 ? 'blue' : `${r},${g},${b}`;
+    });
+  }, png);
 }
 
 /** Eighteen seconds of a moving picture and a tone from Chrome's own recorder: no seek index, no length. */
@@ -174,6 +202,15 @@ async function watch([ann, bo], name) {
   });
   const both = (await Promise.all([ann, bo].map(plays))).every(Boolean);
   check(`${name}: picture and sound on both`, both, both ? `${s.movie.videoCodec}, ${s.movie.width}x${s.movie.height}, ${Math.round(s.movie.durationSec)} s` : { ann: await now(ann), bo: await now(bo), stage: (await night(ann)).stage });
+  const [turn, ...colours] = TURNED[name] ?? [];
+  if (turn) {
+    for (const [who, p] of [['Ann', ann], ['Bo', bo]]) {
+      const [size, seen] = [await p.evaluate(() => { const v = document.querySelector('.player__video video'); return [v.videoWidth, v.videoHeight]; }), await edges(p)];
+      const upright = size[0] === s.movie.width && size[1] === s.movie.height && (turn === 180 || !colours.length || size[1] > size[0]);
+      check(`${name}: upright at ${who}`, upright && colours.every((c, i) => !c || seen[i] === c), { size, seen });
+      if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${name}-${who}.png`) });
+    }
+  }
   // A jump by the one who doesn't hold the file.
   await bo.bringToFront();
   const before = (await now(bo)).t;

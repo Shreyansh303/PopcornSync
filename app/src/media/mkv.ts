@@ -25,6 +25,8 @@ export interface MkvDolbyVision {
   compatibility: number;
 }
 
+export type Turn = 90 | 180 | 270;
+
 export interface MkvTrack {
   dolbyVision?: MkvDolbyVision;
   number: number;
@@ -45,7 +47,8 @@ export interface MkvTrack {
   delayNs?: number;
   /** Three letters, or a tag like en-GB. */
   language?: string;
-  video?: { width: number; height: number; colour?: MkvColour };
+  /** `width` and `height` as stored; `turn`: degrees clockwise to show it upright (phones). */
+  video?: { width: number; height: number; colour?: MkvColour; turn?: Turn };
   audio?: { samplingFrequency: number; channels: number; bitDepth?: number };
 }
 

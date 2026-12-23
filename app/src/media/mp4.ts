@@ -1,4 +1,5 @@
 // Fragmented MP4 writer: one track per init segment, moof+mdat media segments.
+import type { Turn } from './mkv.ts';
 import type { VideoSetup } from './videoCodecs.ts';
 
 type Part = Uint8Array | number[];
@@ -39,7 +40,10 @@ function fullBox(type: string, version: number, flags: number, ...payload: Part[
   return box(type, [version, ...u24(flags)], ...payload);
 }
 
-const MATRIX = [...u32(0x00010000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x00010000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x40000000)];
+function matrix(turn?: Turn): number[] {
+  const [a, b] = turn === 90 ? [0, 1] : turn === 180 ? [-1, 0] : turn === 270 ? [0, -1] : [1, 0];
+  return [...[a, b, 0, -b, a, 0, 0, 0].flatMap((v) => u32(v * 0x10000)), ...u32(0x40000000)];
+}
 
 export interface VideoTrackConfig {
   kind: 'video';
@@ -47,6 +51,8 @@ export interface VideoTrackConfig {
   timescale: number;
   width: number;
   height: number;
+  /** Degrees clockwise to show it upright. */
+  turn?: Turn;
   entry: VideoSetup['entry'];
   /** The codec's own box: for HEVC and H.264 the MKV's CodecPrivate as it is. */
   config: VideoSetup['config'];
@@ -114,11 +120,11 @@ function mp4aEntry(t: AudioTrackConfig): Uint8Array {
 export function initSegment(t: TrackConfig): Uint8Array<ArrayBuffer> {
   const isVideo = t.kind === 'video';
   const ftyp = box('ftyp', fourcc('iso6'), u32(0), fourcc('iso6'), fourcc('isom'), fourcc('mp41'));
-  const mvhd = fullBox('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(0), u32(0x00010000), u16(0x0100), zeros(10), MATRIX, zeros(24), u32(t.trackId + 1));
+  const mvhd = fullBox('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(0), u32(0x00010000), u16(0x0100), zeros(10), matrix(), zeros(24), u32(t.trackId + 1));
   const tkhd = fullBox(
     'tkhd', 0, 3,
     u32(0), u32(0), u32(t.trackId), u32(0), u32(0), zeros(8),
-    u16(0), u16(0), u16(isVideo ? 0 : 0x0100), u16(0), MATRIX,
+    u16(0), u16(0), u16(isVideo ? 0 : 0x0100), u16(0), matrix(isVideo ? t.turn : undefined),
     u32(isVideo ? t.width * 65536 : 0), u32(isVideo ? t.height * 65536 : 0),
   );
   const mdhd = fullBox('mdhd', 0, 0, u32(0), u32(0), u32(t.timescale), u32(0), u16(0x55c4), u16(0)); // 'und'

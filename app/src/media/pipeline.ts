@@ -80,6 +80,13 @@ export interface MoviePlan {
   audioRate: number;
 }
 
+/** The size as it is shown: a phone's upright video is stored lying down. */
+export function shownSize(video: MkvTrack | undefined, setup?: VideoSetup): { width: number; height: number } {
+  const v = video?.video;
+  const [width, height] = [v?.width || setup?.width || 0, v?.height || setup?.height || 0];
+  return v?.turn === 90 || v?.turn === 270 ? { width: height, height: width } : { width, height };
+}
+
 /** Sound the encoder can read. */
 export const isKnownAudio = (id: string): boolean => /^A_(?:AAC|AC3|EAC3|DTS|TRUEHD|MLP|FLAC|OPUS|VORBIS|ALAC|MPEG\/L[123]|PCM\/(?:INT\/(?:LIT|BIG)|FLOAT\/IEEE)|MS\/ACM)(?:$|[/])/.test(id);
 
@@ -240,6 +247,7 @@ export class Remuxer {
       timescale: this.videoTimescale,
       width: v?.width || setup.width,
       height: v?.height || setup.height,
+      turn: v?.turn,
       entry: setup.entry,
       config: setup.config,
       colour: this.plan.colour,
