@@ -435,6 +435,8 @@ async function troubles() {
   await f.keyboard.press('Enter');
   check('and the lobby repeats the warning', await says(f, 'The movie won’t play on this laptop.', 10_000));
 
+  // Two guests of one room link with each other, and then nobody is alone.
+  await slow.close();
   const waiting = await laptop(browser, 'Gus');
   const g = await waiting.newPage();
   await g.clock.install();
@@ -442,7 +444,7 @@ async function troubles() {
   await shows(g, 'Ann saved you a seat');
   await g.keyboard.type('Gus');
   await g.keyboard.press('Enter');
-  await status(g, 'Ann isn’t online');
+  check('alone in the room', await status(g, 'Ann isn’t online'));
   await g.clock.fastForward('09:00');
   check('no old-link hint before 10 minutes', !(await says(g, 'old room', 1500)));
   await g.clock.fastForward('03:00');
