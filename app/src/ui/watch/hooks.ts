@@ -173,7 +173,7 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
  * and the black bars that are part of it, so that everything drawn over the picture is placed against the picture and not the window.
  */
 /** From this width on, the controls and the chat fit beside each other under the picture. */
-const BESIDE_PX = 1160;
+const BESIDE_PX = 1210;
 
 /** Places the picture for the styles. True: there is a black bar under it, wide enough for the controls and the chat. */
 export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLike & { videoWidth?: number; videoHeight?: number }) | null, movie: { width: number; height: number } | null, lookForBars = true): boolean {

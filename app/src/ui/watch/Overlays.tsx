@@ -127,8 +127,8 @@ const SHORTCUTS: [StringKey, string[]][] = [
   ['help.volume', ['↑', '↓']], ['help.fullscreen', ['F']],
   ['help.mute', ['M']], ['help.settings', ['S']],
   ['help.deafen', ['D']], ['help.list', ['?']],
-  ['help.subs', ['C']], ['help.esc', ['Esc']],
-  ['help.timing', ['[', ']']],
+  ['help.subs', ['C']], ['help.react', ['1', '–', '6']],
+  ['help.timing', ['[', ']']], ['help.esc', ['Esc']],
 ];
 
 /** What a live picture has not. */
@@ -151,7 +151,7 @@ export function Help({ onClose, live }: { onClose: () => void; live?: boolean })
           {SHORTCUTS.filter(([label]) => !live || !NOT_LIVE.has(label)).map(([label, keys]) => (
             <div key={label} className="help__item">
               <dt>{t(live && label === 'help.volume' ? 'help.volumeLive' : live && label === 'help.deafen' ? 'help.deafenLive' : label)}</dt>
-              <dd className="help__keys">{keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</dd>
+              <dd className="help__keys">{keys.map((k) => (k === '–' ? <span key={k}>{k}</span> : <kbd key={k} className="kbd">{k}</kbd>))}</dd>
             </div>
           ))}
         </dl>

@@ -54,7 +54,7 @@ Three directions were mocked up first (Velvet curtain, Marquee ticket, Two windo
 ## What the brief left out, on purpose
 
 - **No lowering the movie while someone talks.** The brief lists it as not planned. Movie volume and voice volume are separate sliders instead.
-- **No emoji reactions, screen sharing or resume-where-you-left-off.** Room is left for them. Reactions would use the notes spot (top-centre). Resume would be a line on the lobby's marquee ("You stopped at 1:12:03 last time").
+- **Reactions, screen sharing and resume came later** (version 2): `mockups/reactions.html` (A, popcorn), `mockups/sharing.html` and the resume line on the lobby’s ticket.
 
 ## Decided
 

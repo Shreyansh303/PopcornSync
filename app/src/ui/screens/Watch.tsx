@@ -21,6 +21,7 @@ import { useNotes, usePicture, useSync, useUnreadTitle, useVoice } from '../watc
 import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import type { Seats } from '../watch/model.ts';
 import { Help, MicHelp, Notes, Subtitles, TopBar, type Chip } from '../watch/Overlays.tsx';
+import { Popcorn, ReactButton } from '../watch/Reactions.tsx';
 import { AutoHide } from '../watch/timing.ts';
 import { CareNote } from '../evening/CareNote.tsx';
 import type { Care } from '../evening/useCare.ts';
@@ -271,8 +272,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // Not for writing a message: the controls would come up where the chat is.
-    const writes = (e.target as Element | null)?.closest?.('.layer-chat') || (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey);
+    // Not for writing a message: the controls would come up where the chat is. Nor for a reaction.
+    const writes = (e.target as Element | null)?.closest?.('.layer-chat') || (/^[t1-6]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey);
     if (!writes) hide.current?.activity();
     // Any other key ends a hold: with Shift or Cmd down, the held key's own release can go missing.
     if (!e.repeat) held.current!.up();
@@ -303,6 +304,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
     if (action.do === 'volume') return setVolume((night.voice?.stats().volumes.movie ?? video?.volume ?? 1) + Math.sign(action.delta) * VOLUME_STEP);
     if (action.do === 'mute') return toggleMic();
     if (action.do === 'deafen') return night.voice?.toggleDeaf();
+    if (action.do === 'react') return night.reactions.send(action.which, action.held);
     if (action.do === 'subs') return setPrefs({ on: !prefs.on });
     if (!controls) return;
     if (action.do === 'play') session()?.togglePlay();
@@ -416,6 +418,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
       onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
       <div ref={stage} className="player__stage" style={{ '--sub-scale': SIZE_FRACTION[prefs.size] } as CSSProperties}>
         <div ref={holder} className="player__video" />
+        <Popcorn reactions={night.reactions} name={name} />
         <Subtitles subs={night.subs} position={parts.position} prefs={prefs} />
         {card?.dim && <div className="player__dim" />}
         <div className={top ? 'player__chrome' : 'player__chrome is-hidden'} onPointerEnter={over(true)} onPointerLeave={over(false)}>
@@ -442,7 +445,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
             <div className="controls" onPointerEnter={over(true)} onPointerLeave={over(false)}
               // After a mouse click the keys go back to the movie; someone using the keyboard keeps their place.
               onClick={(e) => { if (e.detail > 0 && e.currentTarget.contains(document.activeElement)) player.current?.focus(); }}>
-              <Controls c={control} subs={night.subs} name={name} duration={s.movie?.durationSec ?? 0}
+              <Controls c={control} subs={night.subs} name={name} duration={s.movie?.durationSec ?? 0} react={<ReactButton reactions={night.reactions} shown={visible} />}
                 seek={{
                   position: parts.position,
                   heading: () => session()?.pendingSeekTarget ?? null,

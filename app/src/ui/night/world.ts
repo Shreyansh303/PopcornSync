@@ -12,6 +12,7 @@ import type { MediaLike } from '../../watch/mediaPort.ts';
 import { Night, type HostMovie, type MovieFile, type NightDeps, type ViewerMovie } from './engine.ts';
 import type { Spot } from '../spots.ts';
 import { withNight, type Seat } from './messages.ts';
+import { withReactions } from '../../chat/reactions.ts';
 import { withScreen } from '../../screen/messages.ts';
 
 export const HOUR = 3_600_000;
@@ -116,7 +117,7 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
     const role: Role = seat === 'maker' ? 'host' : 'viewer';
     let signaling: Signaling | null = null;
     const room: Room = joinRoom('movie-night', 'correct horse battery staple 42', role, {
-      role, signaling: (config) => (signaling = hub.factory(config)), clock, relayUrls: ['wss://relay.example'], extensions: withScreen(withNight(withSubs(WATCH_EXTENSIONS))), tabs: null,
+      role, signaling: (config) => (signaling = hub.factory(config)), clock, relayUrls: ['wss://relay.example'], extensions: withScreen(withNight(withSubs(withReactions(WATCH_EXTENSIONS)))), tabs: null,
       clientId: seat === 'maker' ? 'aaaaaaaaaaaaaaaa' : 'bbbbbbbbbbbbbbbb',
     });
     const media = () => {

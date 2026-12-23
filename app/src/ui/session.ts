@@ -2,6 +2,7 @@
 // never join twice. Voice, chat, sync and subtitles attach in `attach`.
 
 import { withChat } from '../chat/index.ts';
+import { withReactions } from '../chat/reactions.ts';
 import { joinRoom, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
 import { withSubs } from '../subs/index.ts';
 import { withVoice } from '../voice/index.ts';
@@ -155,7 +156,7 @@ export class RoomSession {
       ...this.options,
       role,
       // All of them now: the maps cannot be added after joining.
-      extensions: withScreen(withNight(withSubs(withChat(withVoice(WATCH_EXTENSIONS))))),
+      extensions: withScreen(withNight(withSubs(withChat(withReactions(withVoice(WATCH_EXTENSIONS)))))),
     });
     const joined: Joined = { room, ...names, key: want.key, role };
     this.joined = joined;

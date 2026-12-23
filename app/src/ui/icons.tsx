@@ -15,6 +15,7 @@ const PATHS = {
   folder: <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" />,
   wifiOff: <><path d="M3 3l18 18" /><path d="M8.5 16a5 5 0 0 1 7 0" /><path d="M5 12.5a10 10 0 0 1 4-2.3M19 12.5a10 10 0 0 0-3-2" /><path d="M2 9a14 14 0 0 1 5-3M22 9a14 14 0 0 0-9.5-4" /><path d="M12 19.5v.1" /></>,
   chat: <path d="M4 5.5h16v11.5h-9l-4.5 3.5V17H4z" />,
+  smile: <><circle cx="12" cy="12" r="8.5" /><path d="M8.3 14a4.3 4.3 0 0 0 7.4 0M9 9.4v.6M15 9.4v.6" /></>,
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" strokeLinejoin="round" />,
   pause: <><rect x="6.5" y="5" width="3.6" height="14" fill="currentColor" stroke="none" /><rect x="13.9" y="5" width="3.6" height="14" fill="currentColor" stroke="none" /></>,
   volume: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18 6.5a7.5 7.5 0 0 1 0 11" /></>,

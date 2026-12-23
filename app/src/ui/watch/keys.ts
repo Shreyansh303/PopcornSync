@@ -9,7 +9,8 @@ export type WatchKey =
   | { do: 'seek'; delta: number }
   | { do: 'to'; where: 'start' | 'end' }
   | { do: 'volume'; delta: number }
-  | { do: 'timing'; dir: 1 | -1 };
+  | { do: 'timing'; dir: 1 | -1 }
+  | { do: 'react'; which: number; held: boolean };
 
 export interface WatchKeyPress extends KeyLike {
   /** e.getModifierState('AltGraph'). */
@@ -59,6 +60,8 @@ export function watchKey(e: WatchKeyPress, at: KeyContext = {}): WatchKey | null
   if (k === 'm') return e.repeat ? null : { do: 'mute' };
   if (k === 'd') return e.repeat ? null : { do: 'deafen' };
   if (k === 'f') return e.repeat ? null : { do: 'fullscreen' };
+
+  if (/^[1-6]$/.test(k)) return { do: 'react', which: Number(k) - 1, held: Boolean(e.repeat) };
 
   const subs = subsKeyAction(bracket ? { key: e.key, repeat: e.repeat, target: e.target } : e);
   if (subs === 'toggle') return { do: 'subs' };

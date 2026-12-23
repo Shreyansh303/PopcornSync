@@ -7,11 +7,13 @@ const page = { tagName: 'DIV' };
 const press = (key: string, more: Partial<WatchKeyPress> = {}) => watchKey({ key, target: page, ...more });
 const el = (tagName: string, type?: string, role?: string) => ({ tagName, type, getAttribute: (n: string) => (n === 'role' ? (role ?? null) : null) });
 
-const ALL = [' ', 'k', 'K', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'm', 'd', 'c', '[', ']', 't', 'Enter', 'f', '?'];
+const ALL = [' ', 'k', 'K', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'm', 'd', 'c', '[', ']', 't', 'Enter', 'f', '?', '1', '6'];
 
 describe('watching keys', () => {
   it('does what the design says', () => {
-    expect(ALL.map((k) => press(k)!.do)).toEqual(['play', 'play', 'play', 'seek', 'seek', 'volume', 'volume', 'mute', 'deafen', 'subs', 'timing', 'timing', 'chat', 'chat', 'fullscreen', 'help']);
+    expect(ALL.map((k) => press(k)!.do)).toEqual(['play', 'play', 'play', 'seek', 'seek', 'volume', 'volume', 'mute', 'deafen', 'subs', 'timing', 'timing', 'chat', 'chat', 'fullscreen', 'help', 'react', 'react']);
+    expect(press('6')).toEqual({ do: 'react', which: 5, held: false });
+    expect(['0', '7'].map((k) => press(k))).toEqual([null, null]);
     expect(press('ArrowLeft')).toEqual({ do: 'seek', delta: -10 });
     expect(press('ArrowDown')).toEqual({ do: 'volume', delta: -0.1 });
     expect(press('[')).toEqual({ do: 'timing', dir: -1 });

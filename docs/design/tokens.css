@@ -87,6 +87,7 @@
   --font-marquee: "Bahnschrift Condensed", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", sans-serif;
   --font-ui: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-subtitle: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif; /* VLC's */
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --font-key: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, Menlo, monospace; /* the room key only: 0 and O must differ */
 
   /* Marquee type: condensed, bold, capitals. Used for headlines, the movie title,

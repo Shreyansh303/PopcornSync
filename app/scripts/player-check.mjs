@@ -963,6 +963,50 @@ async function chatting() {
 }
 
 /** Subtitles while the movie plays: adding, adding others, switching back, bad files, a drop. */
+async function reacting() {
+  const { ann, bo } = await watching({ viewport: { width: 1440, height: 900 } });
+  const kernels = (page, from) => page.locator(`.kernel[data-from="${from}"]`);
+  const box = (page) => page.evaluate(() => { const r = document.querySelector('.player__video > *').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); });
+  for (const page of [ann, bo]) await until(async () => !(await controlsShown(page)), 8000);
+  const before = [await box(ann), await box(bo)];
+  await bo.keyboard.press('3');
+  check('a key pops one here and on the other laptop', (await until(async () => (await kernels(bo, 'me').count()) === 1 && (await kernels(ann, 'them').count()) === 1, 2000)) && (await kernels(ann, 'them').innerText()) === '😱');
+  check('without bringing up the controls', !(await controlsShown(bo)) && !(await controlsShown(ann)));
+  check('and is said', await until(async () => (await ann.locator('.player').innerText()).includes('Bo: Scared'), 2000));
+  await ann.keyboard.down('5');
+  for (let i = 0; i < 20; i++) {
+    await sleep(45);
+    await ann.keyboard.down('5');
+  }
+  await ann.keyboard.up('5');
+  const many = await kernels(bo, 'them').count();
+  check('a held key gives a handful, on both', many >= 4 && many <= 12 && (await kernels(ann, 'me').count()) >= 4, many);
+  await sleep(500);
+  check('they start in the bottom left corner and stay in the left third', await bo.evaluate(() => [...document.querySelectorAll('.kernel')].every((k) => k.getBoundingClientRect().right < innerWidth / 3)));
+  check('under the subtitles and the controls', await bo.evaluate(() => Number(getComputedStyle(document.querySelector('.popcorn')).zIndex) < 10));
+  check('the picture has not moved', before.join() === [await box(ann), await box(bo)].join(), before);
+  await shot(bo, 'react-1-popcorn');
+  check('and they are gone by themselves', await until(async () => (await ann.locator('.kernel').count()) + (await bo.locator('.kernel').count()) === 0, 5000));
+
+  await ann.mouse.move(700, 500);
+  await ann.getByRole('button', { name: 'React (1 to 6)' }).click();
+  const six = ann.locator('.react__six button');
+  check('the button has all six', (await six.count()) === 6);
+  await clean(ann, 'the six');
+  await six.nth(1).click();
+  await six.nth(5).click();
+  check('a click sends one', await until(async () => (await kernels(bo, 'them').count()) === 2, 2000), await kernels(bo, 'them').allInnerTexts());
+  await shot(ann, 'react-2-six');
+  await ann.keyboard.press(' ');
+  check('Space is still the movie’s', await until(async () => !(await sync(bo))?.playing, 4000));
+  await ann.keyboard.press(' ');
+  await ann.mouse.click(700, 400);
+  check('a click beside them closes them', await until(async () => (await six.count()) === 0, 1000));
+  await ann.keyboard.press('t');
+  await ann.keyboard.type('at 5');
+  check('while writing, numbers are text', (await ann.locator('.layer-chat input').inputValue()) === 'at 5' && (await kernels(bo, 'them').count()) <= 2);
+}
+
 async function subtitles() {
   const { ann, bo } = await watching({ bare: true });
   const cues = (words) => `1\n00:00:00,000 --> 00:20:00,000\n${words}\n`;
@@ -1101,7 +1145,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const all = { keyboard, zones, exits, chatting, drops, subtitles };
+  const all = { keyboard, zones, exits, chatting, reacting, drops, subtitles };
   const parts = await Promise.allSettled((only ? [all[only]] : Object.values(all)).map((f) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 4).join(' | '));
   check('no page errors', errors.length === 0, errors.slice(0, 5));

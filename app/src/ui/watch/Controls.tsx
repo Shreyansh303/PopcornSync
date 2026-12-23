@@ -1,5 +1,5 @@
 // The control bar (D1) and the subtitles bar it turns into (D10), with the seek bar.
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { STEP_MS } from '../../subs/keys.ts';
 import type { SubsSession, SubsView } from '../../subs/session.ts';
 import { formatTime } from '../../sync/notes.ts';
@@ -132,7 +132,7 @@ export function VolumeRange({ value, onChange, label }: { value: number; onChang
   );
 }
 
-export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: SeekSource; duration: number; subs: SubsSession; name: string }) {
+export function Controls({ c, seek, duration, subs, name, react }: { c: Control; seek: SeekSource; duration: number; subs: SubsSession; name: string; react: ReactNode }) {
   const icon = (label: string, name_: Parameters<typeof Icon>[0]['name'], onClick: () => void, more: { pressed?: boolean; alert?: boolean } = {}) => (
     <IconButton label={label} icon={name_} onClick={onClick} {...more} />
   );
@@ -171,6 +171,7 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
           {icon(micLabel, c.mic === 'on' ? 'mic' : 'micOff', c.toggleMic, { pressed: c.mic === 'muted', alert: c.mic === 'blocked' })}
           {icon(t(c.deaf ? 'ctl.undeafen' : 'ctl.deafen'), c.deaf ? 'headphonesOff' : 'headphones', c.toggleDeaf, { pressed: c.deaf })}
           <div className="controls__spacer" />
+          {react}
           <button type="button" className={c.subsOn ? 'icon-btn' : 'icon-btn is-off'} data-timing="open" aria-expanded={false} aria-label={t('ctl.subs')} title={t('ctl.subs')}
             onClick={(e) => c.openTiming(e.detail === 0)}><Icon name="cc" /></button>
           {icon(t('ctl.chat'), 'chat', c.toggleChat, { pressed: c.chatOpen })}

@@ -294,6 +294,9 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.subs | Subtitles and their timing |
 | ctl.timingLabel | Subtitles, and their timing for {name} and you |
 | ctl.chat | Chat (T) |
+| ctl.react | React (1 to 6) |
+| react.1 to react.6 | Laughing, Surprised, Scared, Crying, Love, Clapping |
+| react.said | {name}: {what} (for screen readers only) |
 | ctl.history | Chat history (H) |
 | ctl.settings | Settings (S) |
 | ctl.help | Keyboard shortcuts (?) |
@@ -512,6 +515,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | help.subs | Subtitles on or off |
 | help.timing | Subtitles earlier or later, for both |
 | help.chat | Chat |
+| help.react | React with an emoji |
 | help.history | Chat history |
 | help.fullscreen | Full screen |
 | help.settings | Settings |

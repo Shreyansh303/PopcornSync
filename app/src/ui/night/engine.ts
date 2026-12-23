@@ -4,6 +4,7 @@
 //
 // Two different "who": the seat (who made the room) never changes; the role tonight (host or viewer)
 // follows who chose the movie, and is what the player, the streamer, sync and subtitles get.
+import { Reactions } from '../../chat/reactions.ts';
 import type { ChatSession } from '../../chat/session.ts';
 import { BlobByteSource, type ByteSource } from '../../media/byteSource.ts';
 import { every, randomId, realClock, type Clock } from '../../net/channel.ts';
@@ -211,6 +212,7 @@ export class Night {
   readonly subs: SubsSession;
   readonly voice: VoiceSession | null;
   readonly chat: ChatSession | null;
+  readonly reactions: Reactions;
   readonly screen: ScreenSession | null;
   private readonly room: NightRoom;
   private readonly deps: NightDeps;
@@ -276,6 +278,7 @@ export class Night {
     this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (theirs) => this.onFirstState(theirs) });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
     this.chat = deps.chat(() => this.watch?.port?.position() ?? null, () => this.share.state.show?.movie?.title ?? null);
+    this.reactions = new Reactions(room, this.clock);
     this.screen = deps.screen?.(seat === 'maker', () => this.reconcile()) ?? null;
     this.offs.push(
       this.subs.events.on('change', () => this.publish()),
@@ -545,6 +548,7 @@ export class Night {
     this.voice?.dispose();
     this.screen?.dispose();
     this.chat?.dispose();
+    this.reactions.dispose();
     this.deps.dispose?.();
     this.listeners.clear();
   }

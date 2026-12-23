@@ -15,6 +15,7 @@ import { VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import { linesOf, pictureWords, useReading } from '../watch/live.ts';
 import { mbps, type Seats } from '../watch/model.ts';
 import { Help, MicHelp, Notes, TopBar, type Chip } from '../watch/Overlays.tsx';
+import { Popcorn, ReactButton } from '../watch/Reactions.tsx';
 import { AutoHide } from '../watch/timing.ts';
 import { LobbyChat } from './LobbyChat.tsx';
 import { PanelButtons, SidePanel } from './Panels.tsx';
@@ -221,7 +222,7 @@ export function ScreenWatch({ night, snapshot: s, name: peerName }: { night: Nig
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const writes = (e.target as Element | null)?.closest?.('.layer-chat') || (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey);
+    const writes = (e.target as Element | null)?.closest?.('.layer-chat') || (/^[t1-6]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey);
     if (!writes) hide.current?.activity();
     if (e.defaultPrevented || e.isComposing) return;
     const dialog = document.querySelector('dialog[open]') !== null;
@@ -243,6 +244,7 @@ export function ScreenWatch({ night, snapshot: s, name: peerName }: { night: Nig
     else if (action.do === 'volume') setVolume((night.voice?.stats().volumes.movie ?? video?.volume ?? 1) + Math.sign(action.delta) * VOLUME_STEP);
     else if (action.do === 'mute') toggleMic();
     else if (action.do === 'deafen') night.voice?.toggleDeaf();
+    else if (action.do === 'react') night.reactions.send(action.which, action.held);
     else if (action.do !== 'play') return; // nothing to seek in, and no subtitles
     e.preventDefault();
   };
@@ -289,6 +291,7 @@ export function ScreenWatch({ night, snapshot: s, name: peerName }: { night: Nig
       onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
       <div ref={stage} className="player__stage" style={{ '--sub-scale': 0 } as CSSProperties}>
         <div className="player__video"><video ref={setVideo} playsInline disablePictureInPicture aria-label={title} /></div>
+        <Popcorn reactions={night.reactions} name={name} />
         <div className={shown ? 'player__chrome' : 'player__chrome is-hidden'} onPointerEnter={over(true)} onPointerLeave={over(false)}>
           <div className="scrim-top" />
           <TopBar title={title} chips={chips} onExit={exit} />
@@ -313,6 +316,7 @@ export function ScreenWatch({ night, snapshot: s, name: peerName }: { night: Nig
               <IconButton label={micProblem ? t('ctl.micBlocked') : voice.mic !== 'on' ? t('mic.allow') : t(voice.muted ? 'ctl.unmute' : 'ctl.mute')} icon={voice.mic === 'on' && !voice.muted ? 'mic' : 'micOff'} onClick={toggleMic} pressed={voice.muted} alert={micProblem !== null} />
               <IconButton label={t(voice.deaf ? 'ctl.undeafen' : 'ctl.deafen')} icon={voice.deaf ? 'headphonesOff' : 'headphones'} onClick={() => night.voice?.toggleDeaf()} pressed={voice.deaf} />
               <div className="controls__spacer" />
+              <ReactButton reactions={night.reactions} shown={shown} />
               <IconButton label={t('ctl.chat')} icon="chat" onClick={() => (chatOpen ? closeChat() : openChat())} pressed={chatOpen} />
               <PanelButtons />
               <Globe rows={rows} say={t('live.say')} alert={false} />

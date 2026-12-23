@@ -3,7 +3,7 @@
 import type { ByteSource } from '../../media/byteSource.ts';
 import { type Container, fileKind, openContainer } from '../../media/container.ts';
 import { HEAD_BYTES, NotConvertibleError, TooSlowError } from '../../media/convert.ts';
-import { chooseTracks, isKnownAudio, openMovie } from '../../media/pipeline.ts';
+import { chooseTracks, isKnownAudio, openMovie, shownSize } from '../../media/pipeline.ts';
 import { VIDEO_CODECS } from '../../media/videoCodecs.ts';
 import { MAX_TITLE } from './messages.ts';
 
@@ -64,10 +64,11 @@ export async function probe(src: ByteSource, fileName: string): Promise<Probe> {
     return fail(e instanceof TooSlowError ? 'heavy' : e instanceof NotConvertibleError ? 'format' : 'unreadable');
   }
   const { video, audio } = chooseTracks(file.tracks);
+  const size = shownSize(video);
   const facts: FileFacts = {
     durationSec: file.duration ? file.duration / file.ticksPerSec : null,
-    width: video?.video?.width || null,
-    height: video?.video?.height || null,
+    width: size.width || null,
+    height: size.height || null,
     channels: audio?.audio?.channels || null,
   };
   if (video?.encrypted || audio?.encrypted) return fail('protected', facts);

@@ -69,6 +69,7 @@ With `SUBS_PATH` set, or an `.srt` of the same name beside the movie, the same s
 | AVI, WMV, MPG, VOB, TS, M2TS, FLV, OGV, and a file above with a picture Chrome has no decoder for (Xvid, MPEG-2, VC-1, VP8) | `convert.ts`, `ffmpegConvert.ts`: converted to H.264 while it plays. |
 
 - **Picture**: HEVC, H.264, VP9 and AV1 go through untouched (`videoCodecs.ts` finds what Chrome has to be told). Whether a laptop can decode it is asked on both sides.
+- **Turned pictures**: a phone writes its film lying down and says how to turn it (in the MP4's track matrix). That goes into the stream header, so both players show it upright; sizes in the facts and the player are the upright ones.
 - **Sound**: AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, MP3, MP2, PCM, or none. The track marked as the default one, else the first; there is no choosing yet.
 - **Converting**: up to 4 ffmpeg workers (a third of the processor's threads) with the file mounted, each making one window; the next ones are begun while one is taken. The cut is made on the film's own clock after decoding, because ffmpeg's `-ss` moves an AVI's sound by up to 12 ms, differently each time. Measured in Node, one worker: 1.8 times the speed of the film for 720p Xvid, 1.25 for 1080p H.264, 0.8 for 1080p MPEG-2. A film that would convert at under 1.5 times its speed with all workers is refused (`fail.heavy`). WMV keeps time in whole milliseconds, so its sound may shift by up to 0.2 ms where two windows meet.
 - `media/formats.test.ts` makes a small film of each kind and compares its sound with the film decoded in one go, also where windows meet. `scripts/formats-check.mjs` plays them in Chrome.
@@ -202,6 +203,7 @@ Where to plug in:
 - **Full screen** starts in the lobby (`screens/Lobby.tsx`): Chrome allows it only on a press, so Start and "I'm ready" both take the whole page there, and the player fills it when the movie starts. After Esc or a reload the page tries again, and if Chrome says no, the next press does it.
 - **The globe** (`watch/Connection.tsx`, `Night.connection()`): what is loaded ahead, the speed now (5 s average) and what the movie needs on average. On the laptop with the file the first is about the other laptop, which tells it with its position once a second.
 - **Subtitles** have one button: it turns the control bar into the subtitles bar, with the files (`SubsFiles.tsx`), the switch and the timing. The files are a line of the bar, not a list over the picture, so they never cover the subtitles.
+- **Reactions** (`watch/Reactions.tsx`, `chat/reactions.ts`; `docs/design/mockups/reactions.html`, direction A): keys 1 to 6 or the smiley's six. Each is one `react` message with its number, never kept, acknowledged or sent again: late is worse than lost. A held key gives 8 a second, and more than 20 a second from the other side are left out. The popcorn is drawn under the subtitles, at the left, away from the chat; yours starts at the very left. Also over a shared screen.
 - **A press** that was needed for full screen, or to start the movie after Chrome refused, does not also pause or seek for both. `Night.pressed()` starts the picture only while the movie is running for both.
 - **Differences from the design:** no "Send the rest ahead" (not built yet), so the catching-up card gives "Back to the lobby" after 10 s; "Back in 2" says "Pause to stay paused" (Space only starts at once); AltGr counts for `[` and `]`, which many keyboards type that way; the controls stay while the keyboard's focus is on one. Added strings are marked in `strings.ts`.
 - **Not claimed:** "their laptop went to sleep" (D15). Sleep, a crash and lost Wi-Fi all just go silent, so D13 and D14 stand for all of them.
@@ -1808,6 +1810,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 | `chat/session.ts` | `ChatSession`: sending, acknowledgements, matching the histories, deletion, the typing indicator. |
 | `chat/store.ts` | `ChatStore`: IndexedDB and the in-memory fake. |
 | `chat/typing.ts`, `popups.ts`, `keys.ts` | Typing timings, the pop-up lane's timings, the shortcuts (all without DOM). |
+| `chat/reactions.ts` | Emoji reactions (above, "Watching screen"): not part of the history. |
 | `chat/hook.ts` | `installChatHook`: `window.popcornChat`. |
 
 ### Message format

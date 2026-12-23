@@ -407,6 +407,15 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .conn__row b { flex: none; color: var(--color-white); }
 .conn__say { padding-top: 8px; border-top: 1px solid var(--color-line-strong); line-height: 1.4; }
 .controls__row { flex-wrap: wrap; }
+/* Emoji reactions: the six over their button, and the popcorn: over the picture, under the subtitles. */
+.react { position: relative; display: inline-flex; }
+.react__six { position: absolute; z-index: var(--z-popover); right: 0; bottom: calc(100% + 8px); display: flex; gap: 4px; padding: 7px; background: var(--color-ticket); border-radius: var(--radius-s); animation: fade-in var(--dur-fast) var(--ease-out); }
+.react__six button { display: grid; justify-items: center; gap: 2px; width: 52px; padding: 6px 0 4px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--color-ticket-muted); font: 28px/1.2 var(--font-emoji); cursor: pointer; }
+.react__six button:hover { background: var(--color-blush); }
+.react__six button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-on-ticket); outline-offset: -3px; }
+.react__six kbd { font: 600 12px/1.2 var(--font-ui); }
+.popcorn { position: absolute; inset: 0; z-index: calc(var(--z-subtitles) - 1); overflow: hidden; pointer-events: none; }
+.kernel { position: absolute; bottom: 5%; font: clamp(34px, 4.4cqw, 84px)/1 var(--font-emoji); will-change: transform; }
 /* A small window, 200% zoom or a panel beside the picture: every button stays, in one row. */
 @container stage (max-width: 760px) {
   .controls { left: 16px; right: 16px; bottom: 10px; }
