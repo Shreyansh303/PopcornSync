@@ -178,8 +178,21 @@ try {
     return { lost, state: picture.stats().state, canvas: picture.canvas.style.visibility, filter: video.style.filter };
   });
   check('without the graphics card the bare video shows, made watchable; after it the canvas is back', back?.lost.state === 'lost' && back.lost.canvas === 'hidden' && back.lost.filter && back.lost.nodes === 2 && back.state === 'converting' && back.canvas === '' && back.filter === '', back);
-  const again = await page.evaluate(() => { const c = new OffscreenCanvas(100, 70).getContext('2d'); const { canvas, video } = window.b.picture.canvas ? { canvas: window.b.picture.canvas, video: window.b.video } : {}; return new Promise((r) => { video.requestVideoFrameCallback(() => requestAnimationFrame(() => { c.drawImage(canvas, 0, 0, 100, 70); const d = c.getImageData(0, 0, 100, 70).data; r(d.reduce((m, v, i) => (i % 4 === 3 ? m : Math.max(m, v)), 0)); })); video.currentTime += 0.5; }); });
-  check('and it draws again', again > 20, again);
+  // From the screen: the canvas itself is empty again once it has been shown. The video under it is made invisible.
+  await page.evaluate(() => new Promise((r) => { const { video } = window.b; video.requestVideoFrameCallback(() => setTimeout(r, 200)); video.currentTime += 0.5; }));
+  const brightest = async () => {
+    const png = (await page.screenshot({ type: 'png' })).toString('base64');
+    return page.evaluate(async (b64) => {
+      const c = new OffscreenCanvas(100, 70).getContext('2d');
+      c.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), 0, 0, 100, 70);
+      return c.getImageData(0, 0, 100, 70).data.reduce((m, v, i) => (i % 4 === 3 ? m : Math.max(m, v)), 0);
+    }, png);
+  };
+  await page.evaluate(() => { window.show('b'); window.b.video.style.opacity = '0'; });
+  const again = await brightest();
+  await page.evaluate(() => { window.b.picture.canvas.style.opacity = '0'; });
+  const without = await brightest();
+  check('and it draws again', again > 20 && without === 0, { again, without });
   await page.evaluate(() => window.b.picture.dispose());
   check('no errors', errors.length === 0, errors.slice(0, 5));
 } catch (e) {
