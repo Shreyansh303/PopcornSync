@@ -93,6 +93,7 @@ async function room({ w = 1280, h = 720, tone = false } = {}) {
   await tab.route('**/shared-tab', (r) => r.fulfill({ contentType: 'text/html', body: source(w, h) }));
   await tab.goto(`${base}shared-tab`);
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').fill('Ann');
   await ann.keyboard.press('Tab');
   await ann.keyboard.type('Bo');

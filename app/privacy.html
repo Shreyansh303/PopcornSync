@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy: PopcornSync</title>
+    <meta name="description" content="What PopcornSync knows about you, what stays on your laptop, and which servers help two laptops find each other." />
+    <link rel="icon" href="../docs/design/brand/popcornsync-favicon.svg" />
+    <link rel="stylesheet" href="./src/privacy.css" />
+  </head>
+  <body>
+    <main>
+      <p class="home"><a href="./">PopcornSync</a></p>
+      <h1>Privacy</h1>
+      <p class="lead">Your movie, your voices and your chat go from one laptop to the other. They are encrypted on the way, and no server of ours is in between, because there isn’t one. There are no accounts, no ads, no cookies and no visitor tracking.</p>
+
+      <h2>What stays on your laptop</h2>
+      <p>Your browser remembers your rooms (the names and each room’s key), your chat, your settings, and where you stopped in a movie. Your friend’s browser keeps the same things on their laptop.</p>
+      <p>While you watch a movie from your friend’s laptop, pieces of it are kept on yours so that it plays smoothly. They are deleted when the movie night ends. After a crash, they go the next time you open PopcornSync, or by themselves some hours later.</p>
+      <p>Removing a room deletes its chat from your laptop. Clearing this site’s data in Chrome deletes everything.</p>
+
+      <h2>What others can see</h2>
+      <ul>
+        <li><strong>Your friend</strong> gets whatever you send them. Their laptop also learns your internet address, because the two are linked directly.</li>
+        <li><strong>The website’s host</strong> (Vercel or GitHub, depending on the address you use) sees your internet address and browser when the page loads, as with any website.</li>
+        <li><strong>Public meeting servers</strong> help the two laptops find each other. They see your internet address and a code for your room. They can’t work out the room’s key from it, and what the laptops tell each other through them is encrypted.</li>
+        <li><strong>Google and Cloudflare</strong> run the servers that tell your laptop its own internet address, which it needs for a direct link. They see that address and nothing about the movie.</li>
+      </ul>
+
+      <h2>Your room’s link</h2>
+      <p>The key to a room is in its link. Anyone who has the link can come in while there is a free seat, so send it only to your friend. If it got out, make a new link in the settings.</p>
+
+      <h2>Microphone and screen</h2>
+      <p>Chrome asks before PopcornSync can use your microphone or show your screen. What they pick up goes only to your friend, and nothing is recorded.</p>
+
+      <h2>Reporting a problem</h2>
+      <p>Reports are posted on GitHub, where everyone can read them. Leave out your room’s link and anything personal. “Copy details” in the settings copies technical details without names, chat or keys.</p>
+      <p><a href="https://github.com/Shreyansh303/PopcornSync/issues/new?template=problem.yml">Report a problem</a>, or <a href="https://github.com/Shreyansh303/PopcornSync">read the source</a> to check any of this.</p>
+
+      <footer>© 2026 Shreyansh Jain. Last changed on 24 December 2026.</footer>
+    </main>
+  </body>
+</html>

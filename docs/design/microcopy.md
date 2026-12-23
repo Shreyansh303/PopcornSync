@@ -23,6 +23,60 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | tab.hostHidden | {name} is watching. Keep this tab open |
 | tab.chatUnread | ({count}) {movie} with {name} |
 
+## The front page
+
+For someone with no room and no invite. A phone gets front.sayPhone, front.freePhone and front.send in place of front.say, front.free and front.make.
+
+| Where | Text |
+|---|---|
+| front.title | Movie night from two homes |
+| front.say | Pick a movie file on your laptop. It plays on your friend’s at the same moment, in full quality, while the two of you talk. |
+| front.sayPhone | Your movie file plays on both your laptops at the same moment, while the two of you talk. |
+| front.make | Make a room |
+| front.free | Free, with no account and nothing to install |
+| front.freePhone | Free, no account. Needs Chrome on a laptop. |
+| front.send | Send it to my laptop |
+| front.sendCopied | Link copied. Send it to yourself and open it on your laptop. |
+| front.sendFailed | Open this address on your laptop: |
+| front.try | Both screens are live. Pause one, or throw some popcorn. |
+| front.tapHere | Tap here, and both pause |
+| front.you | You |
+| front.left | Sam |
+| front.right | Alex |
+| front.yourLaptop | Your laptop, a try-out |
+| front.theirLaptop | Alex’s laptop, a try-out |
+| front.play | Play on both |
+| front.pause | Pause on both |
+| front.seek | Where the movie is |
+| front.pop | Throw popcorn |
+| front.paused | {name} paused |
+| front.played | {name} pressed play |
+| front.jumped | {name} jumped |
+| front.bothPaused | Paused on both laptops |
+| front.bothPlay | Playing on both laptops |
+| front.bothJumped | Jumped on both laptops |
+| front.how | How the evening goes |
+| front.step1 | Send the link |
+| front.step1Body | Make a room and send your friend its link. The room is only for the two of you, and it’s still there next week. |
+| front.step2 | Choose a movie |
+| front.step2Body | MKV, MP4, AVI and most other files work. Subtitles come along, also the ones inside the file. |
+| front.step3 | Press start |
+| front.step3Body | It goes full screen for both. Either of you can pause or jump, and the other laptop follows. |
+| front.know | Good to know |
+| front.picture | The movie’s own picture |
+| front.pictureBody | A video call squeezes a shared movie until it’s blurry. PopcornSync sends the movie itself, so 4K HDR arrives as 4K HDR. |
+| front.talk | Talk, type, throw popcorn |
+| front.talkBody | Your voices run alongside the movie. Chat sits in the black bar under the picture, out of its way. |
+| front.private | Just the two of you |
+| front.privateBody | Movie, voice and chat go directly between your laptops. The key to your room is in the link, so only someone with the link can come in. |
+| front.need | What you need |
+| front.needBody | Chrome on a Windows or Mac laptop, for each of you. Whoever has the movie needs an upload speed of about 10 Mbps for 1080p, or 25 and more for 4K. |
+| front.cant | What it can’t do |
+| front.cantBody | Netflix and other streaming services block sharing, so bring a file. And it’s for two people, not a whole group. |
+| site.source | Source on GitHub |
+| site.privacy | Privacy |
+| site.report | Report a problem |
+
 ## Invite and first open
 
 | Key | String |
@@ -62,7 +116,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 |---|---|
 | browser.title | Open this in Chrome |
 | browser.body | PopcornSync needs Chrome to play movies in full quality and keep the two of you in sync. Your invite is part of the link, so nothing gets lost. |
-| browser.bodyPlain | PopcornSync is a room for two: watch a movie together from different homes, in sync, and talk while you do. It needs Chrome to play movies in full quality. (opened without an invite) |
+| browser.bodyPlain | PopcornSync needs Chrome to play movies in full quality and keep the two of you in sync. Open this address there and make your room. ("Make a room" pressed on the front page) |
 | browser.linkLabel | Your invite link |
 | browser.linkPlain | The address (opened without an invite) |
 | browser.copy | Copy link |
@@ -72,7 +126,6 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | browser.stubBody | It’s free from google.com/chrome and takes a couple of minutes. |
 | phone.title | Open this on your laptop |
 | phone.body | Movie night needs Chrome on a Windows or Mac laptop. Your invite is part of the link, so nothing gets lost. |
-| phone.bodyPlain | PopcornSync is a room for two: watch a movie together from different homes, in sync, and talk while you do. It needs Chrome on a Windows or Mac laptop. (opened without an invite) |
 | phone.hint | Send the link to yourself, then open it in Chrome on your laptop. |
 
 ### Can't play this kind of video

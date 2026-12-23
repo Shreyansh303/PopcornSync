@@ -107,7 +107,8 @@ const noKeyIn = (text) => [...keys].every((k) => !text.toUpperCase().includes(k)
 /** Ann makes a room by keyboard; returns her page and the invite link. */
 async function makeRoom(context, me, them, note) {
   const page = await open(context);
-  check(`${me}: nothing saved and no link shows "A room for two"`, await shows(page, 'a room for two'));
+  check(`${me}: nothing saved and no link shows the front page`, await shows(page, 'movie night from two homes'));
+  check(`${me}: "Make a room", by keyboard, leads to the form`, (await tabTo(page, 'Make a room')) && (await page.keyboard.press('Enter').then(() => shows(page, 'a room for two'))));
   check(`${me}: the name field has the focus`, (await focused(page)) === 'input#setup-you', await focused(page));
   await page.keyboard.press('Enter');
   check(`${me}: an empty name is refused`, await says(page, 'Type a name for your friend to see.', 2000));
@@ -413,10 +414,10 @@ async function links() {
   await page.locator('.door__go').first().focus();
   await page.getByRole('button', { name: /^Remove the room/ }).click();
   await page.getByRole('button', { name: 'Remove it' }).click();
-  check('with the last room removed it starts anew', await shows(page, 'a room for two'));
+  check('with the last room removed it starts anew', await shows(page, 'movie night from two homes'));
   await page.evaluate(() => localStorage.setItem('popcornsync.rooms', '{"v":1,"rooms":[{"key":"nope"}]}'));
   await page.reload();
-  check('a broken list counts as none', await shows(page, 'a room for two'));
+  check('a broken list counts as none', await shows(page, 'movie night from two homes'));
 
   // Blocked storage.
   const blocked = await laptop(browser, 'Eve');
@@ -444,7 +445,11 @@ async function troubles() {
   check('Safari is told to use Chrome', await shows(s, 'open this in chrome'));
   check('and is given the whole link', (await s.locator('#invite-link').inputValue()) === link);
   const s2 = await open(safari);
-  check('without an invite Safari hears what this is, and nothing of an invite', (await says(s2, 'a room for two', 5000)) && !(await says(s2, 'invite', 300)));
+  check('without an invite Safari gets the front page', await shows(s2, 'movie night from two homes'));
+  await s2.locator('[data-make]').first().click();
+  check('and is told to use Chrome once a room is wanted, with nothing about an invite', (await shows(s2, 'open this in chrome')) && !(await says(s2, 'your invite', 300)));
+  await s2.goBack();
+  check('Back leads to the front page', await shows(s2, 'movie night from two homes'));
 
   const phone = await laptop(browser, 'Pia', { viewport: { width: 390, height: 780 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1' });
   const p = await open(phone, link);
@@ -454,7 +459,8 @@ async function troubles() {
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/phone.png` });
 
   const p2 = await open(phone);
-  check('without an invite a phone hears what this is, and nothing of an invite', (await says(p2, 'a room for two', 5000)) && !(await says(p2, 'invite', 300)));
+  check('without an invite a phone gets the front page', await shows(p2, 'movie night from two homes'));
+  check('with no way to make a room there', (await p2.locator('[data-make]').count()) === 0);
   if (process.env.SHOTS) await p2.screenshot({ path: `${process.env.SHOTS}/phone-plain.png` });
 
   const ordinary = await laptop(browser, 'Fay', { playable: 'ordinary' });
@@ -515,6 +521,7 @@ async function twoTabs() {
   const [one, two] = [await open(context), await open(context)];
   for (const [page, who] of [[one, 'Jo'], [two, 'Kim']]) {
     await page.bringToFront();
+    await page.locator('[data-make]').first().click();
     await page.locator('#setup-you').fill('Ida');
     await page.locator('#setup-them').fill(who);
     await page.locator('#setup-them').press('Enter');
@@ -524,7 +531,7 @@ async function twoTabs() {
       check('a tab that was still asking shows the room just made', (await shows(two, 'your rooms')) && (await two.getByRole('button', { name: 'Go into the room with Jo' }).count()) === 1);
       await two.evaluate(() => localStorage.clear());
       await two.reload();
-      await shows(two, 'a room for two');
+      await shows(two, 'movie night from two homes');
     }
   }
   await shows(two, 'send Kim the link');
@@ -532,11 +539,82 @@ async function twoTabs() {
   check('the first tab lets go of a room that is no longer kept', await shows(one, 'open in another tab'));
 }
 
+/** The front page: its two laptops run as one, on a big screen and on a phone, and its ways out. */
+async function front() {
+  const browser = await chrome();
+  const page = await open(await laptop(browser, 'Lea'));
+  await shows(page, 'movie night from two homes');
+  const times = (p) => p.evaluate(() => [...document.querySelectorAll('.fp-desk input')].map((i) => Number(i.value)));
+  const notes = (p) => p.locator('.fp-pic__note').allInnerTexts();
+  const runs = async (p) => { const [a] = await times(p); await sleep(400); const b = await times(p); return b[0] !== a && b[0] === b[1]; };
+  check('the front page’s two screens run together', await until(() => runs(page), 5000));
+  await page.locator('[data-play]').nth(1).press('Enter');
+  check('a pause on one pauses both, and each says who it was', !(await runs(page)) && same(await notes(page), ['Alex paused', 'You paused']), await notes(page));
+  await page.locator('.fp-pic').first().click();
+  check('a click on the other picture goes on, on both', await until(() => runs(page), 3000));
+  await page.locator('.fp-desk input').first().focus();
+  await page.keyboard.press('Home');
+  check('a jump on one is one on both', await until(async () => (await times(page)).every((s) => s < 3), 2000), await times(page));
+  await page.locator('[data-pop]').first().click();
+  check('popcorn lands on both', same(await page.evaluate(() => [...document.querySelectorAll('.fp-pic')].map((p) => p.querySelectorAll('.fp-pic__pop').length > 5)), [true, true]));
+  check('and is cleared away', await until(async () => (await page.locator('.fp-pic__pop').count()) === 0, 4000));
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await sleep(300);
+  check('out of sight they stand still', !(await runs(page)));
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('[data-make]').first().click();
+  check('the form has the focus in the name field', await until(async () => (await focused(page)) === 'input#setup-you', 3000), await focused(page));
+  await page.reload();
+  check('a reload stays at the form', await shows(page, 'a room for two'));
+  await page.goBack();
+  check('Back leads to the front page', await shows(page, 'movie night from two homes'));
+  await page.getByRole('button', { name: 'Join with a link' }).click();
+  const key = generateKey();
+  keys.add(key);
+  await page.keyboard.type(formatKey(key));
+  await page.keyboard.press('Enter');
+  check('a pasted key opens its invite', await shows(page, 'someone saved you a seat'));
+
+  const calm = await open(await laptop(browser, 'Mo', { reducedMotion: 'reduce' }));
+  await shows(calm, 'movie night from two homes');
+  check('with reduced motion they wait for a press', !(await runs(calm)) && (await calm.getByRole('button', { name: 'Play on both' }).count()) === 2);
+
+  const [legal] = await Promise.all([calm.context().waitForEvent('page'), calm.getByRole('link', { name: 'Privacy' }).click()]);
+  check('the privacy page opens beside it', await until(async () => (await legal.locator('h1').innerText()).toLowerCase() === 'privacy', 5000));
+  check('and leads back', await legal.locator('.home a').click().then(() => shows(legal, 'movie night from two homes')));
+  const card = await calm.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"]')].map((m) => [m.getAttribute('property'), m.content])));
+  const picture = await fetch(`${base}${new URL(card['og:image']).pathname.slice(1)}`);
+  check('the picture for shared links is there', picture.headers.get('content-type') === 'image/png' && (await picture.arrayBuffer()).byteLength > 20_000, card);
+
+  const iphone = { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1' };
+  const pocket = await laptop(browser, 'Pia', iphone);
+  await pocket.addInitScript(() => { navigator.share = async (what) => { window.shared = what; }; });
+  const p = await open(pocket);
+  await shows(p, 'movie night from two homes');
+  const inSight = await p.evaluate(() => [...document.querySelectorAll('.fp-pic, [data-send]')].slice(0, 3).map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }));
+  check('a phone shows both pictures and the button without scrolling', same(inSight, [true, true, true]), inSight);
+  await p.locator('.fp-pic').nth(1).tap();
+  check('a tap on one pauses both', !(await runs(p)));
+  await p.locator('[data-send]').first().tap();
+  check('"Send it to my laptop" shares the plain address', (await p.evaluate(() => window.shared?.url)) === base);
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/front-phone.png` });
+
+  const inApp = await laptop(browser, 'Rae', iphone);
+  await inApp.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'share', { value: undefined }); });
+  const q = await open(inApp);
+  await q.locator('[data-send]').first().tap();
+  check('without a share menu it copies the address, and says so', (await says(q, 'Link copied.', 2000)) && (await q.evaluate(() => navigator.clipboard.readText())) === base);
+  await q.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('no'); }; });
+  await q.locator('[data-send]').first().tap();
+  check('and with no clipboard either it shows the address', await says(q, base, 2000));
+}
+
 /** The plain address shows the designed app; ?dev=1 the dev panels, as they were. */
 async function panels() {
   const browser = await chrome();
   const plain = await open(await laptop(browser, 'plain'), base);
-  check('the plain address shows the designed app', await until(async () => (await plain.locator('#setup-you').count()) === 1));
+  check('the plain address shows the designed app', await until(async () => (await plain.locator('.fp-demo').count()) === 1));
   const page = await open(await laptop(browser, 'dev'), `${base}?dev=1`);
   check('?dev=1 shows the dev panels', await until(async () => (await page.locator('section.stream-dev').count()) === 1));
   check('without the designed stylesheet', (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-burgundy'))) === '');
@@ -552,7 +630,7 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const all = { together, several, links, troubles, twoTabs, panels, crossing };
+  const all = { together, several, links, troubles, twoTabs, panels, crossing, front };
   const only = process.argv.slice(2);
   const parts = await Promise.allSettled(Object.entries(all).filter(([n]) => !only.length || only.includes(n)).map(([, f]) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));

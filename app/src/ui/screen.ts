@@ -4,6 +4,7 @@ import type { InviteLink } from './link.ts';
 import type { RoomRecord } from './record.ts';
 
 export type ScreenId =
+  | 'front' // nobody knows them yet: what this is
   | 'browser' // A4
   | 'key' // A3
   | 'checking' // while the video check runs
@@ -31,12 +32,14 @@ export interface ScreenInput {
   known: boolean;
   /** A room was just made and its link is being shown. */
   created: boolean;
+  /** On the front page, "Make a room" was pressed. */
+  making: boolean;
   /** The room is open in another tab. */
   elsewhere: boolean;
 }
 
 export function decideScreen(s: ScreenInput): ScreenId {
-  if (!s.browserOk) return 'browser';
+  if (!s.browserOk) return s.link || s.making ? 'browser' : 'front';
   if (s.link && !s.link.key) return 'key';
   if (s.link && s.link.key !== s.saved?.key) {
     if (s.known) return 'checking'; // nothing to see: the room is about to open
@@ -44,7 +47,7 @@ export function decideScreen(s: ScreenInput): ScreenId {
     return s.playable || s.joinAnyway ? 'invite' : 'codec';
   }
   if (!s.link && s.rooms && !(s.saved && s.inside)) return 'home';
-  if (!s.saved) return 'setup';
+  if (!s.saved) return s.making ? 'setup' : 'front';
   if (s.elsewhere) return 'elsewhere';
   return s.created ? 'created' : 'lobby';
 }

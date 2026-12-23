@@ -154,6 +154,8 @@ Known limits: the link with the key stays in Chrome's own history on the laptop 
 
 The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.
 
+Someone without a room gets the front page (`front/`), others their doors. `privacy.html` is a page of its own beside `index.html`, plain HTML and CSS: change it together with what the app stores or whom it talks to. `public/preview.png` is what a chat or a post shows for the link; the tags for it are in `index.html`, with the whole address of the live site.
+
 `npm run build`, then `node scripts/ui-check.mjs` (port 4195): headless Chrome, two profiles, no movie, under a minute. It uses the real signaling relays, and decides for itself what Chrome says about HEVC, so it also runs where headless Chrome can't decode it.
 
 ### Movie night

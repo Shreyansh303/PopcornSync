@@ -1,0 +1,30 @@
+name: Report a problem
+description: Something in PopcornSync didn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Everyone can read this.** Please leave out your room's link and key, and anything personal."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: movie
+    attributes:
+      label: What kind of movie file was it?
+      placeholder: MKV, 4K HDR, about 20 GB
+  - type: input
+    id: laptops
+    attributes:
+      label: The two laptops
+      placeholder: Windows 11 with Chrome 143, MacBook Air M1 with Chrome 143
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: In PopcornSync, open the settings and press "Copy details", then paste them here. They don't include your chat, names or room key.
+      render: text

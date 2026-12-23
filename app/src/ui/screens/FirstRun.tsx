@@ -99,9 +99,9 @@ export function KeyScreen({ link, onKey, onKeep }: { link: InviteLink; onKey: (l
   );
 }
 
-/** A4: Safari or Firefox, or a phone. The page keeps the whole link, key and all. Without an invite it says what this is instead. */
+/** A4: Safari or Firefox, or a phone. The page keeps the whole link, key and all. Without an invite: someone who wants to make a room. */
 export function BrowserScreen({ url, phone, invited }: { url: string; phone: boolean; invited: boolean }) {
-  const body = invited ? (phone ? 'phone.body' : 'browser.body') : phone ? 'phone.bodyPlain' : 'browser.bodyPlain';
+  const body = phone ? 'phone.body' : invited ? 'browser.body' : 'browser.bodyPlain'; // a phone without one stays on the front page
   return (
     <Centred>
       <section className="ticket" aria-labelledby="browser-h">

@@ -70,6 +70,7 @@ async function watching(file) {
   };
   const [ann, bo] = [await page('Ann'), await page('Bo')];
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').fill('Ann');
   await ann.keyboard.press('Tab');
   await ann.keyboard.type('Bo');

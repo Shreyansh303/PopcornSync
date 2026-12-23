@@ -4,6 +4,16 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 
 ## Screen inventory
 
+### 0. The front page (no room yet, no invite) — [front.html](mockups/front.html)
+
+What PopcornSync is, shown by its try-out: two laptops on one page that share one state. A pause, a jump or popcorn on one is on both, and the note names who did it from each side. The little movie is drawn from its time alone (`front/scene.ts`), so there is nothing to download; it stands still out of sight, and with reduced motion until someone presses play.
+
+- **Make a room** leads to the form (section 2), one step in the tab's history: Back returns here. In Safari and Firefox it leads to A4.
+- **Join with a link** opens the same dialog as on the doors (section 2b). Not in Safari and Firefox.
+- **A phone or a narrow window** gets the two pictures from edge to edge, one above the other, both in sight with the button. On a phone the button is "Send it to my laptop": the share menu, or else the clipboard, or else the address to read.
+- Whoever has a room never sees it: they start at their doors. Removing the last room leads here.
+- At the bottom, and under the doors: Privacy (`privacy.html`, which works without JavaScript) and Report a problem (GitHub's form), both in a new tab.
+
 ### 1. Invite and first open (viewer, first time) — [first-run.html](mockups/first-run.html)
 
 | State | Frame | Notes |
@@ -11,7 +21,7 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 | Link valid, Alex is here | A1 | Name prefilled from the invite. Enter joins. |
 | Link valid, Alex isn't here | A2 | "Join and wait". Saves the room on this laptop. |
 | Key missing or wrong | A3 | Paste-the-key field with inline error. The key carries a checksum, so cut-off and mistyped keys are caught at once. |
-| Opened in Safari or Firefox, or on a phone | A4 | Copy link button. Names Chrome only; Edge isn't blocked, just not promised. Without an invite it says what PopcornSync is, and nothing about an invite. |
+| Opened in Safari or Firefox, or on a phone | A4 | Copy link button. Names Chrome only; Edge isn't blocked, just not promised. Without an invite: the front page (section 0), and this only after "Make a room". |
 | Browser can't play ordinary video | A5 | Only when even 1080p H.264 won't play, which is rare. Whether a certain movie plays (4K HDR, say) is asked on both laptops once it is chosen. Check again / Join anyway (voice and chat only). |
 
 ### 2. Room setup (host, first time) — [first-run.html](mockups/first-run.html)

@@ -12,6 +12,6 @@ export default defineConfig({
   // @ffmpeg/ffmpeg starts its own module worker via new URL(..., import.meta.url); pre-bundling breaks that.
   optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   worker: { format: 'es' },
-  build: { outDir: 'dist', target: 'es2022' },
+  build: { outDir: 'dist', target: 'es2022', rolldownOptions: { input: ['index.html', 'privacy.html'] } },
   test: { environment: 'node', include: ['src/**/*.test.ts'], setupFiles: ['src/test/setup.ts'], testTimeout: 60000 },
 });

@@ -148,6 +148,9 @@ async function alone() {
   const browser = await chrome();
   const ann = await laptop(browser, 'Ann');
   await ann.goto(app);
+  await ann.locator('.fp-demo').waitFor();
+  await shapes(ann, 'the front page');
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').waitFor();
   await shapes(ann, 'setup', { noScroll: true });
   await ann.locator('#setup-you').fill('Ann');
@@ -188,6 +191,7 @@ async function together() {
   const browser = await chrome();
   const [ann, bo] = [await laptop(browser, 'Ann'), await laptop(browser, 'Bo')];
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').fill('Ann');
   await ann.keyboard.press('Tab');
   await ann.keyboard.type('Maximiliane');

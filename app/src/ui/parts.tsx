@@ -20,7 +20,18 @@ export function Big({ children, live }: { children: ReactNode; live?: boolean })
 }
 
 /** Whose site it is: at the bottom of every screen but the movie's. */
-export const Owner = () => <footer className="owner">{t('brand.owner')}</footer>;
+export const Owner = ({ children }: { children?: ReactNode }) => <footer className="owner"><span>{t('brand.owner')}</span>{children}</footer>;
+
+const REPO = 'https://github.com/Shreyansh303/PopcornSync';
+
+/** What a site has at the bottom. source: also where its code is. They open beside the page, so that nobody drops out of a room. */
+export const SiteLinks = ({ source }: { source?: boolean }) => (
+  <>
+    {source && <a href={REPO} target="_blank" rel="noreferrer">{t('site.source')}</a>}
+    <a href="privacy.html" target="_blank">{t('site.privacy')}</a>
+    <a href={`${REPO}/issues/new?template=problem.yml`} target="_blank" rel="noreferrer">{t('site.report')}</a>
+  </>
+);
 
 /** A screen with the brand on top and one thing in the middle. */
 export function Centred({ children, foot }: { children: ReactNode; foot?: string }) {

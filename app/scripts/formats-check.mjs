@@ -254,6 +254,7 @@ async function room(bos = null) {
   const [ann, bo] = [await laptop('Ann'), await laptop('Bo')];
   if (bos) await bo.addInitScript(bos);
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').fill('Ann');
   await ann.keyboard.press('Tab');
   await ann.keyboard.type('Bo');

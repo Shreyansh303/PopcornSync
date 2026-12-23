@@ -8,7 +8,7 @@ import { Confirm } from '../panels/Confirm.tsx';
 import { dayOf } from '../panels/history.ts';
 import { PanelIcon } from '../panels/icons.tsx';
 import { NewRoomDialog } from '../panels/NewRoom.tsx';
-import { Brand, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
+import { Brand, FieldError, Owner, SiteLinks, TicketName, useCopy } from '../parts.tsx';
 import { pageStore, type RoomRecord } from '../record.ts';
 import type { KnownRoom } from '../rooms.ts';
 import { spotsOf } from '../spots.ts';
@@ -45,7 +45,7 @@ function Door({ room, on, opening, onOpen, onRemove, linkOf }: { room: KnownRoom
   );
 }
 
-function JoinDialog({ onClose, onLink }: { onClose: () => void; onLink: (link: InviteLink) => void }) {
+export function JoinDialog({ onClose, onLink }: { onClose: () => void; onLink: (link: InviteLink) => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const go = () => {
@@ -121,7 +121,7 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
           </li>
         </ul>
       </main>
-      <Owner />
+      <Owner><SiteLinks /></Owner>
       {asking === 'new' && <NewRoomDialog me={rooms[0]?.me ?? ''} onKeep={() => setAsking(null)} onMake={onNew} />}
       {asking === 'join' && <JoinDialog onClose={() => setAsking(null)} onLink={onLink} />}
       {removing && (

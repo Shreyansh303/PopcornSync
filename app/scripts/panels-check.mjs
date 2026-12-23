@@ -134,6 +134,7 @@ async function room(options) {
   const ann = await laptop(browser, 'Ann', options);
   const bo = await laptop(browser, 'Bo', options);
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').waitFor();
   await ann.keyboard.type('Ann');
   await ann.keyboard.press('Tab');

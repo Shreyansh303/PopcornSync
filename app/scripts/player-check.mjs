@@ -119,6 +119,7 @@ async function watching({ names = ['Ann', 'Bo'], boInit, bare = false, ...option
   const bo = await laptop(browser, 'Bo', options);
   if (boInit) await bo.addInitScript(boInit);
   await ann.goto(app);
+  await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').fill(names[0]);
   await ann.keyboard.press('Tab');
   await ann.keyboard.type(names[1]);

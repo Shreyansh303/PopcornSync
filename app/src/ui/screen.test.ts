@@ -19,7 +19,7 @@ const LINKS = {
 describe('which screen', () => {
   // Saved room x link x browser x codec: every combination.
   const rows: [boolean, keyof typeof LINKS, boolean | null, ScreenId][] = [
-    [false, 'none', null, 'setup'], [false, 'none', true, 'setup'], [false, 'none', false, 'setup'],
+    [false, 'none', null, 'front'], [false, 'none', true, 'front'], [false, 'none', false, 'front'],
     [false, 'same', null, 'checking'], [false, 'same', true, 'invite'], [false, 'same', false, 'codec'],
     [false, 'other', null, 'checking'], [false, 'other', true, 'invite'], [false, 'other', false, 'codec'],
     [false, 'broken', null, 'key'], [false, 'broken', true, 'key'], [false, 'broken', false, 'key'],
@@ -29,12 +29,14 @@ describe('which screen', () => {
     [true, 'broken', null, 'key'], [true, 'broken', true, 'key'], [true, 'broken', false, 'key'],
   ];
   const input = (hasSaved: boolean, link: keyof typeof LINKS, playable: boolean | null): ScreenInput =>
-    ({ browserOk: true, saved: hasSaved ? saved : null, link: LINKS[link], playable, joinAnyway: false, rooms: hasSaved, inside: true, known: false, created: false, elsewhere: false });
+    ({ browserOk: true, saved: hasSaved ? saved : null, link: LINKS[link], playable, joinAnyway: false, rooms: hasSaved, inside: true, known: false, created: false, making: false, elsewhere: false });
 
   it.each(rows)('saved %s, link %s, playable %s: %s', (hasSaved, link, playable, screen) => {
     expect(decideScreen(input(hasSaved, link, playable))).toBe(screen);
-    // Safari and Firefox are told first, whatever else.
-    expect(decideScreen({ ...input(hasSaved, link, playable), browserOk: false })).toBe('browser');
+    // Safari and Firefox are told first, whatever else; without an invite, once they want a room.
+    const wrong = { ...input(hasSaved, link, playable), browserOk: false };
+    expect(decideScreen(wrong)).toBe(link === 'none' ? 'front' : 'browser');
+    expect(decideScreen({ ...wrong, making: true })).toBe('browser');
   });
 
   it('lets a laptop that cannot play join anyway', () => {
@@ -46,8 +48,15 @@ describe('which screen', () => {
     expect([outside('none'), outside('same'), outside('other'), outside('broken')]).toEqual(['home', 'lobby', 'invite', 'key']);
     // The room in use was removed, or its record is broken: the others are still there.
     for (const inside of [true, false]) expect(decideScreen({ ...input(false, 'none', true), rooms: true, inside })).toBe('home');
-    expect(decideScreen({ ...input(false, 'none', true), inside: false })).toBe('setup');
-    expect(decideScreen({ ...input(true, 'none', true), inside: false, browserOk: false })).toBe('browser');
+    expect(decideScreen({ ...input(false, 'none', true), inside: false })).toBe('front');
+  });
+
+  it('goes from the front page to the form, and nowhere else', () => {
+    expect(decideScreen({ ...input(false, 'none', null), making: true })).toBe('setup');
+    // The room is made, or another tab made one, or an invite came.
+    expect(decideScreen({ ...input(true, 'none', null), making: true })).toBe('lobby');
+    expect(decideScreen({ ...input(false, 'none', null), rooms: true, making: true })).toBe('home');
+    expect(decideScreen({ ...input(false, 'other', true), making: true })).toBe('invite');
   });
 
   it('asks nothing for a link into another room of this laptop', () => {
@@ -59,7 +68,7 @@ describe('which screen', () => {
     expect(decideScreen({ ...input(true, 'none', true), created: true })).toBe('created');
     expect(decideScreen({ ...input(true, 'none', true), elsewhere: true })).toBe('elsewhere');
     expect(decideScreen({ ...input(true, 'none', true), elsewhere: true, created: true })).toBe('elsewhere');
-    expect(decideScreen({ ...input(false, 'none', true), created: true, elsewhere: true })).toBe('setup');
+    expect(decideScreen({ ...input(false, 'none', true), created: true, elsewhere: true })).toBe('front');
     expect(decideScreen({ ...input(true, 'other', true), elsewhere: true, created: true })).toBe('invite');
   });
 

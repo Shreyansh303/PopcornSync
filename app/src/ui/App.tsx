@@ -15,6 +15,7 @@ import { NightScreen } from './screens/NightScreen.tsx';
 import { CreatedScreen, SetupScreen, type NewRoom } from './screens/Setup.tsx';
 import { dropHistory, madeFrom, renewedBy } from './panels/carry.ts';
 import { LOOK_AT, watchCrossing } from './crossing.ts';
+import { FrontPage } from './front/Front.tsx';
 import { RoomSession } from './session.ts';
 import { moveSpots } from './spots.ts';
 import { t } from './strings.ts';
@@ -35,6 +36,18 @@ export function DesignedApp() {
   const [inside, setInside] = useState(tabInside);
   /** The key of a room just made here, while its link is being shown. */
   const [created, setCreated] = useState<string | null>(null);
+  /** Past the front page, to the form. A step in the tab's history: Back leads to the front page again. */
+  const [making, setMaking] = useState(() => history.state?.making === true);
+  useEffect(() => {
+    const onStep = (e: PopStateEvent) => setMaking(e.state?.making === true);
+    window.addEventListener('popstate', onStep);
+    return () => window.removeEventListener('popstate', onStep);
+  }, []);
+  const startMaking = () => {
+    history.pushState({ making: true }, '');
+    setMaking(true);
+    window.scrollTo(0, 0);
+  };
   const [joinAnyway, setJoinAnyway] = useState(false);
   const [check, setCheck] = useState<LaptopCheck | null>(null);
   const [retried, setRetried] = useState(false);
@@ -90,6 +103,7 @@ export function DesignedApp() {
     inside,
     known: known !== null,
     created: created !== null && created === saved?.key,
+    making,
     elsewhere: (room.phase === 'elsewhere' || room.phase === 'taken-over') && room.key === saved?.key,
   });
 
@@ -217,6 +231,7 @@ export function DesignedApp() {
     if (last) {
       dropRecord(store);
       setSaved(null);
+      setMaking(false);
     }
     forgetRoom(store, key);
     moveSpots(store, key);
@@ -237,6 +252,7 @@ export function DesignedApp() {
 
   return (
     <>
+      {screen === 'front' && <FrontPage phone={phone} canJoin={browserOk} onMake={startMaking} onLink={setLink} />}
       {screen === 'browser' && <BrowserScreen url={location.href} phone={phone} invited={link !== null} />}
       {screen === 'key' && <KeyScreen key={link!.raw} link={link!} onKey={setLink} onKeep={saved && keep} />}
       {screen === 'codec' && (

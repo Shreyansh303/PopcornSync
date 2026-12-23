@@ -9,6 +9,7 @@ html, body, #root { min-height: 100%; }
 .screen--centred { align-items: center; gap: var(--space-5); padding-top: 40px; }
 .screen__main { width: 100%; min-width: 0; }
 .owner { flex: none; padding-top: 14px; text-align: center; font-size: 12px; line-height: 1.4; color: var(--color-text-subtle); }
+.owner a { margin-left: 18px; color: inherit; text-underline-offset: 3px; }
 .panel .owner { padding: 20px 0 4px; }
 
 .ticket { width: min(var(--ticket-width), 100%); overflow-wrap: anywhere; }

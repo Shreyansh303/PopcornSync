@@ -556,6 +556,7 @@ async function main() {
   const joiner = await laptop('joiner', 700);
 
   await maker.goto(app);
+  await maker.locator('[data-make]').first().click();
   await maker.locator('#setup-you').fill('Ann');
   await maker.keyboard.press('Tab');
   await maker.keyboard.type('Bo');
