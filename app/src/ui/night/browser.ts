@@ -50,11 +50,11 @@ export function browserDeps({ room, roomName, passphrase, key }: Joined): NightD
   const undo: (() => void)[] = [];
   const store = pageStore();
   return {
-    async openMovie(file, onError) {
-      const p = await probe(file.src, file.name);
+    async openMovie(file, onError, sound) {
+      const p = await probe(file.src, file.name, sound);
       if (!p.ok) return p;
       const el = video();
-      const player = new LocalPlayer(el, file, { onError });
+      const player = new LocalPlayer(el, { ...file, sound }, { onError });
       player.autoplay = false; // sync decides when to play
       try {
         await player.start({ ignoreHdr: !p.hdr || ignoreHdr() });
@@ -62,6 +62,7 @@ export function browserDeps({ room, roomName, passphrase, key }: Joined): NightD
         const bitrate = header.bitrate > 0 ? header.bitrate : (file.src.size * 8) / Math.max(1, header.durationSec);
         const movie: LocalHost = {
           player,
+          inside: p.inside,
           video: el,
           facts: {
             durationSec: header.durationSec,

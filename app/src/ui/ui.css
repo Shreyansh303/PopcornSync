@@ -394,6 +394,10 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .subs-file .icon { flex: none; }
 .subs-file[aria-pressed="true"] { color: var(--color-black); background: var(--color-white); border-color: var(--color-white); font-weight: 600; }
 .subs-files__add { flex: none; }
+.subs-files__of { flex: none; min-width: 72px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.setting--sound .subs-files__of { display: none; }
+.file-row__in { font-weight: 400; color: var(--color-text-muted); }
+.facts__sound { display: inline-flex; align-items: center; gap: 6px; }
 .subs-files__say { font-size: var(--text-sm); color: var(--color-text-muted); }
 .subs-files__say--problem { color: var(--color-white); }
 /* Too narrow for all of it: the hint goes, and Done stays on the line. */

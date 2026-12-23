@@ -58,7 +58,7 @@ export interface MoviePlan {
   container: Container;
   info: Container['info'];
   video: MkvTrack;
-  /** The first sound track marked as the default one, else the first. Null: a silent movie. */
+  /** The one chosen, else the first marked as the default one, else the first. Null: a silent movie. */
   audio: MkvTrack | null;
   setup: VideoSetup;
   /** HEVC only. */
@@ -90,19 +90,22 @@ export function shownSize(video: MkvTrack | undefined, setup?: VideoSetup): { wi
 /** Sound the encoder can read. */
 export const isKnownAudio = (id: string): boolean => /^A_(?:AAC|AC3|EAC3|DTS|TRUEHD|MLP|FLAC|OPUS|VORBIS|ALAC|MPEG\/L[123]|PCM\/(?:INT\/(?:LIT|BIG)|FLOAT\/IEEE)|MS\/ACM)(?:$|[/])/.test(id);
 
-export function chooseTracks(tracks: readonly MkvTrack[]): { video?: MkvTrack; audio?: MkvTrack } {
+export const isUsableAudio = (t: MkvTrack): boolean => t.type === 2 && isKnownAudio(t.codecId) && !t.hasContentEncoding && !t.encrypted;
+
+/** `sound`: the track chosen by hand, if any. */
+export function chooseTracks(tracks: readonly MkvTrack[], sound?: number): { video?: MkvTrack; audio?: MkvTrack } {
   // A cover picture is stored as a video track, too.
   const videos = tracks.filter((t) => t.type === 1);
   const video = videos.find((t) => VIDEO_CODECS.includes(t.codecId)) ?? videos[0];
   const sounds = tracks.filter((t) => t.type === 2);
-  const usable = sounds.filter((t) => isKnownAudio(t.codecId) && !t.hasContentEncoding && !t.encrypted);
-  return { video, audio: usable.find((t) => t.isDefault) ?? usable[0] ?? sounds[0] };
+  const usable = sounds.filter(isUsableAudio);
+  return { video, audio: usable.find((t) => t.number === sound) ?? usable.find((t) => t.isDefault) ?? usable[0] ?? sounds[0] };
 }
 
-export async function openMovie(src: ByteSource, convert?: MakeConverter): Promise<MoviePlan> {
+export async function openMovie(src: ByteSource, convert?: MakeConverter, sound?: number): Promise<MoviePlan> {
   const container = await openContainer(src, convert);
   const { ticksPerSec } = container;
-  const { video, audio = null } = chooseTracks(container.tracks);
+  const { video, audio = null } = chooseTracks(container.tracks, sound);
   if (!video) throw new MkvError('No video track.');
   if (!VIDEO_CODECS.includes(video.codecId)) throw new MkvError(`Chrome has no decoder for this video (${video.codecId}).`);
   if (video.encrypted || audio?.encrypted) throw new MkvError('This file is copy protected.');

@@ -253,8 +253,8 @@ export class SubsSession {
   }
 
   /** Files that are no .srt were chosen or dropped. */
-  refuse(): void {
-    this.problem = NOT_SRT;
+  refuse(why = NOT_SRT): void {
+    this.problem = why;
     this.changed();
   }
 

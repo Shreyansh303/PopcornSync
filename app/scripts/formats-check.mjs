@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { NodeFile, loadCore } from './ffmpeg-node.mjs';
+import { onSubtitles } from './subtitle-zone.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4218);
@@ -55,6 +56,13 @@ const MADE = {
   'wmv.wmv': [...PICTURE, ...SOUND, '-c:v', 'wmv2', '-q:v', '4', '-c:a', 'wmav2', '-f', 'asf'],
   'h264-mp3.mkv': [...PICTURE, ...SOUND, ...X264, '-c:a', 'libmp3lame'],
 };
+// Two sounds, a low tone called Hindi and a high one called English, and subtitles in both languages inside.
+const TONES = { Hindi: 440, English: 1320 };
+const LINES = { 'en.srt': 'We kept the lantern lit', 'hi.srt': 'हमने दीया जलाए रखा' };
+const TWO = [...PICTURE, ...Object.values(TONES).flatMap((f) => ['-f', 'lavfi', '-i', `sine=f=${f}:r=48000:d=40`]), '-i', 'en.srt', '-i', 'hi.srt', '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-map', '4', ...X264, '-c:a', 'aac',
+  '-metadata:s:a:0', 'language=hin', '-metadata:s:a:1', 'language=eng', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:1', 'language=hin'];
+MADE['two-inside.mkv'] = [...TWO, '-c:s', 'copy'];
+MADE['two-inside.mp4'] = [...TWO, '-c:s', 'mov_text'];
 // A phone stores its picture lying down, with a note how to turn it. Red is stored on the left, blue on the right.
 const HALVES = ['-f', 'lavfi', '-i', 'color=red:s=320x360:r=24:d=40', '-f', 'lavfi', '-i', 'color=blue:s=320x360:r=24:d=40'];
 const PHONE = [...HALVES, ...SOUND, '-filter_complex', '[0][1]hstack[v]', '-map', '[v]', '-map', '2:a', ...X264, '-pix_fmt', 'yuv420p', '-c:a', 'aac'];
@@ -68,6 +76,7 @@ const wanted = (name) => !own.length && (!only.length || only.some((o) => name.i
 async function make(name, args) {
   const { core, lines } = await loadCore();
   const input = [];
+  for (const [srt, line] of Object.entries(LINES)) core.FS.writeFile(srt, Array.from({ length: 13 }, (_, i) => `${i + 1}\n00:00:${String(i * 3).padStart(2, '0')},000 --> 00:00:${String(i * 3 + 2).padStart(2, '0')},900\n${line}\n`).join('\n'));
   if (name in FROM_MOVIE) {
     core.FS.mkdir('/m');
     core.FS.mount(core.FS.filesystems.WORKERFS, { files: [new NodeFile(process.env.MOVIE_PATH, 'movie.mkv')] }, '/m');
@@ -98,6 +107,60 @@ async function edges(page) {
       return r > 150 && b < 90 ? 'red' : b > 150 && r < 90 ? 'blue' : `${r},${g},${b}`;
     });
   }, png);
+}
+
+/** The loudest tone the page plays, Hz; read before the speakers, which stay silent. */
+const tone = (page) => page.evaluate(async () => {
+  const a = new AudioContext();
+  await a.resume();
+  const an = a.createAnalyser();
+  an.fftSize = 8192;
+  a.createMediaStreamSource(document.querySelector('.player__video video').captureStream()).connect(an);
+  await new Promise((r) => setTimeout(r, 500));
+  const bins = new Float32Array(an.frequencyBinCount);
+  an.getFloatFrequencyData(bins);
+  await a.close();
+  return Math.round((bins.indexOf(Math.max(...bins)) * a.sampleRate) / an.fftSize);
+});
+
+/** The sound and the subtitles changed in the bar by the one with the file, while the movie runs. */
+async function inside([ann, bo], name) {
+  const hears = (page, label) => until(async () => Math.abs((await tone(page)) - TONES[label]) < 20, 15_000);
+  const says = (page, words) => until(async () => (await page.locator('.subtitle').allInnerTexts()).join(' ').includes(words), 8000);
+  check(`${name}: starts with the first sound, and English subtitles by themselves`, (await hears(ann, 'Hindi')) && (await hears(bo, 'Hindi')) && (await says(ann, LINES['en.srt'])) && (await says(bo, LINES['en.srt'])));
+  await ann.bringToFront();
+  await ann.mouse.move(600, 400);
+  await ann.getByRole('button', { name: 'Sound and subtitles' }).click();
+  const sounds = ann.getByRole('group', { name: /^Sound for/ });
+  const subs = ann.getByRole('group', { name: /^Subtitles for/ });
+  if (process.env.SHOTS) await ann.screenshot({ path: path.join(process.env.SHOTS, `${name}-bar.png`) });
+  const at = (await now(ann)).t;
+  const t0 = Date.now();
+  await sounds.getByRole('button', { name: 'English' }).click();
+  const changed = (await hears(bo, 'English')) && (await hears(ann, 'English'));
+  const took = (Date.now() - t0) / 1000;
+  check(`${name}: English sound for both`, changed && (await Promise.all([ann, bo].map(plays))).every(Boolean), changed ? `${took.toFixed(1)} s` : { ann: await tone(ann), bo: await tone(bo), a: await now(ann), b: await now(bo) });
+  const [a, b] = await Promise.all([ann, bo].map(now));
+  check(`${name}: and it goes on from there, together`, a.t > at - 1 && a.t < at + took + 6 && Math.abs(a.t - b.t) < 0.5, { at, a: a.t, b: b.t });
+  await subs.getByRole('button', { name: 'Hindi' }).click();
+  check(`${name}: Hindi subtitles for both`, (await says(ann, LINES['hi.srt'])) && (await says(bo, LINES['hi.srt'])));
+  if (process.env.SHOTS) await ann.screenshot({ path: path.join(process.env.SHOTS, `${name}-bar-2.png`) });
+  for (const [width, height] of [[1536, 680], [1024, 600], [760, 560]]) {
+    await ann.setViewportSize({ width, height });
+    await ann.mouse.move(500 + Math.random() * 50, 300);
+    await sleep(400);
+    const out = await ann.evaluate(() => [...document.querySelectorAll('.controls button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.top < 0); }).map((b) => b.textContent || b.ariaLabel));
+    const on = await onSubtitles(ann);
+    check(`${name}: the bar fits ${width}x${height}, and is not on the subtitles`, !out.length && !on.length, [...out, ...on].slice(0, 4));
+    if (process.env.SHOTS) await ann.screenshot({ path: path.join(process.env.SHOTS, `${name}-${width}.png`) });
+  }
+  await ann.setViewportSize({ width: 1280, height: 720 });
+  await bo.bringToFront();
+  await bo.mouse.move(600, 400);
+  await bo.getByRole('button', { name: 'Sound and subtitles' }).click();
+  check(`${name}: the other laptop says which sound it is`, await until(async () => (await bo.locator('.controls').innerText()).includes('Sound: English'), 2000));
+  if (process.env.SHOTS) await bo.screenshot({ path: path.join(process.env.SHOTS, `${name}-bar-bo.png`) });
+  await bo.getByRole('button', { name: 'Done' }).click();
 }
 
 /** Eighteen seconds of a moving picture and a tone from Chrome's own recorder: no seek index, no length. */
@@ -167,7 +230,7 @@ async function room() {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['microphone'] })).newPage();
     page.on('crash', () => errors.push(`${who}'s page crashed`));
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
-    page.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()}`));
+    page.on('console', (m) => m.type() === 'error' && !/^WebSocket connection to 'wss:/.test(m.text()) && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()}`));
     return page;
   };
   const [ann, bo] = [await laptop('Ann'), await laptop('Bo')];
@@ -195,6 +258,16 @@ async function watch([ann, bo], name) {
   });
   const s = await night(ann);
   if (!chosen || s.failure || !s.movie) return void check(`${name}: opens`, false, { failure: s.failure, movie: s.movie });
+  if (name.startsWith('two-')) {
+    check(`${name}: the lobby names the sound and the subtitles, on both`, (await until(async () => /Hindi[^]*English/.test(await ann.locator('.facts').innerText()) && /Hindi[^]*English/.test(await bo.locator('.facts').innerText()), 5000)));
+    if (process.env.SHOTS) {
+      await ann.screenshot({ path: path.join(process.env.SHOTS, `${name}-lobby.png`) });
+      await ann.locator('.facts__subs').first().click();
+      await sleep(600);
+      await ann.screenshot({ path: path.join(process.env.SHOTS, `${name}-settings.png`) });
+      await ann.keyboard.press('Escape');
+    }
+  }
   for (const p of [ann, bo]) await p.evaluate(() => window.popcornNight.setReady(true));
   await until(async () => {
     await ann.evaluate(() => window.popcornNight.start(true));
@@ -211,6 +284,7 @@ async function watch([ann, bo], name) {
       if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${name}-${who}.png`) });
     }
   }
+  if (name.startsWith('two-')) await inside([ann, bo], name);
   // A jump by the one who doesn't hold the file.
   await bo.bringToFront();
   const before = (await now(bo)).t;

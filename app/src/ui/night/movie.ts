@@ -3,6 +3,7 @@
 import type { ByteSource } from '../../media/byteSource.ts';
 import { type Container, fileKind, openContainer } from '../../media/container.ts';
 import { HEAD_BYTES, NotConvertibleError, TooSlowError } from '../../media/convert.ts';
+import { type InsideSub, type SoundTrack, readSubtitle, soundsIn, subsIn } from '../../media/inside.ts';
 import { chooseTracks, isKnownAudio, openMovie, shownSize } from '../../media/pipeline.ts';
 import { VIDEO_CODECS } from '../../media/videoCodecs.ts';
 import { MAX_TITLE } from './messages.ts';
@@ -43,12 +44,24 @@ export interface Failure extends FileFacts {
   fileName: string;
 }
 
-export type Probe = { ok: true; hdr: boolean; channels: number } | ({ ok: false; reason: FailureReason } & FileFacts);
+/** What else is in the file, to choose from. */
+export interface Inside {
+  sounds: SoundTrack[];
+  /** The one that plays. */
+  sound: number | null;
+  subs: InsideSub[];
+  /** There are subtitles, but drawn ones only. */
+  pictures: boolean;
+  /** One of `subs` as an .srt; `progress`: 0 to 1. */
+  read(id: number, progress: (done: number) => void, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+export type Probe = { ok: true; hdr: boolean; channels: number; inside: Inside } | ({ ok: false; reason: FailureReason } & FileFacts);
 
 const NOTHING: FileFacts = { durationSec: null, width: null, height: null, channels: null };
 
-/** Reads the file's headers and says whether the engine can play it (container.ts, pipeline.ts). */
-export async function probe(src: ByteSource, fileName: string): Promise<Probe> {
+/** Reads the file's headers and says whether the engine can play it (container.ts, pipeline.ts). `sound`: the track asked for. */
+export async function probe(src: ByteSource, fileName: string, sound?: number): Promise<Probe> {
   const fail = (reason: FailureReason, facts: FileFacts = NOTHING): Probe => ({ ok: false, reason, ...facts });
   let head: Uint8Array;
   try {
@@ -63,7 +76,7 @@ export async function probe(src: ByteSource, fileName: string): Promise<Probe> {
   } catch (e) {
     return fail(e instanceof TooSlowError ? 'heavy' : e instanceof NotConvertibleError ? 'format' : 'unreadable');
   }
-  const { video, audio } = chooseTracks(file.tracks);
+  const { video, audio } = chooseTracks(file.tracks, sound);
   const size = shownSize(video);
   const facts: FileFacts = {
     durationSec: file.duration ? file.duration / file.ticksPerSec : null,
@@ -77,9 +90,11 @@ export async function probe(src: ByteSource, fileName: string): Promise<Probe> {
   if (dv && (dv.profile === 5 || dv.compatibility === 0)) return fail('dv', facts);
   if (audio && !isKnownAudio(audio.codecId)) return fail('audio', facts);
   try {
-    const plan = await openMovie(src);
+    const plan = await openMovie(src, undefined, sound);
     const transfer = plan.colour?.transfer;
-    return { ok: true, hdr: transfer === 16 || transfer === 18, channels: audio?.audio?.channels || 2 };
+    const { list, pictures } = subsIn(file);
+    const inside: Inside = { sounds: soundsIn(file.tracks), sound: audio?.number ?? null, subs: list, pictures, read: (id, progress, signal) => readSubtitle(file, src, id, progress, signal) };
+    return { ok: true, hdr: transfer === 16 || transfer === 18, channels: audio?.audio?.channels || 2, inside };
   } catch {
     file.dispose?.();
     return fail('unreadable', facts);

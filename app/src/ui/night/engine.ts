@@ -15,6 +15,8 @@ import { srtBytes } from '../../views/pickFiles.ts';
 import { initialState, isRunning } from '../../sync/state.ts';
 import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
+import { ownSubtitle } from '../../media/inside.ts';
+import { sha256Hex } from '../../net/protocol.ts';
 import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPort.ts';
 import type { LogEntry } from '../../net/log.ts';
 import type { ScreenSession, ScreenView } from '../../screen/session.ts';
@@ -25,7 +27,7 @@ import { WatchTogether } from '../../watch/together.ts';
 import type { ConnectionNow } from '../watch/model.ts';
 import { otherSeat, type MovieFacts, type NightState, type Seat, type ShowReg, type SideReg, type Stage, type Summary } from './messages.ts';
 import { MIN_SPOT_SEC, worthKeeping, type Spot } from '../spots.ts';
-import { cleanTitle, type Failure, type FileFacts, type FailureReason } from './movie.ts';
+import { cleanTitle, type Inside, type Failure, type FileFacts, type FailureReason } from './movie.ts';
 import { NightShare, type NightRoom } from './share.ts';
 
 export const COUNTDOWN_MS = 3000;
@@ -42,6 +44,7 @@ const SPOT_FRESH_MS = 10 * 60_000;
 export const VIEWER_FAILS = 5;
 export const HOST_FAILS = 3;
 export const FAILS_MS = 180_000;
+const INSIDE_BROKEN = 'Those subtitles couldn’t be read from the movie file. Try others, or add an .srt.';
 /** The other side's position older than this: they are not watching. */
 const PEER_SEEN_MS = 6000;
 
@@ -62,7 +65,9 @@ export interface PlayerHandle extends MediaTarget {
 }
 
 export interface HostMovie extends PlayerHandle {
-  facts: Omit<MovieFacts, 'key' | 'title'>;
+  facts: Omit<MovieFacts, 'key' | 'title' | 'sound'>;
+  /** Its other sound tracks and its own subtitles. */
+  inside?: Inside;
   /** Bytes per second the movie needs from `posSec` on. */
   needsBps(posSec: number): number;
 }
@@ -88,7 +93,7 @@ export interface NightDeps {
   /** Wall time, ms since 1970. */
   now?: () => number;
   /** onError: the player stopped for good (the file moved, the drive unplugged). */
-  openMovie(file: MovieFile, onError: () => void): Promise<Opened>;
+  openMovie(file: MovieFile, onError: () => void, sound?: number): Promise<Opened>;
   /** Serves the viewer from this movie; returns the stop. */
   stream(movie: HostMovie): () => void;
   /** startSec: where it will start, so that this is what loads first. */
@@ -165,6 +170,8 @@ export interface NightSnapshot {
   /** A screen shared live instead of a movie; null where this browser can't. */
   screen: ScreenView | null;
   subs: SubsView;
+  /** On the laptop with the file: its sound tracks when there are several, and its own subtitles. */
+  inside: InsideView | null;
   /** At the end: what may be said about the evening; null when unknown. */
   summary: Summary | null;
   /** At the end: the parts of the movie on the viewer's laptop are gone, checked there. */
@@ -181,7 +188,23 @@ export interface NightSnapshot {
   parts: number;
 }
 
+export interface InsideView {
+  /** Empty when there is nothing to choose. */
+  sounds: { id: number; label: string; inUse: boolean }[];
+  /** The sound being changed to. */
+  changing: number | null;
+  /** The last change did not work. */
+  soundFailed: boolean;
+  /** Not yet among the subtitle files. */
+  subs: { id: number; label: string }[];
+  /** The one being read, 0 to 100. */
+  reading: { id: number; percent: number } | null;
+  /** Its subtitles are drawn, not written: nothing this player can show. */
+  pictures: boolean;
+}
+
 interface Local {
+  file: MovieFile;
   key: string;
   name: string;
   open: string;
@@ -258,6 +281,13 @@ export class Night {
   /** The chat messages there were at Start; null when this page didn't see the start, or chat was deleted. */
   private chatAtStart: Set<string> | null = null;
   private retrying = false;
+  /** Where to go on from once the sound is another one. */
+  private carry: { sec: number; playing: boolean } | null = null;
+  private changing: number | null = null;
+  private soundFailed = false;
+  private reading: { id: number; percent: number; stop: AbortController } | null = null;
+  /** The movie's own subtitles that were read: which file they became. */
+  private readonly readSubs = new Map<string, string>();
   /** Viewer's players being opened or closed. */
   private readonly leaving = new Set<Promise<unknown>>();
   /** The show whose leftovers were looked for, and whether there are none. */
@@ -369,11 +399,11 @@ export class Night {
   private async choosePicked(movie: Picked, files: Picked[], language: string): Promise<void> {
     const srt = findSubtitle(movie, files, language);
     const bytes = srt ? await srt.file.arrayBuffer().then((b) => new Uint8Array(b), () => null) : null;
-    await this.open({ name: movie.name, src: new BlobByteSource(movie.file), via: 'file input' }, srt && bytes ? { name: srt.name, bytes } : null);
+    await this.open({ name: movie.name, src: new BlobByteSource(movie.file), via: 'file input' }, srt && bytes ? { name: srt.name, bytes } : null, language);
   }
 
   /** Checks a file and, if it plays, makes it tonight's movie. Whoever opens one hosts tonight. */
-  async open(file: MovieFile, srt: Local['srt'] = null): Promise<void> {
+  async open(file: MovieFile, srt: Local['srt'] = null, language = 'en'): Promise<void> {
     if (this.disposed || !this.canChoose()) return;
     const again = this.snapshot.needFile !== null;
     const key = movieKey(file.name, file.src.size);
@@ -384,6 +414,8 @@ export class Night {
       return this.publish();
     }
     const run = ++this.opening;
+    // As it was before a reload, or the last evening.
+    const sound = again ? this.share.state.show!.movie!.sound?.id : this.spotOf(key)?.sound;
     this.checking = true;
     this.dropLocal();
     // The other side sees "choosing" while the file is checked, and nobody is ready for it yet.
@@ -393,7 +425,7 @@ export class Night {
     let player: HostMovie | null = null;
     let result: Opened;
     try {
-      result = await this.deps.openMovie(file, () => this.hostPlayerFailed(player));
+      result = await this.deps.openMovie(file, () => this.hostPlayerFailed(player), sound);
     } catch {
       result = { ok: false, reason: 'unreadable', durationSec: null, width: null, height: null, channels: null };
     }
@@ -415,10 +447,82 @@ export class Night {
       return this.reconcile();
     }
     const open = newId();
-    this.local = { key, name: file.name, open, movie: player, srt, stopStream: this.deps.stream(player) };
-    if (!this.carryOn()) this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts }, open, resume: this.spotOf(key)?.sec });
+    this.local = { file, key, name: file.name, open, movie: player, srt, stopStream: this.deps.stream(player) };
+    if (!this.carryOn()) this.share.put('show', { id: show.id, host: this.seat, movie: { key, title: cleanTitle(file.name), ...player.facts, ...soundOf(player) }, open, resume: this.spotOf(key)?.sec });
     this.subs.setMovie(key);
-    if (srt) await this.subs.found(srt.name, srt.bytes, key);
+    if (srt) return void (await this.subs.found(srt.name, srt.bytes, key));
+    const own = ownSubtitle(player.inside?.subs ?? [], language);
+    if (own) await this.readInside(own.id, (name, bytes) => this.subs.found(name, bytes, key));
+  }
+
+  /** The host: another of the file's sound tracks, for both. The movie is made anew with it and goes on where it was. */
+  async chooseSound(id: number): Promise<void> {
+    const old = this.local;
+    if (this.disposed || !old || this.changing !== null || this.checking || old.movie.inside?.sound === id || !old.movie.inside?.sounds.some((s) => s.id === id)) return;
+    this.changing = id;
+    this.soundFailed = false;
+    this.publish();
+    let player: HostMovie | null = null;
+    const result = await this.deps.openMovie(old.file, () => this.hostPlayerFailed(player), id).catch(() => null);
+    this.changing = null;
+    if (this.disposed || this.local !== old) {
+      if (result?.ok) void result.movie.dispose();
+      return this.publish();
+    }
+    if (!result?.ok) {
+      this.soundFailed = true;
+      return this.publish();
+    }
+    player = result.movie;
+    const show = this.share.state.show!;
+    if (this.watch?.role === 'host') {
+      const sec = this.place();
+      const session = this.watch.together?.session;
+      this.carry = sec === null || !session ? null : { sec, playing: session.state.playing || this.watch.autoPlay };
+      this.stopWatch();
+    }
+    old.stopStream();
+    void old.movie.dispose();
+    this.local = { ...old, open: newId(), movie: player, stopStream: this.deps.stream(player) };
+    this.share.put('show', { ...show, movie: { ...show.movie!, ...player.facts, ...soundOf(player) }, open: this.local.open });
+    this.reconcile();
+  }
+
+  /** The host: subtitles from inside the file, for both. False: they could not be read. */
+  async useInside(id: number): Promise<boolean> {
+    const had = this.local && this.readSubs.get(`${this.local.key} ${id}`);
+    if (had && this.subs.view().files.some((f) => f.id === had)) {
+      this.subs.choose(had);
+      return true;
+    }
+    return this.readInside(id, (name, bytes) => this.subs.add(name, bytes));
+  }
+
+  private async readInside(id: number, use: (name: string, bytes: Uint8Array<ArrayBuffer>) => Promise<boolean>): Promise<boolean> {
+    const key = this.local?.key;
+    const inside = this.local?.movie.inside;
+    const track = inside?.subs.find((s) => s.id === id);
+    if (this.disposed || !inside || !track || this.reading?.id === id) return false;
+    this.reading?.stop.abort();
+    const reading = (this.reading = { id, percent: 0, stop: new AbortController() });
+    this.publish();
+    const bytes = await inside.read(id, (done) => {
+      const percent = Math.floor(done * 100);
+      if (this.reading !== reading || percent === reading.percent) return;
+      reading.percent = percent;
+      this.publish();
+    }, reading.stop.signal).catch(() => null);
+    if (this.reading !== reading) return false; // another one was asked for, or the movie is gone
+    this.reading = null;
+    if (!bytes?.length) {
+      this.subs.refuse(INSIDE_BROKEN);
+      this.publish();
+      return false;
+    }
+    this.readSubs.set(`${key} ${id}`, await sha256Hex(bytes));
+    const ok = await use(track.name, bytes);
+    this.publish();
+    return ok;
   }
 
   /** Subtitles chosen by hand, at any time, for both. With several, all are kept and the best match is used. False: none could be. */
@@ -586,6 +690,10 @@ export class Night {
   private dropLocal(): void {
     const l = this.local;
     this.local = null;
+    this.carry = null;
+    this.soundFailed = false;
+    this.reading?.stop.abort();
+    this.reading = null;
     if (!l) return;
     if (this.watch?.role === 'host') this.stopWatch();
     l.stopStream();
@@ -813,6 +921,12 @@ export class Night {
     return worthKeeping(from, show?.movie?.durationSec ?? 0) ? from : 0;
   }
 
+  /** The viewer: what to load first. In the middle of the movie (a reload, another sound) that is where it was. */
+  private loadFrom(): number {
+    const pos = this.stage === 'watching' ? (this.side(this.seat)?.pos ?? null) : null;
+    return pos ?? this.startSec();
+  }
+
   /** Where the movie is, to a tenth of a second; null until the two have agreed on it. */
   private place(): number | null {
     const w = this.watch;
@@ -835,6 +949,7 @@ export class Night {
     this.deps.spots.save({
       movie: movie.key, title: movie.title, sec, durationSec: movie.durationSec, at: this.wallNow(),
       mine: this.watch!.role === 'host' || Boolean(had?.mine), togetherSec: Math.round(this.togetherMs / 1000),
+      ...(movie.sound ? { sound: movie.sound.id } : {}),
     });
     this.spots = this.deps.spots.all();
   }
@@ -864,8 +979,10 @@ export class Night {
     if (role === 'host') {
       // Carrying on after the file was chosen again: from where the other person was.
       const theirs = this.stage === 'watching' ? this.side(otherSeat(this.seat)) : null;
-      const resume = theirs?.pos ?? this.startSec();
-      if (theirs?.playing === false) watch.autoPlay = false; // it was paused: it stays paused
+      const carry = this.carry;
+      this.carry = null;
+      const resume = carry?.sec ?? theirs?.pos ?? this.startSec();
+      if ((carry ?? theirs)?.playing === false) watch.autoPlay = false; // it was paused: it stays paused
       this.attachSync(watch, this.local!.movie, resume);
       return;
     }
@@ -874,7 +991,7 @@ export class Night {
       show!.movie!,
       (message) => this.viewerFailed(watch, message),
       (i, phase) => early?.noteAppend(i, phase),
-      this.startSec(),
+      this.loadFrom(),
     ).then(
       (movie) => {
         if (this.watch !== watch) return movie.dispose();
@@ -1037,6 +1154,20 @@ export class Night {
     this.reconcile();
   }
 
+  private insideView(): InsideView | null {
+    const inside = this.local?.movie.inside;
+    if (!inside) return null;
+    const files = new Set(this.subs.view().files.map((f) => f.id));
+    return {
+      sounds: inside.sounds.map((s) => ({ ...s, inUse: s.id === inside.sound })),
+      changing: this.changing,
+      soundFailed: this.soundFailed,
+      subs: inside.subs.filter((s) => !files.has(this.readSubs.get(`${this.local!.key} ${s.id}`) ?? '')).map(({ id, label }) => ({ id, label })),
+      reading: this.reading && { id: this.reading.id, percent: this.reading.percent },
+      pictures: inside.pictures,
+    };
+  }
+
   private publish(): void {
     if (this.disposed || !this.share) return;
     const show = this.share.state.show;
@@ -1104,6 +1235,7 @@ export class Night {
       theirDeaf: voice?.peer.deaf ?? false,
       screen: this.screen?.view() ?? null,
       subs: this.subs.view(),
+      inside: this.insideView(),
       parts: this.partsVersion,
     };
     if (this.snapshot && JSON.stringify(this.snapshot) === JSON.stringify(next)) return;
@@ -1111,6 +1243,12 @@ export class Night {
     for (const fn of this.listeners) fn();
   }
 }
+
+/** The sound that plays, when there was a choice: the other side is told, and a reload keeps it. */
+const soundOf = (movie: HostMovie): Pick<MovieFacts, 'sound'> => {
+  const used = movie.inside?.sounds.find((s) => s.id === movie.inside!.sound);
+  return { sound: used && { id: used.id, label: used.label } };
+};
 
 /** What a screen shows before the room is joined. */
 export const idleSnapshot = (seat: Seat): NightSnapshot => ({
@@ -1148,5 +1286,6 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   theirDeaf: false,
   screen: null,
   subs: { file: null, offsetMs: 0, files: [], problem: null },
+  inside: null,
   parts: 0,
 });

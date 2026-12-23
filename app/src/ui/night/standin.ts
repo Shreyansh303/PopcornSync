@@ -85,13 +85,14 @@ function player() {
 export function standInDeps(real: NightDeps): NightDeps {
   return {
     ...real,
-    async openMovie(file: MovieFile) {
-      const p = await probe(file.src, file.name);
+    async openMovie(file: MovieFile, _onError, sound) {
+      const p = await probe(file.src, file.name, sound);
       if (!p.ok) return p;
       const bitrate = 20e6;
       const [width, height] = size();
       const movie: HostMovie = {
         ...player(),
+        inside: p.inside,
         facts: { durationSec: duration(), width, height, frameRate: 24, bitrate, hdr: p.hdr, channels: p.channels, videoCodec: 'hvc1.2.4.L150.B0', audioCodec: 'mp4a.40.2' },
         needsBps: () => bitrate / 8,
       };

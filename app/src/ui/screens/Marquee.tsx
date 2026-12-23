@@ -33,15 +33,18 @@ function Facts({ night: s, choose, name }: { night: NightSnapshot; choose: Choos
   const panels = usePanels();
   const m = s.movie!;
   const file = s.subs.file;
+  const settings = () => { panels.setTab('subs'); if (panels.open !== 'settings') panels.toggle('settings'); };
   return (
     <p className="facts">
       <span>{lengthText(m.durationSec)}</span>
       <span>{pictureText(m.width, m.height, m.hdr)}</span>
+      {m.sound && (s.inside ? <button type="button" className="facts__subs" title={t('movie.sound.change')} onClick={settings}><Icon name="volume" small />{m.sound.label}</button>
+        : <span className="facts__sound"><Icon name="volume" small />{m.sound.label}</span>)}
       {file ? (
-        <button type="button" className="facts__subs" title={t('movie.subs.change')} onClick={() => { panels.setTab('subs'); if (panels.open !== 'settings') panels.toggle('settings'); }}>
+        <button type="button" className="facts__subs" title={t('movie.subs.change')} onClick={settings}>
           <Icon name="cc" small />{languageName(file.language) ?? t('movie.subs.unknown')}
         </button>
-      ) : <button type="button" className="trouble" title={t('movie.subs.add')} onClick={choose.subs}>{t('movie.subs.none')}</button>}
+      ) : <button type="button" className="trouble" title={t('movie.subs.add')} onClick={s.inside?.subs.length ? settings : choose.subs}>{t(s.inside?.subs.length ? 'movie.subs.inside' : 'movie.subs.none')}</button>}
       {s.role === 'host' && s.canPlay.them === false && <span className="is-trouble">{t('movie.notThere', { name })}</span>}
       {/* On Start it says so by itself. */}
       {s.resume !== null && s.role === 'viewer' && !s.ready.you && <span>{t('lobby.left', { time: formatTime(s.resume) })}</span>}

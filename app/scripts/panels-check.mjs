@@ -56,10 +56,14 @@ const focused = (page) => page.evaluate(() => {
 });
 /** Tab until the control with this name has the focus. */
 async function tabTo(page, name) {
+  const seen = [];
   for (let i = 0; i < 60; i++) {
-    if ((await focused(page)) === name) return true;
+    const at = await focused(page);
+    if (at === name) return true;
+    seen.push(at);
     await page.keyboard.press('Tab');
   }
+  console.log(`     tabbed over: ${[...new Set(seen)].join(' | ')}`);
   return false;
 }
 async function press(page, name, key = 'Enter') {
@@ -336,7 +340,7 @@ async function rooms() {
   check('the key is not on the page before "Show"', !(await written(key)));
   await press(ann, 'Copy invite link');
   check('the invite link is copied without being shown', (await until(async () => (await ann.evaluate(() => navigator.clipboard.readText())) === link, 3000)) && !(await written(key)));
-  await press(ann, 'Show');
+  await press(ann, 'Show the room key');
   check('"Show" shows the key', await says(ann, formatKey(key), 2000));
   await ann.keyboard.press('Enter');
   check('"Hide" hides it', !(await written(key)));

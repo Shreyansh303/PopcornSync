@@ -43,6 +43,14 @@ export interface MkvTrack {
   /** Copy protected (MP4). */
   encrypted?: boolean;
   isDefault?: boolean;
+  /** What the file calls it ("Director's commentary"). */
+  name?: string;
+  /** Subtitles: only for the parts in another language. */
+  forced?: boolean;
+  /** Subtitles: with the sounds, for people who can't hear them. */
+  hearing?: boolean;
+  /** Every frame is compressed with zlib: read for subtitles only (`hasContentEncoding` is true, too). */
+  zlib?: boolean;
   /** Nanoseconds every frame of the track is stored late (CodecDelay). */
   delayNs?: number;
   /** Three letters, or a tag like en-GB. */
@@ -313,11 +321,17 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
         case ID.ContentEncodings: {
           const prefix = strippedPrefix(buf, c.dataStart, c.dataStart + c.size);
           if (prefix) t.strippedPrefix = prefix;
-          else t.hasContentEncoding = true;
+          else {
+            t.hasContentEncoding = true;
+            t.zlib = isZlib(buf, c.dataStart, c.dataStart + c.size);
+          }
           break;
         }
         case CODEC_DELAY: t.delayNs = readUint(buf, c.dataStart, c.size); break;
         case FLAG_DEFAULT: t.isDefault = readUint(buf, c.dataStart, c.size) !== 0; break;
+        case TRACK_NAME: t.name = new TextDecoder().decode(buf.subarray(c.dataStart, c.dataStart + c.size)).replace(/\0+$/, ''); break;
+        case FLAG_FORCED: t.forced = readUint(buf, c.dataStart, c.size) !== 0; break;
+        case FLAG_HEARING: t.hearing = readUint(buf, c.dataStart, c.size) !== 0; break;
         case LANGUAGE: t.language ??= readString(buf, c.dataStart, c.size); break;
         case LANGUAGE_BCP47: t.language = readString(buf, c.dataStart, c.size); break;
         case BLOCK_ADDITION_MAPPING: t.dolbyVision ??= parseDolbyVision(buf, c.dataStart, c.dataStart + c.size); break;
@@ -343,12 +357,16 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
         }
       }
     }
+    t.language ??= 'eng'; // what the format says a missing one means
     out.push(t);
   }
   return out;
 }
 
 const FLAG_DEFAULT = 0x88;
+const TRACK_NAME = 0x536e;
+const FLAG_FORCED = 0x55aa;
+const FLAG_HEARING = 0x55ab;
 const CODEC_DELAY = 0x56aa;
 const LANGUAGE = 0x22b59c;
 const LANGUAGE_BCP47 = 0x22b59d;
@@ -372,6 +390,20 @@ function strippedPrefix(buf: Uint8Array, start: number, end: number): Uint8Array
     }
   }
   return compression && algo === 3 && scope === 1 ? prefix : null;
+}
+
+/** One compression over whole frames, and it is zlib (the kind that is written as a missing number). */
+function isZlib(buf: Uint8Array, start: number, end: number): boolean {
+  const list = [...children(buf, start, end)].filter((c) => c.id === 0x6240);
+  if (list.length !== 1) return false;
+  const parts = [...children(buf, list[0].dataStart, list[0].dataStart + list[0].size)];
+  const number = (id: number, missing: number) => {
+    const c = parts.find((x) => x.id === id);
+    return c ? readUint(buf, c.dataStart, c.size) : missing;
+  };
+  const compression = parts.find((c) => c.id === 0x5034);
+  const algo = compression && [...children(buf, compression.dataStart, compression.dataStart + compression.size)].find((c) => c.id === 0x4254);
+  return Boolean(compression) && number(0x5033, 0) === 0 && number(0x5032, 1) === 1 && (algo ? readUint(buf, algo.dataStart, algo.size) : 0) === 0;
 }
 
 const BLOCK_ADDITION_MAPPING = 0x41e4;

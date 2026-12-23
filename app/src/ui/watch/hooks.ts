@@ -123,7 +123,7 @@ export function useVoice(voice: VoiceSession | null): VoiceNow {
 }
 
 /** The one note on screen: who did what with the movie, the subtitles, your voice, the history. */
-export function useNotes(together: WatchTogether | null, subs: SubsSession, voice: VoiceSession | null, chat: ChatSession | null, seats: Seats): ShownNote | null {
+export function useNotes(together: WatchTogether | null, subs: SubsSession, voice: VoiceSession | null, chat: ChatSession | null, seats: Seats, sound?: string): ShownNote | null {
   const [note, setNote] = useState<ShownNote | null>(null);
   const slot = useRef<NoteSlot | null>(null);
   const who = useRef(seats);
@@ -138,6 +138,13 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
       setNote(null);
     };
   }, []);
+
+  // Another sound track, for both: the movie loads anew for a moment, and this says why.
+  const heard = useRef(sound);
+  useEffect(() => {
+    if (heard.current !== undefined && sound !== undefined && heard.current !== sound) slot.current?.show({ ...split('sound', t('note.sound', { label: sound }), who.current), icon: 'volume' });
+    heard.current = sound;
+  }, [sound]);
 
   useEffect(() => together?.session.events.on('note', (n) => {
     const shown = syncNote(n, who.current);

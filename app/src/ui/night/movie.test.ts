@@ -14,7 +14,7 @@ const dolbyVision = (profile: number, compatibility: number) => {
 
 describe('what a file is checked for', () => {
   it('passes HEVC with E-AC-3, and says it is HDR', async () => {
-    expect(await run(buildSyntheticMkv())).toEqual({ ok: true, hdr: true, channels: 6 });
+    expect(await run(buildSyntheticMkv())).toMatchObject({ ok: true, hdr: true, channels: 6, inside: { sounds: [], sound: 2, subs: [], pictures: false } });
   });
 
   it('refuses Dolby Vision without a base layer Chrome can show, and passes the kind that has one', async () => {

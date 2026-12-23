@@ -1,6 +1,6 @@
 // Where a movie was left, for each room, so that the two can carry on another evening. Kept on both laptops,
 // so either of them can host the next time. The movie is known by subs/files.ts movieKey: the same file.
-import { MAX_TITLE } from './night/messages.ts';
+import { MAX_TITLE, MAX_TRACK } from './night/messages.ts';
 import { isKey } from './key.ts';
 import type { Store } from './record.ts';
 import { cleanText } from './text.ts';
@@ -26,6 +26,8 @@ export interface Spot {
   mine: boolean;
   /** Seconds both had been watching, as the host counted; for the end screen. */
   togetherSec: number;
+  /** The sound track chosen for it, by its number in the file. */
+  sound?: number;
 }
 
 const num = (x: unknown, hi: number): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi;
@@ -35,7 +37,7 @@ function toSpot(x: unknown): Spot | null {
   if (!s || typeof s.movie !== 'string' || !/^[0-9a-f]{32}$/.test(s.movie)) return null;
   const title = cleanText(s.title, MAX_TITLE);
   if (!title || !num(s.sec, 1e6) || !num(s.durationSec, 1e6) || !num(s.at, 8e15) || !num(s.togetherSec, 1e6)) return null;
-  return { movie: s.movie, title, sec: s.sec, durationSec: s.durationSec, at: s.at, mine: s.mine === true, togetherSec: s.togetherSec };
+  return { movie: s.movie, title, sec: s.sec, durationSec: s.durationSec, at: s.at, mine: s.mine === true, togetherSec: s.togetherSec, ...(num(s.sound, MAX_TRACK) ? { sound: s.sound } : {}) };
 }
 
 function load(store: Store | null): Record<string, Spot[]> {

@@ -5,6 +5,7 @@ import { type Converter, HEAD_BYTES, NotConvertibleError, TooSlowError, isConver
 import { type WindowFrames, readWindow } from './demux.ts';
 import { type MkvFrame, type MkvTrack, MkvError, readMkvInfo } from './mkv.ts';
 import { type Mp4Samples, type Mp4Track, readMp4Info } from './mp4Read.ts';
+import { isIndexed, readText } from './mkvText.ts';
 import { type PlannedWindow, planWindows } from './planner.ts';
 import { VIDEO_CODECS, avcConfigFrom, withLengths } from './videoCodecs.ts';
 
@@ -22,8 +23,19 @@ export interface Container {
   read(src: ByteSource, w: PlannedWindow, video: MkvTrack, audio: MkvTrack | null): Promise<WindowFrames>;
   /** Milliseconds a frame may be stored early, when the file says it exactly. */
   reorderMs?(video: MkvTrack): number;
+  /** Every frame of a subtitle track, in the order stored. */
+  readText?(src: ByteSource, track: MkvTrack, progress: (done: number) => void, signal: AbortSignal): Promise<TextFrame[]>;
+  /** Whether that takes a moment, or the whole file has to be gone through. */
+  textIndexed?(track: MkvTrack): boolean;
   /** Stops what works in the background for it. */
   dispose?(): void;
+}
+
+/** A subtitle as stored. Times in ticks; `end` null where the file doesn't say. */
+export interface TextFrame {
+  time: number;
+  end: number | null;
+  data: Uint8Array;
 }
 
 export type FileKind = Container['kind'];
@@ -109,6 +121,12 @@ async function openMatroska(src: ByteSource): Promise<Container> {
       const r = await readWindow(src, w, { videoTrack: video.number, audioTrack: audio?.number ?? -1, laceDurations });
       return { ...r, video: r.video.map((f) => packed(whole(f, video))), audio: r.audio.map((f) => whole(f, audio)) };
     },
+    async readText(src, track, progress, signal) {
+      const frames = await readText(src, info, track.number, progress, signal);
+      const p = track.strippedPrefix;
+      return p?.length ? frames.map((f) => ({ ...f, data: Uint8Array.of(...p, ...f.data) })) : frames;
+    },
+    textIndexed: (track) => isIndexed(info, track.number),
   };
 }
 
@@ -127,7 +145,8 @@ interface Mp4Window extends PlannedWindow {
 
 const asTrack = (t: Mp4Track): MkvTrack => ({
   number: t.id,
-  type: t.kind === 'video' ? 1 : 2,
+  type: t.kind === 'video' ? 1 : t.kind === 'audio' ? 2 : 17,
+  name: t.name,
   codecId: t.codecId,
   codecPrivate: t.codecPrivate,
   hasContentEncoding: false,
@@ -225,6 +244,19 @@ async function openMp4(src: ByteSource): Promise<Container> {
       const n = vr.to - vr.from;
       return { video: frames.slice(0, n), audio: frames.slice(n), bytes: parts.reduce((sum, p) => sum + p.end - p.at, 0), readMs: t1 - t0, parseMs: performance.now() - t1 };
     },
+    async readText(src, track, progress, signal) {
+      const s = samplesOf.get(track.number)!;
+      const out: TextFrame[] = [];
+      // Small and all over the file: a few dozen at a time.
+      for (let i = 0; i < s.count; i += 32) {
+        signal.throwIfAborted();
+        const some = Array.from({ length: Math.min(32, s.count - i) }, (_, k) => i + k);
+        out.push(...(await Promise.all(some.map(async (k) => ({ time: s.time[k], end: k + 1 < s.count ? s.time[k + 1] : null, data: await src.read(s.offset[k], Math.min(s.size[k], 1e6)) })))));
+        progress(Math.min(1, (i + 32) / s.count));
+      }
+      return out;
+    },
+    textIndexed: () => true,
     reorderMs(video) {
       const { time, count } = samplesOf.get(video.number)!;
       const sorted = time.slice(0, count).sort();

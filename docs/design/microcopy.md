@@ -292,6 +292,17 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.undeafen | Undeafen: voices back on (D) |
 | ctl.micBlocked | Microphone blocked. Show how to fix it |
 | ctl.subs | Subtitles and their timing |
+| ctl.soundSubs | Sound and subtitles (when the movie has several sounds) |
+| sound.title | Sound |
+| sound.of | Sound for {name} and you |
+| sound.theirs | Sound: {label}. Only {name} can change it, with the movie on that laptop. |
+| sound.failed | That sound can’t be played. |
+| note.sound | Sound: {label} |
+| subs.inMovie | in the movie file |
+| subs.reading | Reading from the movie, {percent}% |
+| subs.pictures | This movie’s own subtitles are pictures, which can’t be shown here. Add an .srt file. |
+| movie.subs.inside | Subtitles in the file |
+| movie.sound.change | Change the sound |
 | ctl.timingLabel | Subtitles, and their timing for {name} and you |
 | ctl.chat | Chat (T) |
 | ctl.react | React (1 to 6) |

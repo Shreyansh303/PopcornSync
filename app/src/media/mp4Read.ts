@@ -8,7 +8,8 @@ export class Mp4Error extends Error {}
 
 export interface Mp4Track {
   id: number;
-  kind: 'video' | 'audio';
+  kind: 'video' | 'audio' | 'text';
+  name?: string;
   /** The Matroska name of the codec, or the MP4's own four letters where there is none. */
   codecId: string;
   codecPrivate?: Uint8Array;
@@ -81,6 +82,12 @@ function turnOf(dv: DataView, tkhd: Box): Turn | undefined {
   const [a, b] = [dv.getInt32(at), dv.getInt32(at + 4)];
   if (Math.abs(b) > Math.abs(a)) return b > 0 ? 90 : 270;
   return a < 0 && dv.getInt32(at + 16) < 0 ? 180 : undefined; // only one of them: mirrored, not turned
+}
+
+/** The track's title, where one was given (`udta`, `name`). */
+function nameOf(b: Uint8Array, trak: Box): string | undefined {
+  const box = find(b, trak, 'udta', 'name');
+  return box && box.end > box.start ? new TextDecoder().decode(b.subarray(box.start, box.end)) : undefined;
 }
 
 // Sample descriptions ------------------------------------------------------------------------------
@@ -403,7 +410,13 @@ export async function readMp4Info(src: ByteSource): Promise<Mp4Info> {
 
   const tracks: Mp4Track[] = [];
   const scales = new Map<number, { scale: number; shift: number }>();
-  for (const trak of boxes(b, whole.start, whole.end).filter((x) => x.type === 'trak')) {
+  const traks = boxes(b, whole.start, whole.end).filter((x) => x.type === 'trak');
+  // Chapter titles are stored like subtitles; the other tracks say which these are.
+  const chapters = new Set(traks.flatMap((trak) => {
+    const chap = find(b, trak, 'tref', 'chap');
+    return chap ? Array.from({ length: (chap.end - chap.start) >> 2 }, (_, i) => dv.getUint32(chap.start + i * 4)) : [];
+  }));
+  for (const trak of traks) {
     const tkhd = find(b, trak, 'tkhd');
     const mdhd = find(b, trak, 'mdia', 'mdhd');
     const hdlr = find(b, trak, 'mdia', 'hdlr');
@@ -412,21 +425,24 @@ export async function readMp4Info(src: ByteSource): Promise<Mp4Info> {
     const entry = stsd && boxes(b, stsd.start + 8, stsd.end)[0];
     if (!tkhd || !mdhd || !hdlr || !stbl || !entry) continue;
     const handler = name4(b, hdlr.start + 8);
-    if (handler !== 'vide' && handler !== 'soun') continue;
+    const text = entry.type === 'tx3g' && ['sbtl', 'text', 'subt'].includes(handler);
+    if (handler !== 'vide' && handler !== 'soun' && !text) continue;
     const longDates = b[mdhd.start] === 1;
     const timescale = dv.getUint32(mdhd.start + (longDates ? 20 : 12)) || 1000;
     const lang = dv.getUint16(mdhd.start + (longDates ? 32 : 20));
-    const { pcmFrame, ...what } = handler === 'vide' ? describeVideo(b, entry) : describeAudio(b, entry);
+    const { pcmFrame, ...what }: Described = text ? { codecId: 'S_TX3G', encrypted: false } : handler === 'vide' ? describeVideo(b, entry) : describeAudio(b, entry);
     const turn = turnOf(dv, tkhd);
     if (what.video && turn) what.video.turn = turn;
     const samples = readTable(b, stbl, timescale, pcmFrame);
     const shift = editShift(b, trak, movieScale, timescale);
     for (let i = 0; i < samples.count; i++) samples.time[i] = Math.round(samples.time[i] + shift);
     const id = dv.getUint32(tkhd.start + (b[tkhd.start] === 1 ? 20 : 12));
+    if (chapters.has(id)) continue;
     scales.set(id, { scale: timescale, shift });
     tracks.push({
       id,
-      kind: handler === 'vide' ? 'video' : 'audio',
+      kind: text ? 'text' : handler === 'vide' ? 'video' : 'audio',
+      name: nameOf(b, trak),
       enabled: (b[tkhd.start + 3] & 1) === 1,
       language: lang >= 0x400 && lang < 0x7fff ? String.fromCharCode(((lang >> 10) & 31) + 96, ((lang >> 5) & 31) + 96, (lang & 31) + 96) : undefined,
       ...what,

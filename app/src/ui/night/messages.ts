@@ -28,6 +28,8 @@ export interface MovieFacts {
   channels: number;
   videoCodec: string;
   audioCodec: string;
+  /** The sound track that plays, when the file has several. */
+  sound?: { id: number; label: string };
 }
 
 export interface Stamp {
@@ -110,16 +112,18 @@ const KEY_RE = /^[0-9a-f]{32}$/;
 const CODEC_RE = /^[a-zA-Z0-9.-]{1,40}$/;
 const TITLE_RE = /^[^\u0000-\u001f\u007f]{1,120}$/u;
 const MAX_REV = 8e15;
+export const MAX_TRACK = 2 ** 32;
 const seat = (x: unknown): x is Seat => x === 'maker' || x === 'joiner';
 const stamped = (x: Obj) => int(x.rev, 1, MAX_REV) && text(x.by, ID_RE);
 
 function parseMovie(x: unknown): MovieFacts | null {
   if (!isObj(x)) return null;
-  const { key, title, durationSec, width, height, frameRate, bitrate, hdr, channels, videoCodec, audioCodec } = x as unknown as MovieFacts;
+  const { key, title, durationSec, width, height, frameRate, bitrate, hdr, channels, videoCodec, audioCodec, sound } = x as unknown as MovieFacts;
   if (!text(key, KEY_RE) || !text(title, TITLE_RE) || !num(durationSec, 0, 1e6) || !int(width, 1, 20000) || !int(height, 1, 20000)) return null;
   if (!num(frameRate, 0, 1000) || !num(bitrate, 0, 2e9) || typeof hdr !== 'boolean' || !int(channels, 1, 64)) return null;
   if (!text(videoCodec, CODEC_RE) || !text(audioCodec, CODEC_RE)) return null;
-  return { key, title, durationSec, width, height, frameRate, bitrate, hdr, channels, videoCodec, audioCodec };
+  if (sound !== undefined && (!isObj(sound) || !int(sound.id, 0, MAX_TRACK) || !text(sound.label, TITLE_RE))) return null;
+  return { key, title, durationSec, width, height, frameRate, bitrate, hdr, channels, videoCodec, audioCodec, ...(sound ? { sound: { id: sound.id, label: sound.label } } : {}) };
 }
 
 function parseShow(x: unknown): ShowReg | null {

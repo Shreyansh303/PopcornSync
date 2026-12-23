@@ -38,6 +38,8 @@ export interface MovieSource {
   name: string;
   src: ByteSource;
   via: 'file input' | 'http range (test hook)';
+  /** The sound track to play, by its number in the file; left out: the file's own choice. */
+  sound?: number;
 }
 
 export interface PlayerCallbacks {
@@ -118,7 +120,7 @@ export class LocalPlayer {
     this.status('Reading the file’s header and index…');
     const src = this.source.src;
     try {
-      this.plan = await openMovie(src);
+      this.plan = await openMovie(src, undefined, this.source.sound);
     } catch (e) {
       throw new PlayerError('file', `Could not read this file: ${(e as Error).message}`);
     }

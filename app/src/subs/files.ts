@@ -107,7 +107,7 @@ export function fileLabels(files: { name: string; language: string | null }[]): 
 }
 
 /** "en", "eng", "english", "pt-br" -> the code; null when unknown. */
-function languageCode(token: string): string | null {
+export function languageCode(token: string): string | null {
   const [head = '', region] = token.split(/[-_]/);
   const code = WORDS[head] ?? THREE_LETTER[head] ?? (head.length === 2 && languageName(head) ? head : null);
   if (!code) return null;

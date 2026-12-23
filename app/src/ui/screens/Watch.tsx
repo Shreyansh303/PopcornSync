@@ -75,7 +75,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
   const now = useSync(together, s);
   const voice = useVoice(night.voice);
   const seats: Seats = { me: s.seat === 'maker' ? 'a' : 'b', them: s.seat === 'maker' ? 'b' : 'a', name, you: t('lobby.you') };
-  const note = useNotes(together, night.subs, night.voice, night.chat, seats);
+  const note = useNotes(together, night.subs, night.voice, night.chat, seats, s.movie?.sound?.label);
   const roomBeside = usePicture(stage, video, s.movie);
   useUnreadTitle(night.chat, s.movie?.title ?? '', name);
 
@@ -403,6 +403,10 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
       setPrefs({ on: true });
     },
     addSubs: choose.subs,
+    inside: s.inside,
+    sound: s.movie?.sound,
+    onSound: (id) => void night.chooseSound(id),
+    onInside: (id) => void night.useInside(id).then((ok) => ok && setPrefs({ on: true })),
     toggleChat: () => (chatOpen ? closeChat() : openChat()),
     toggleHelp,
     toggleFull,

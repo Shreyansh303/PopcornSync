@@ -1,6 +1,6 @@
 // E3 to E6: the settings, in four tabs. Changes apply at once. Without sending movies ahead.
 import { useEffect, useRef, useState } from 'react';
-import { getting, listed } from '../watch/SubsFiles.tsx';
+import { getting, listed, Sounds } from '../watch/SubsFiles.tsx';
 import { STEP_MS } from '../../subs/keys.ts';
 import type { SubsSize } from '../../subs/settings.ts';
 import type { VoiceSession } from '../../voice/session.ts';
@@ -167,8 +167,15 @@ function Subtitles() {
   const percent = getting(s.subs);
   const file = s.subs.file;
   const offset = s.subs.offsetMs;
+  const inside = s.inside;
   return (
     <>
+      {s.movie?.sound && (
+        <div className="setting setting--sound">
+          <span className="setting__title">{t('sound.of', { name })}</span>
+          <Sounds inside={inside} sound={s.movie.sound} name={name} onSound={(id) => void night?.chooseSound(id)} />
+        </div>
+      )}
       <div className="setting">
         <span className="setting__title">{t('settings.subsFile', { name })}</span>
         {listed(s.subs).map((f) => (
@@ -179,6 +186,14 @@ function Subtitles() {
               : <button type="button" className="btn btn--ghost btn--sm" aria-label={t('settings.subsUse', { file: f.name })} onClick={() => { night?.subs.choose(f.id); setPrefs({ on: true }); }}>{t('subs.use')}</button>}
           </div>
         ))}
+        {inside?.subs.map((f) => (
+          <div key={f.id} className="file-row file-row--other">
+            <span className="file-row__name">{f.label} <span className="file-row__in">{t('subs.inMovie')}</span></span>
+            {inside.reading?.id === f.id ? <span className="setting__desc">{t('subs.reading', { percent: inside.reading.percent })}</span>
+              : <button type="button" className="btn btn--ghost btn--sm" aria-label={t('settings.subsUse', { file: f.label })} onClick={() => void night?.useInside(f.id).then((ok) => ok && setPrefs({ on: true }))}>{t('subs.use')}</button>}
+          </div>
+        ))}
+        {inside?.pictures && !file && <p className="setting__desc">{t('subs.pictures')}</p>}
         <div><button type="button" className="btn btn--secondary btn--sm" disabled={!night} onClick={pickSubs}>{t(file ? 'subs.another' : 'settings.subsAdd')}</button></div>
         {s.subs.problem && <p className="setting__desc" role="alert"><strong>{s.subs.problem}</strong></p>}
         {percent !== null && <p className="setting__desc">{t('settings.subsGetting', { percent })}</p>}

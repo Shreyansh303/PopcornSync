@@ -75,7 +75,7 @@ export interface Note {
   what: string;
   /** Quieter words after it ("from 1:12:03"). */
   aside?: string;
-  icon?: 'play' | 'pause' | 'back' | 'ahead' | 'micOff' | 'mic' | 'headphones' | 'headphonesOff';
+  icon?: 'play' | 'pause' | 'back' | 'ahead' | 'micOff' | 'mic' | 'headphones' | 'headphonesOff' | 'volume';
 }
 
 export type ShownNote = Note & { fading: boolean };

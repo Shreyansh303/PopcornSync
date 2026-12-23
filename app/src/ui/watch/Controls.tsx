@@ -7,7 +7,8 @@ import { Icon } from '../icons.tsx';
 import { PanelButtons } from '../screens/Panels.tsx';
 import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
-import { SubsFiles } from './SubsFiles.tsx';
+import type { MovieFacts } from '../night/messages.ts';
+import { Sounds, SubsFiles, type InsideActions } from './SubsFiles.tsx';
 import { Connection } from './Connection.tsx';
 import { mergeRanges, type ConnectionNow } from './model.ts';
 
@@ -83,7 +84,8 @@ function SeekBar({ source, duration }: { source: SeekSource; duration: number })
   );
 }
 
-export interface Control {
+export interface Control extends InsideActions {
+  sound: MovieFacts['sound'];
   playing: boolean;
   volume: number;
   mic: 'on' | 'muted' | 'blocked' | 'off';
@@ -141,13 +143,14 @@ export function Controls({ c, seek, duration, subs, name, react }: { c: Control;
   return (
     <>
       <SeekBar source={seek} duration={duration} />
-      {c.timing && <SubsFiles subs={c.subs} name={name} onUse={c.useSubs} onAdd={c.addSubs} />}
+      {c.timing && <Sounds inside={c.inside} sound={c.sound} name={name} onSound={c.onSound} />}
+      {c.timing && <SubsFiles subs={c.subs} name={name} onUse={c.useSubs} onAdd={c.addSubs} inside={c.inside} onInside={c.onInside} />}
       {c.timing ? (
         <div className="controls__row timing-row" role="group" aria-label={t('ctl.timingLabel', { name })}>
           <button type="button" className="icon-btn" data-timing="back" aria-label={t('timing.back')} title={t('timing.back')} onClick={(e) => c.closeTiming(e.detail === 0)}><Icon name="back" /></button>
           <span className="timing-row__label mq">{t('timing.title')}</span>
           <button type="button" className="switch" role="switch" aria-checked={c.subsOn} aria-label={t('timing.show')} title={t('timing.show')} onClick={c.toggleSubs} />
-          {c.offsetMs === null ? (!c.subs.file && <span className="timing-row__none">{t('timing.none')}</span>) : (
+          {c.offsetMs === null ? (!c.subs.file && !c.inside?.subs.length && <span className="timing-row__none">{t('timing.none')}</span>) : (
             <>
               <span className="timing-row__of">{t('timing.label')}</span>
               {icon(t('timing.earlier'), 'minus', () => subs.nudge(-STEP_MS))}
@@ -172,7 +175,7 @@ export function Controls({ c, seek, duration, subs, name, react }: { c: Control;
           {icon(t(c.deaf ? 'ctl.undeafen' : 'ctl.deafen'), c.deaf ? 'headphonesOff' : 'headphones', c.toggleDeaf, { pressed: c.deaf })}
           <div className="controls__spacer" />
           {react}
-          <button type="button" className={c.subsOn ? 'icon-btn' : 'icon-btn is-off'} data-timing="open" aria-expanded={false} aria-label={t('ctl.subs')} title={t('ctl.subs')}
+          <button type="button" className={c.subsOn ? 'icon-btn' : 'icon-btn is-off'} data-timing="open" aria-expanded={false} aria-label={t(c.sound ? 'ctl.soundSubs' : 'ctl.subs')} title={t(c.sound ? 'ctl.soundSubs' : 'ctl.subs')}
             onClick={(e) => c.openTiming(e.detail === 0)}><Icon name="cc" /></button>
           {icon(t('ctl.chat'), 'chat', c.toggleChat, { pressed: c.chatOpen })}
           <PanelButtons />

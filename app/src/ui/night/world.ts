@@ -12,6 +12,7 @@ import type { MediaLike } from '../../watch/mediaPort.ts';
 import { Night, type HostMovie, type MovieFile, type NightDeps, type ViewerMovie } from './engine.ts';
 import type { Spot } from '../spots.ts';
 import { withNight, type Seat } from './messages.ts';
+import type { Inside } from './movie.ts';
 import { withReactions } from '../../chat/reactions.ts';
 import { withScreen } from '../../screen/messages.ts';
 
@@ -75,6 +76,10 @@ export interface Stand {
   canPlay: boolean;
   /** Files opened here fail the check. */
   unplayable?: boolean;
+  /** Other sound tracks and subtitles in the files opened here. */
+  inside?: Inside;
+  /** The sound each file was opened with. */
+  sounds?: (number | undefined)[];
   /** How long checking a file takes. */
   openMs?: number;
   /** Makes the open file's player stop for good. */
@@ -135,8 +140,9 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
     const deps: NightDeps = {
       clock,
       now: () => 1_700_000_000_000 + skew + clock.now(),
-      openMovie: async (_file, onError) => {
+      openMovie: async (_file, onError, sound) => {
         stand.fail = onError;
+        (stand.sounds ??= []).push(sound);
         if (stand.openMs) await new Promise<void>((done) => clock.setTimeout(done, stand.openMs!));
         return stand.unplayable ? { ok: false, reason: 'format', durationSec: null, width: null, height: null, channels: null } : ({
           ok: true,
@@ -144,6 +150,7 @@ export function nightWorld(o: { latencyMs?: number } = {}) {
             ...player('host'),
             facts: { durationSec: 600, width: 3840, height: 2160, frameRate: 24, bitrate: 20e6, hdr: true, channels: 6, videoCodec: 'hvc1', audioCodec: 'ec-3' },
             needsBps: () => 2.5e6,
+            inside: stand.inside && { ...stand.inside, sound: sound ?? stand.inside.sound },
           } satisfies HostMovie,
         });
       },
