@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: sharing a screen</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+<style>
+.link-btn { padding: 4px 0; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.topbar .btn--ghost, .rooms.link-btn { text-decoration: none; }
+.rooms { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.rooms .icon { width: 16px; height: 16px; }
+.or-share { display: flex; align-items: center; gap: 20px; padding: 4px 26px 0; color: var(--color-on-marquee-muted); }
+.or-share p { flex: 1; font-size: 15px; line-height: 1.45; }
+.or-share strong { display: block; color: var(--color-white); font-size: 17px; }
+.lobby .marquee__inner { padding-block: 28px; }
+/* Before sharing: a white ticket, like the other dialogs */
+.frame > .backdrop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.72); }
+.share-dialog { width: 560px; padding: 32px 36px 28px; background: var(--color-white); color: var(--color-ticket-text); border-radius: 4px; border-left: 4px dashed var(--color-burgundy); }
+.share-dialog h2 { font-size: 40px; color: var(--color-burgundy); }
+.quality { display: grid; gap: 12px; }
+.quality > div { display: flex; align-items: center; gap: 14px; }
+.quality__of { width: 84px; font-weight: 600; }
+.share-dialog .quality { margin-top: 20px; }
+.share-dialog .quality p { font-size: 14px; line-height: 1.45; }
+.share-dialog .segmented, .share-dialog .segmented span { border-color: var(--color-burgundy); }
+.share-dialog .segmented input:checked + span { background: var(--color-burgundy); color: #fff; }
+.know { margin: 22px 0 0; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
+.know div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; }
+.know dt { font-weight: 700; } .know dd { margin: 0; }
+.share-dialog__end { display: flex; justify-content: flex-end; align-items: center; gap: 24px; margin-top: 26px; }
+.share-dialog .link-btn { color: var(--color-burgundy); }
+/* The sharer: their own screen stands on the lit marquee */
+.stage.marquee__inner { flex-direction: row; gap: 40px; align-items: center; padding: 26px; }
+.stage__preview { flex: none; width: 560px; aspect-ratio: 16 / 9; box-shadow: 0 0 0 4px #000, 0 0 60px rgba(232,160,166,.3); }
+.stage__side { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.stage__side .marquee__title { font-size: 60px; }
+.stage__say { font-size: 16px; line-height: 1.5; color: var(--color-on-marquee-muted); }
+.stage .segmented { border-color: var(--color-on-marquee-muted); }
+/* The one watching: 16:9 on a 16:10 laptop leaves 45 px at the top and bottom */
+.live { --pic-top: 45px; --pic-h: 810px; }
+.live .player-exit, .live .player-top .icon-btn { margin-left: -10px; }
+.live-card { position: absolute; right: 40px; bottom: 84px; width: 290px; padding: 16px 18px; display: grid; gap: 8px; background: rgba(0,0,0,.9); border: 1px solid var(--color-line-strong); border-radius: 3px; font-size: 14px; z-index: 40; }
+.live-card p { display: flex; justify-content: space-between; color: var(--color-text-muted); }
+.live-card b { color: #fff; }
+.live-card .live-card__say { padding-top: 8px; border-top: 1px solid var(--color-line-strong); line-height: 1.4; }
+.bar-chat { position: absolute; right: 40px; bottom: 9px; font-size: 17px; z-index: 40; }
+.bar-chat svg { display: inline-block; vertical-align: -1px; margin-right: 3px; }
+</style>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="Mockup pages"><a href="index.html">Overview</a><a href="rooms.html">Your rooms</a><a href="lobby.html">Lobby</a><a href="watching.html">Watching</a><a href="sharing.html" aria-current="page">Sharing a screen</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+<div class="gallery-intro"><h1 class="mq">Sharing a screen</h1><p>For what isn’t a movie file: a tab, a game, photos. Either of you can start it from the lobby. You choose the size (720p, 1080p, 1440p) and 30 or 60 fps, also while it is on. It is live, so nothing is loaded ahead and there is no seek bar. When it stops, both are back in the lobby.</p></div>
+
+<!-- J1 -->
+<section class="mock" id="J1">
+  <div class="mock__caption"><span class="mock__id">J1</span><h2 class="mock__title">In the lobby</h2><p class="mock__note">A second way in, under the movie file. The one who isn’t hosting has the same line. Choosing a movie stays the main thing.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen"><header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><button class="link-btn rooms" data-icon="users">Rooms</button><span class="topbar__spacer"></span><span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span><button class="btn btn--ghost btn--sm" data-icon="mic">Mute (M)</button><button class="btn btn--ghost btn--sm" data-icon="headphones">Deafen (D)</button><button class="icon-btn" aria-label="Chat (T)" title="Chat (T)" data-icon="chat" ></button><button class="icon-btn" aria-label="Chat history (H)" title="Chat history (H)" data-icon="history" ></button><button class="icon-btn" aria-label="Settings (S)" title="Settings (S)" data-icon="settings" ></button></header><main class="screen__main lobby">
+  <section class="marquee marquee--dim" style="width: var(--content-width)"><div class="marquee__inner">
+    <p class="marquee__eyebrow mq">Tonight’s movie</p>
+    <h1 class="marquee__title mq" style="font-size:64px;color:var(--color-on-marquee-muted)">Not chosen yet</h1>
+    <div class="drop"><span data-icon="film" data-icon-class="icon--lg" style="color:var(--color-on-marquee-muted)"></span><p class="drop__text"><strong>Choose a movie from this laptop</strong>Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</p><button class="btn btn--primary" data-icon="folder">Choose movie</button><button class="link-btn">Choose a folder</button></div>
+    <div class="or-share"><span data-icon="screen" data-icon-class="icon--lg"></span><p><strong>No file? Show Alex your screen</strong>A browser tab, a game or everything on it, live.</p><button class="btn btn--secondary">Share your screen</button></div>
+  </div></section>
+  <div class="lobby-row"><ul class="people"><li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Pick a movie</span></div></li><li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here, getting ready.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li></ul>
+  <div class="lobby-actions"><p class="why">You can talk now. Your voice is on and Alex can hear you.</p><button class="btn btn--primary btn--lg" disabled>Start the movie</button><p class="fine">Waiting for a movie.</p></div></div>
+</main></div></div></div>
+</section>
+
+
+<!-- J2 -->
+<section class="mock" id="J2">
+  <div class="mock__caption"><span class="mock__id">J2</span><h2 class="mock__title">Before Chrome asks</h2><p class="mock__note">How sharp and how smooth, and the two things people trip over. The choice is kept for next time. After this, Chrome opens its own window to choose the tab, window or screen; a website can’t change or skip that.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen"><header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><button class="link-btn rooms" data-icon="users">Rooms</button><span class="topbar__spacer"></span><span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span><button class="btn btn--ghost btn--sm" data-icon="mic">Mute (M)</button><button class="btn btn--ghost btn--sm" data-icon="headphones">Deafen (D)</button><button class="icon-btn" aria-label="Chat (T)" title="Chat (T)" data-icon="chat" ></button><button class="icon-btn" aria-label="Chat history (H)" title="Chat history (H)" data-icon="history" ></button><button class="icon-btn" aria-label="Settings (S)" title="Settings (S)" data-icon="settings" ></button></header><main class="screen__main lobby">
+  <section class="marquee marquee--dim" style="width: var(--content-width)"><div class="marquee__inner">
+    <p class="marquee__eyebrow mq">Tonight’s movie</p>
+    <h1 class="marquee__title mq" style="font-size:64px;color:var(--color-on-marquee-muted)">Not chosen yet</h1>
+    <div class="drop"><span data-icon="film" data-icon-class="icon--lg" style="color:var(--color-on-marquee-muted)"></span><p class="drop__text"><strong>Choose a movie from this laptop</strong>Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</p><button class="btn btn--primary" data-icon="folder">Choose movie</button><button class="link-btn">Choose a folder</button></div>
+    <div class="or-share"><span data-icon="screen" data-icon-class="icon--lg"></span><p><strong>No file? Show Alex your screen</strong>A browser tab, a game or everything on it, live.</p><button class="btn btn--secondary">Share your screen</button></div>
+  </div></section>
+  <div class="lobby-row"><ul class="people"><li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Pick a movie</span></div></li><li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here, getting ready.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li></ul>
+  <div class="lobby-actions"><p class="why">You can talk now. Your voice is on and Alex can hear you.</p><button class="btn btn--primary btn--lg" disabled>Start the movie</button><p class="fine">Waiting for a movie.</p></div></div>
+</main></div><div class="backdrop"><section class="share-dialog" role="dialog" aria-labelledby="sd">
+  <h2 id="sd" class="mq">Share your screen</h2>
+  <div class="quality">
+    <div><span class="quality__of" id="d-size">Picture</span><div class="segmented" role="radiogroup" aria-labelledby="d-size"><label><input type="radio" name="d-size"><span>720p</span></label><label><input type="radio" name="d-size" checked><span>1080p</span></label><label><input type="radio" name="d-size"><span>1440p</span></label></div></div>
+    <div><span class="quality__of" id="d-fps">Movement</span><div class="segmented" role="radiogroup" aria-labelledby="d-fps"><label><input type="radio" name="d-fps"><span>30 fps</span></label><label><input type="radio" name="d-fps" checked><span>60 fps</span></label></div></div>
+    <p>60 fps for videos and games. 30 fps for pages and photos: when the line is slow, small letters stay sharp.</p>
+  </div>
+  <dl class="know"><div><dt>Want sound too?</dt><dd>Share a tab or your entire screen, and switch the sound on in Chrome’s window. A single app’s window may come without sound.</dd></div><div><dt>Netflix and the like</dt><dd>Alex would see a black picture. Those sites block sharing.</dd></div></dl>
+  <div class="share-dialog__end"><button class="link-btn">Cancel</button><button class="btn btn--ink">Choose what to share</button></div>
+</section></div></div></div>
+</section>
+
+
+<!-- J3 -->
+<section class="mock" id="J3">
+  <div class="mock__caption"><span class="mock__id">J3</span><h2 class="mock__title">The one sharing</h2><p class="mock__note">This tab while the screen is on. The lit board shows what Alex gets. Most of the time the sharer is in the other tab, and voice carries on there.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="screen"><header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><button class="link-btn rooms" data-icon="users">Rooms</button><span class="topbar__spacer"></span><span class="status" data-state="direct"><span class="signal" data-level="3"><i></i><i></i><i></i></span>Connected to Alex</span><button class="btn btn--ghost btn--sm" data-icon="mic">Mute (M)</button><button class="btn btn--ghost btn--sm" data-icon="headphones">Deafen (D)</button><button class="icon-btn" aria-label="Chat (T)" title="Chat (T)" data-icon="chat" ></button><button class="icon-btn" aria-label="Chat history (H)" title="Chat history (H)" data-icon="history" ></button><button class="icon-btn" aria-label="Settings (S)" title="Settings (S)" data-icon="settings" ></button></header><main class="screen__main lobby">
+  <section class="marquee" style="width: var(--content-width)"><div class="marquee__inner stage">
+    <div class="stage__preview scene" role="img" aria-label="What Alex sees"></div>
+    <div class="stage__side"><h1 class="marquee__title mq">Your screen is on</h1><p class="stage__say">Alex sees your entire screen and hears its sound. Go wherever you like: your voices keep working there.</p>
+      <div class="quality">
+        <div><span class="quality__of" id="s-size">Picture</span><div class="segmented" role="radiogroup" aria-labelledby="s-size"><label><input type="radio" name="s-size"><span>720p</span></label><label><input type="radio" name="s-size" checked><span>1080p</span></label><label><input type="radio" name="s-size"><span>1440p</span></label></div></div>
+        <div><span class="quality__of" id="s-fps">Movement</span><div class="segmented" role="radiogroup" aria-labelledby="s-fps"><label><input type="radio" name="s-fps"><span>30 fps</span></label><label><input type="radio" name="s-fps" checked><span>60 fps</span></label></div></div></div>
+      <button class="link-btn">Show something else</button></div>
+  </div></section>
+  <div class="lobby-row"><ul class="people"><li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Sharing, with sound.</span><div class="person__stamp-row"><span class="stamp  mq">Showing</span></div></li><li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Getting 1080p at 60 fps.</span><div class="person__stamp-row"><span class="stamp  mq">Watching</span></div></li></ul>
+  <div class="lobby-actions"><p class="why">Don’t close this tab: the picture goes to Alex from here.</p><button class="btn btn--primary btn--lg">Stop sharing</button><p class="fine">“Stop sharing” in Chrome’s own bar does the same.</p></div></div>
+</main></div></div></div>
+</section>
+
+
+<!-- J4 -->
+<section class="mock" id="J4">
+  <div class="mock__caption"><span class="mock__id">J4</span><h2 class="mock__title">The one watching, controls shown</h2><p class="mock__note">The movie player without play, seek and subtitles. The globe’s card says how sharp the picture is and how far behind. In J4 and J5 you are the one watching and Alex shares.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player live"><div class="player__picture scene" aria-hidden="true"></div><div class="scrim-top"></div><header class="player-top"><button class="icon-btn" aria-label="Exit to the lobby" title="Exit to the lobby" data-icon="exit" ></button><h1 class="player-top__title mq">Alex’s screen</h1><div class="topbar__spacer"></div><ul class="presence"><li class="presence__chip presence__chip--a is-speaking">Alex<span data-icon="mic"></span></li><li class="presence__chip presence__chip--b">You</li></ul></header>
+<div class="scrim-bottom"></div><div class="live-card"><p><span>Picture</span><b>1080p, 60 fps</b></p><p><span>Speed now</span><b>12 Mbps</b></p><p><span>Behind Alex</span><b>0.1 s</b></p><p class="live-card__say">If the line gets slow, the picture gets softer. It doesn’t stop.</p></div>
+<div class="controls"><div class="controls__row"><button class="icon-btn" aria-label="Volume of Alex’s screen" title="Volume of Alex’s screen" data-icon="volume" ></button><div class="volume" aria-hidden="true"><div class="volume__bar" style="--level:70%"><i></i></div></div><button class="icon-btn" aria-label="Mute your voice (M)" title="Mute your voice (M)" data-icon="mic" ></button><button class="icon-btn" aria-label="Deafen (D)" title="Deafen (D)" data-icon="headphones" ></button><div class="controls__spacer"></div><button class="icon-btn" aria-label="Chat (T)" title="Chat (T)" data-icon="chat" ></button><button class="icon-btn" aria-label="Chat history (H)" title="Chat history (H)" data-icon="history" ></button><button class="icon-btn" aria-label="Settings (S)" title="Settings (S)" data-icon="settings" ></button><button class="icon-btn" aria-label="Connection" title="Connection" data-icon="globe" aria-expanded="true"></button><button class="icon-btn" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" data-icon="keyboard" ></button><button class="icon-btn" aria-label="Exit full screen (F)" title="Exit full screen (F)" data-icon="fullscreen-exit" ></button></div></div></div></div></div>
+</section>
+
+
+<!-- J5 -->
+<section class="mock" id="J5">
+  <div class="mock__caption"><span class="mock__id">J5</span><h2 class="mock__title">The one watching, controls hidden</h2><p class="mock__note">Only the shared screen. A 16:9 screen leaves a thin black bar at the bottom, and the latest message stands there, off the picture.</p></div>
+  <div class="frame-wrap"><div class="frame"><div class="player live"><div class="player__picture scene" aria-hidden="true"></div><p class="bar-chat"><span style="color:#fff"><svg viewBox="0 0 19 12" width="19" height="12" aria-hidden="true"><path d="M0 0h19v12H0z" fill="currentColor"/><path d="M6 1v10" stroke="#550000" stroke-width="1.6" stroke-dasharray="2 1.6"/></svg> <b>Alex</b></span> wait for the jump at the end</p></div></div></div>
+</section>
+
+</body>
+</html>
