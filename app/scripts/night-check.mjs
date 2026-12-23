@@ -433,7 +433,8 @@ async function failures() {
 
   // Nobody there, and then no network.
   await ann.close();
-  check('the joiner alone sees that Ann isn’t online', (await says(bo, 'Ann isn’t online', 40_000)) && (await says(bo, 'This changes by itself')));
+  // About 10 s after her page's goodbye. A busy machine can lose that; then the place is kept for a minute after the drop is noticed.
+  check('the joiner alone sees that Ann isn’t online', (await says(bo, 'Ann isn’t online', 90_000)) && (await says(bo, 'This changes by itself')));
   await bo.context().setOffline(true);
   await bo.evaluate(() => window.dispatchEvent(new Event('offline')));
   check('with no network it says so', await says(bo, 'This laptop is offline'));
