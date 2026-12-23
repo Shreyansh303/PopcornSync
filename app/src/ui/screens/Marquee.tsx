@@ -1,5 +1,5 @@
 // The lobby's marquee board: tonight's movie, choosing one, the checks and the countdown.
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { languageName } from '../../subs/files.ts';
 import { formatTime } from '../../sync/notes.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
@@ -49,6 +49,10 @@ function Board({ dim, eyebrow, children }: { dim?: boolean; eyebrow: string; chi
 }
 
 const Quiet = ({ children }: { children: ReactNode }) => <h1 id="lobby-h" className="marquee__title marquee__title--quiet mq">{children}</h1>;
+/** The longer the title, the smaller its letters (ui.css), so that it takes a line or two and the lobby still fits. */
+const MovieTitle = ({ title }: { title: string }) => (
+  <h1 id="lobby-h" className="marquee__title marquee__title--movie mq" title={title} style={{ '--len': title.length } as CSSProperties}>{title}</h1>
+);
 const Plain = ({ children }: { children: ReactNode }) => <h1 id="lobby-h" className="marquee__title mq">{children}</h1>;
 
 function Buttons({ choose, label, primary }: { choose: Choose; label: string; primary?: boolean }) {
@@ -77,7 +81,7 @@ export function Marquee({ night: s, engine, name, present, waited, choose }: Mar
   if (s.stage === 'countdown' && s.movie) {
     return (
       <Board eyebrow={t('lobby.tonight')}>
-        <h1 id="lobby-h" className="marquee__title mq">{s.movie.title}</h1>
+        <MovieTitle title={s.movie.title} />
         <p className="countdown mq">{t('lobby.countdown', { n: s.countdown ?? 1 })}</p>
         {s.startedBy === 'them' && <p className="marquee__text">{t('lobby.startedBy', { name })}</p>}
       </Board>
@@ -116,7 +120,7 @@ export function Marquee({ night: s, engine, name, present, waited, choose }: Mar
     return (
       <Board eyebrow={t('lobby.tonight')}>
         <div className="movie-row">
-          <h1 id="lobby-h" className="marquee__title mq">{s.movie.title}</h1>
+          <MovieTitle title={s.movie.title} />
           {s.role === 'host' && !s.speed.warn && <Buttons choose={choose} label={t('lobby.change')} />}
         </div>
         {s.speed.warn ? <SpeedBar measured={s.speed.measured!} need={s.speed.need!} name={name} />

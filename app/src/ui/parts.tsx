@@ -40,7 +40,7 @@ const SMALLEST_NAME = 26;
  * The name on an "Admit one" ticket, or over a door (screens/Home.tsx): on one line, in smaller letters when it is too wide. Measured, since the
  * marquee font is another one on macOS than on Windows, and wider.
  */
-export function TicketName({ name, className = 'person__name' }: { name: string; className?: string }) {
+export function TicketName({ name, className = 'person__name', smallest = SMALLEST_NAME }: { name: string; className?: string; smallest?: number }) {
   const el = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const span = el.current;
@@ -53,7 +53,7 @@ export function TicketName({ name, className = 'person__name' }: { name: string;
       Object.assign(span.style, { position: 'absolute', whiteSpace: 'nowrap', width: 'max-content' });
       const needed = span.offsetWidth + 1; // offsetWidth is rounded
       Object.assign(span.style, { position: '', whiteSpace: '', width: '' });
-      if (needed > room) span.style.fontSize = `${Math.max(SMALLEST_NAME, Math.floor((size * room) / needed))}px`;
+      if (needed > room) span.style.fontSize = `${Math.max(smallest, Math.floor((size * room) / needed))}px`;
     };
     fit();
     let width = ticket.clientWidth;
@@ -64,7 +64,7 @@ export function TicketName({ name, className = 'person__name' }: { name: string;
     });
     watch.observe(ticket);
     return () => watch.disconnect();
-  }, [name]);
+  }, [name, smallest]);
   return <span ref={el} className={`${className} mq`}>{name}</span>;
 }
 

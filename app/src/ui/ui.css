@@ -164,6 +164,28 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .topbar__row .pass { grid-row: 2; grid-column: 1 / -1; justify-self: center; max-width: 100%; }
 }
 
+/* The first screens (a ticket in the middle) in a laptop's window, 600 to 860 high: less air, the title on one line */
+@media (max-height: 860px) and (min-width: 1000px) {
+  .screen--centred { gap: 18px; padding-block: 20px 14px; }
+  .screen--centred .ticket { min-height: 0; }
+  .screen--centred :is(.ticket__main, .ticket__stub) { padding-block: 28px; gap: 16px; }
+  .screen--centred .ticket__title { font-size: 56px; white-space: normal; }
+  .screen--centred .owner { padding-top: 0; }
+}
+@media (max-height: 740px) and (min-width: 1000px) {
+  .screen--centred { gap: 12px; padding-block: 12px 10px; }
+  .screen--centred :is(.ticket__main, .ticket__stub) { padding-block: 20px; gap: 12px; }
+  .screen--centred .ticket__title { font-size: 46px; }
+}
+/* Much room (a big monitor, or 4K without Windows' magnifying): everything a size up. */
+@media (min-width: 2200px) and (min-height: 1150px) { .screen { --ui: 1.25; } }
+@media (min-width: 3200px) and (min-height: 1700px) { .screen { --ui: 1.6; } }
+.screen { zoom: var(--ui, 1); min-height: calc(100vh / var(--ui, 1)); }
+
+/* About two lines of a movie's title at most (the lettering is about half as wide as it is high) */
+.marquee__title--movie { font-size: clamp(44px, calc(3000px / var(--len)), 84px); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; text-wrap: balance; }
+@media (max-width: 760px) { .marquee__title--movie { font-size: clamp(30px, calc(1500px / var(--len)), 60px); } }
+
 /* An ordinary laptop window: the lobby fits, also with the microphone's question on top. */
 @media (max-height: 900px) and (min-width: 1100px) {
   .screen:has(> .lobby) { padding-block: 20px 14px; }
@@ -172,6 +194,18 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .lobby .marquee__title--quiet { font-size: 48px; }
   .lobby .drop { padding-block: 14px; }
   .screen:has(> .lobby) .owner { padding-top: 10px; }
+  .lobby .marquee__title--movie { font-size: clamp(38px, calc(1800px / var(--len)), 72px); -webkit-line-clamp: 2; }
+}
+/* A 1080p laptop at Windows' usual 125%, with the bookmarks showing: about 1536 x 680. */
+@media (max-height: 720px) and (min-width: 1100px) {
+  .screen:has(> .lobby) { padding-block: 14px 8px; }
+  .screen > .lobby { gap: 14px; padding-top: 10px; }
+  .lobby .marquee { padding: 14px; }
+  .lobby .marquee__inner:not(.stage) { padding-block: 14px; gap: 8px; }
+  .lobby .marquee__title--movie { font-size: clamp(34px, calc(1700px / var(--len)), 60px); }
+  .lobby .person { min-height: 164px; padding-block: 14px; }
+  .lobby .lobby-actions { gap: 10px; }
+  .screen:has(> .lobby) .owner { padding-top: 6px; }
 }
 
 /* The lobby's movie (T21) */
@@ -362,7 +396,10 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 }
 /* The first screen with rooms: a corridor of doors (screens/Home.tsx) */
 /* Air above: with many rooms the doors start right under the bar. */
-.hall { padding: 28px 0; --door-height: clamp(210px, 100vh - 528px, 372px); --door-gap: 40px; }
+.hall { padding: 28px 0; --door-height: clamp(176px, 100vh - 528px, 372px); --door-gap: 40px; }
+@media (max-height: 660px) { .hall { padding: 14px 0 6px; } }
+/* The doors' light reaches past the edge of a small window; it is nothing to scroll to. */
+.screen:has(> .hall) { overflow: clip; }
 .hall__doors { list-style: none; margin: 0; padding: 0; width: min(1240px, 100%); display: flex; flex-wrap: wrap; justify-content: center; gap: 28px var(--door-gap); }
 .door { position: relative; width: min(280px, calc((100% - 3 * var(--door-gap)) / 4)); display: flex; flex-direction: column; }
 .door__go { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--color-white); text-align: center; }

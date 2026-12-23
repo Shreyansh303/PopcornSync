@@ -27,7 +27,7 @@ function Door({ room, on, opening, onOpen, onRemove, linkOf }: { room: KnownRoom
   return (
     <li className="door" data-room={room.key} data-on={on || undefined} data-opening={opening || undefined}>
       <button type="button" className="door__go" aria-label={t('home.enter', { name })} aria-describedby={`door-${room.key}`} onClick={onOpen}>
-        <span className="door__sign" title={name}><TicketName name={name} className="door__name" /></span>
+        <span className="door__sign" title={name}><TicketName name={name} className="door__name" smallest={17} /></span>
         <span className="door__pair" aria-hidden="true"><i className="leaf" /><i className="leaf" /></span>
         <span id={`door-${room.key}`} className="door__text">
           <span className="door__what">{spot ? <><span className="door__title">{spot.title}</span>{t('home.stopped', { time: formatTime(spot.sec) })}</> : t('home.nothing')}</span>
@@ -115,7 +115,7 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
           {rooms.map((r) => <Door key={r.key} room={r} on={r.key === on} opening={r === opening} linkOf={linkOf} onOpen={() => setOpening((now) => now ?? r)} onRemove={() => setAsking(r)} />)}
           <li className="door door--new" data-room={NEW} data-on={on === NEW || undefined}>
             <button type="button" className="door__go" aria-label={t('settings.newRoomBtn')} onClick={() => setAsking('new')}>
-              <span className="door__sign"><span className="door__name mq">{t('home.new')}</span></span>
+              <span className="door__sign"><TicketName name={t('home.new')} className="door__name" smallest={17} /></span>
               <span className="door__pair" aria-hidden="true"><Icon name="plus" /></span>
               <span className="door__text"><span className="door__what">{t('home.newHint')}</span></span>
             </button>

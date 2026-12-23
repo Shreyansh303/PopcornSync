@@ -62,7 +62,7 @@ export function TopBar({ title, chips, onExit }: { title: string; chips: Chip[];
   return (
     <header className="player-top">
       <button type="button" className="icon-btn player-exit" aria-label={t('exit.button')} title={t('exit.button')} onClick={onExit}><Icon name="exit" /></button>
-      <h1 id="lobby-h" className="player-top__title mq">{title}</h1>
+      <h1 id="lobby-h" className="player-top__title mq" title={title}>{title}</h1>
       <div className="topbar__spacer" />
       <ul className="presence" aria-label={t('ctl.presence')}>
         {[...chips].sort((x, y) => x.seat.localeCompare(y.seat)).map((c) => (c.away ? (

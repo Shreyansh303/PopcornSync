@@ -136,7 +136,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is what the page shows. `?dev=1` shows the dev panels described above instead; every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs`, `ending-check.mjs`, `screen-check.mjs` and `night-movie.mjs` drives those. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) is the default. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is what the page shows. `?dev=1` shows the dev panels described above instead; every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs`, `ending-check.mjs`, `screen-check.mjs`, `shapes-check.mjs` and `night-movie.mjs` drives those. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) is the default. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
 It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4), the watching screen (D1 to D14, D16 to D19) and the end and error screens (F1, F2, F7).
 
@@ -1760,6 +1760,10 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 
   The Mac job runs the normal, simultaneous, voice and subs scenarios on the generated 60 s clip, with the targets
   scaled down (see below), and the subtitles and chat checks.
+- **Windows of every shape** (`node scripts/shapes-check.mjs`, after `npm run build`; no movie, headless, about
+  half a minute): every screen in 15 window sizes, from a small laptop's to an ultrawide's. Nothing cut off, and
+  nothing to scroll to in the lobby and before it. `SHOTS=<folder>` saves pictures, `alone` or `together` runs
+  one half, `E2E_PORT` picks the port.
 - **Subtitles** (`node scripts/subs-check.mjs`, after `npm run build`; no movie, headless, under a minute):
   see [Subtitles](#subtitles). It needs `playwright-core`; `E2E_PORT` picks the port (default 4191).
 - **Chat** (`node scripts/chat-check.mjs`, after `npm run build`; no movie, headless, about a minute):
