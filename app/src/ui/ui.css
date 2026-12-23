@@ -498,17 +498,24 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 }
 /* The first screen with rooms: a corridor of doors (screens/Home.tsx) */
 /* Air above: with many rooms the doors start right under the bar. */
-.hall { padding: 28px 0; --door-height: clamp(176px, 100vh - 528px, 372px); --door-gap: 40px; }
-@media (max-height: 660px) { .hall { padding: 14px 0 6px; } }
+.hall { padding: 28px 0; --door-height: clamp(176px, 100vh - 528px, 372px); --door-width: 280px; --door-gap: 40px; }
+/* A laptop's window: the doors get the height, not the air around them. In a very short one they get narrower too, so that they stay doors. */
+@media (max-height: 900px) {
+  .hall { padding: 14px 0 6px; --door-height: clamp(176px, 100vh - 400px, 372px); --door-width: clamp(220px, var(--door-height) * .84, 280px); }
+  .screen:has(> .hall) { padding-bottom: 16px; }
+  .screen:has(> .hall) .owner { padding-top: 6px; }
+  .hall .door__sign { height: 54px; margin-bottom: 20px; }
+  .hall .door__text { margin-top: 18px; }
+}
 /* The doors' light reaches past the edge of a small window; it is nothing to scroll to. */
 .screen:has(> .hall) { overflow: clip; }
 .hall__doors { list-style: none; margin: 0; padding: 0; width: min(1240px, 100%); display: flex; flex-wrap: wrap; justify-content: center; gap: 28px var(--door-gap); }
-.door { position: relative; width: min(280px, calc((100% - 3 * var(--door-gap)) / 4)); display: flex; flex-direction: column; }
+.door { position: relative; width: min(var(--door-width), calc((100% - 3 * var(--door-gap)) / 4)); display: flex; flex-direction: column; }
 .door__go { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--color-white); text-align: center; }
 .door__go:focus-visible { outline: none; }
 .door__go:focus-visible .door__sign { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 5px; }
 .door__sign { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 62px; margin-bottom: 30px; padding: 0 12px; border-radius: 3px; background: var(--color-burgundy); color: var(--color-on-marquee-muted); transition: box-shadow 300ms, color 300ms; }
-.door__name { flex: 1; min-width: 0; font-size: 40px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.door__name { flex: 1; min-width: 0; font-size: calc(var(--door-width) / 7); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .door__pair { position: relative; display: flex; gap: 4px; height: var(--door-height); padding: 8px 8px 0; border-radius: 4px 4px 0 0; background: #1a1a1a; perspective: 900px; }
 /* The light behind the doors, and on the floor in front of them */
 .door__pair::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); opacity: 0; transition: opacity 300ms, box-shadow 300ms, inset 300ms; }
