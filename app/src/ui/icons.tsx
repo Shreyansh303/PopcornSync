@@ -22,6 +22,7 @@ const PATHS = {
   mic: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3" /></>,
   micOff: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3" /><path d="M4 4l16 16" /></>,
   headphones: <><path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1" /><rect x="16.5" y="14" width="4" height="6" rx="1" /></>,
+  door: <><path d="M6.5 20V4h11v16" /><path d="M3.5 20h17" /><path d="M14 12.2v.1" /></>,
   headphonesOff: <><path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1" /><rect x="16.5" y="14" width="4" height="6" rx="1" /><path d="M4 4l16 16" /></>,
   cc: <><rect x="3" y="5.5" width="18" height="13" rx="1.5" /><path d="M7 14.5h4M13 14.5h4M7 11h7" /></>,
   screen: <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M12 16.500V20M8 20h8" /><path d="M12 13V8M9.500 10.300L12 7.800l2.500 2.500" /></>,

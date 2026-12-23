@@ -174,10 +174,13 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.waitFor.download | Not enough has arrived yet to play without stopping. |
 | lobby.talkNow | You can talk now. Your voice is on and {name} can hear you. |
 | lobby.muted | You’re muted. {name} can’t hear you until you press M. |
-| lobby.mute | Mute (M) |
-| lobby.unmute | Unmute (M) |
-| lobby.deafen | Deafen (D) |
-| lobby.undeafen | Undeafen (D) |
+| bar.ticket | You and {name} |
+| bar.mute | Mute (M) |
+| bar.muted | Muted. Unmute (M) |
+| bar.micAsk | Turn on the microphone (M) |
+| bar.micBlocked | Blocked. Try the microphone again (M) |
+| bar.micFailed | No microphone. Try again (M) |
+| bar.deafened | Deafened. Undeafen: voices back on (D) |
 | lobby.deaf | You’re deafened. You and {name} can’t hear each other until you press D. |
 | lobby.theirDeaf | {name} is deafened and can’t hear you right now. |
 | lobby.viewerHint | When you’re both ready, either of you can start. You can talk now. |
@@ -494,6 +497,10 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | mic.blockedTitle | Chrome is blocking your microphone |
 | mic.steps | 1. Press F to leave full screen. 2. Click the icon at the left of the address bar. 3. Turn Microphone on, then come back here. |
 | mic.stepsWindowed | 1. Click the icon at the left of the address bar. 2. Turn Microphone on. |
+| mic.stepsLine | Click the icon at the left of the address bar, then turn Microphone on. |
+| chat.open | Chat (T) |
+| chat.openOne | Chat, 1 new message (T) |
+| chat.openNew | Chat, {count} new messages (T) |
 | mic.reassure | The movie keeps playing for both of you, and chat still works. |
 | mic.later | Not now |
 | mic.retry | Try again |

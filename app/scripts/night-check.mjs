@@ -4,6 +4,7 @@
 // the files are small synthetic MKVs, checked for real, and the players are stand-ins that only keep
 // time (src/ui/night/standin.ts). Independent parts, each with its own Chrome and room, run side by
 // side. Run after `npm run build`; needs playwright-core. About a minute.
+// `node scripts/night-check.mjs bar` runs one part.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -65,11 +66,11 @@ function videoSupport(playable) {
   if (navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo = async () => ({ supported: playable, smooth: playable, powerEfficient: playable });
 }
 
-async function chrome() {
+async function chrome({ asks = false } = {}) {
   const browser = await chromium.launch({
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     headless: process.env.E2E_HEADLESS !== '0',
-    args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+    args: ['--mute-audio', ...(asks ? [] : ['--use-fake-ui-for-media-stream']), '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
   });
   browsers.push(browser);
   return browser;
@@ -88,8 +89,8 @@ async function laptop(browser, who, { playable = true, speed = 10e6, duration = 
 }
 
 /** Ann makes a room, Bo joins it; both in the lobby and linked. */
-async function room(annOptions, boOptions) {
-  const browser = await chrome();
+async function room(annOptions, boOptions, chromeOptions) {
+  const browser = await chrome(chromeOptions);
   const ann = await laptop(browser, 'Ann', annOptions);
   const bo = await laptop(browser, 'Bo', boOptions);
   await ann.goto(app);
@@ -153,12 +154,12 @@ async function readiness() {
   const heard = (muted) => until(() => bo.evaluate((m) => window.popcornVoice.stats().peer.muted === m, muted), 5000);
   check('the lobby has a mute button once the microphone is on', await until(() => button(ann, 'Mute (M)').isVisible(), 15_000), (await night(ann))?.mic);
   await button(ann, 'Mute (M)').click();
-  check('it mutes, says so, and the other laptop knows', (await says(ann, 'You’re muted. Bo can’t hear you', 3000)) && (await heard(true)) && (await button(ann, 'Unmute (M)').isVisible()));
+  check('it mutes, says so, and the other laptop knows', (await says(ann, 'You’re muted. Bo can’t hear you', 3000)) && (await heard(true)) && (await button(ann, 'Muted. Unmute (M)').isVisible()));
   await ann.evaluate(() => document.activeElement?.blur());
   await ann.keyboard.press('m');
   check('M unmutes', (await until(() => button(ann, 'Mute (M)').isVisible(), 3000)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
   const deaf = (on) => until(() => bo.evaluate((d) => window.popcornVoice.stats().peer.deaf === d, on), 5000);
-  await button(ann, 'Deafen (D)').click();
+  await button(ann, 'Deafen: both voices off, the movie stays on (D)').click();
   check('deafened in the lobby: both sides say so', (await deaf(true)) && (await says(ann, 'You’re deafened', 3000)) && (await says(bo, 'Ann is deafened', 3000)));
   if (process.env.SHOTS) await ann.screenshot({ path: `${process.env.SHOTS}/lobby-deafened.png` });
   await ann.evaluate(() => document.activeElement?.blur());
@@ -167,6 +168,81 @@ async function readiness() {
   await ann.keyboard.press('t');
   await ann.keyboard.type('mmm');
   check('M in the chat box is a letter', (await until(() => button(ann, 'Mute (M)').isVisible(), 1000)) && (await ann.locator('.lobby-chat input').inputValue()) === 'mmm');
+}
+
+/** The bar over the lobby: the question for the microphone, a blocked one, both voices off, messages not seen. */
+async function bar() {
+  const long = 'Maximiliane';
+  const { ann, bo } = await room({}, {}, { asks: true });
+  const shot = async (name) => {
+    if (!process.env.SHOTS) return;
+    for (const [w, h] of [[1536, 730], [1100, 730]]) {
+      await ann.setViewportSize({ width: w, height: h });
+      await sleep(200);
+      await ann.screenshot({ path: `${process.env.SHOTS}/bar-${name}-${w}.png` });
+    }
+  };
+  /** Nothing sticks out sideways, the ticket is in the middle, and nothing in the bar lies over anything else. */
+  const fits = (page) => page.evaluate(() => {
+    const at = (q) => document.querySelector(q).getBoundingClientRect();
+    const [bar, left, pass, right] = ['.topbar', '.topbar__left', '.pass', '.topbar__right'].map(at);
+    const text = document.querySelector('.pass__text');
+    const oneRow = pass.top < left.bottom;
+    return { room: Math.round(bar.width), wide: document.documentElement.scrollWidth - innerWidth, off: Math.round((pass.left + pass.right) / 2 - (bar.left + bar.right) / 2), apart: !oneRow || (left.right <= pass.left + 1 && pass.right <= right.left + 1), scrolls: (() => { const m = document.querySelector('.screen__main'); return m.scrollHeight - m.clientHeight; })(), cut: text.scrollWidth - text.clientWidth, out: Math.max(...[...document.querySelectorAll('.pass, .pass *')].map((x) => Math.round(x.getBoundingClientRect().right - pass.right))) };
+  });
+  const good = (f) => f.wide <= 0 && f.apart && f.cut <= 0 && f.out <= 0;
+  const sizes = async (what, all) => {
+    for (const [w, h] of all) {
+      await ann.setViewportSize({ width: w, height: h });
+      await sleep(150);
+      const f = await fits(ann);
+      check(`${what}: all in place at ${w}x${h}`, good(f) && Math.abs(f.off) <= (f.room > 1100 ? 1 : 60) && (w < 1100 || f.scrolls <= 0), f);
+    }
+  };
+  check('the microphone is asked for once, on a line', (await says(ann, 'Chrome will ask to use your microphone')) && (await button(ann, 'Turn on the microphone').count()) === 1 && (await button(ann, 'Turn on the microphone (M)').isVisible()));
+  check('not asked yet does not look muted', (await ann.locator('.voice.is-off').count()) === 0);
+  await sizes('with the question', [[1536, 730], [1280, 720], [1100, 730], [700, 800]]);
+  await shot('ask');
+  // Without someone to answer, Chrome says no.
+  await button(ann, 'Turn on the microphone').click();
+  check('blocked: marked on the button, and what to do on the line', (await until(() => button(ann, 'Blocked. Try the microphone again (M)').isVisible(), 8000)) && (await says(ann, 'then turn Microphone on')) && (await ann.locator('.voice__mark').count()) === 1, (await night(ann))?.mic);
+  await shot('blocked');
+  await button(ann, 'Not now').click();
+  check('Not now takes the line away, the mark stays', !(await says(ann, 'Chrome is blocking', 300)) && (await ann.locator('.voice__mark').count()) === 1);
+  await ann.evaluate(() => document.activeElement?.blur());
+  await ann.keyboard.press('m');
+  check('trying again brings the line back', await says(ann, 'Chrome is blocking', 5000));
+  await ann.keyboard.press('d');
+  check('deafened says so in the name', await until(() => button(ann, 'Deafened. Undeafen: voices back on (D)').isVisible(), 3000));
+  await shot('deafened');
+  await ann.keyboard.press('d');
+
+  const send = async (words) => {
+    await bo.keyboard.press('t');
+    await bo.keyboard.type(words);
+    await bo.keyboard.press('Enter');
+    await bo.keyboard.press('Escape');
+  };
+  await bo.evaluate(() => document.activeElement?.blur());
+  await send('one');
+  check('a message not seen is counted', await until(() => button(ann, 'Chat, 1 new message (T)').isVisible(), 8000));
+  await send('two');
+  check('and the next one', (await until(() => button(ann, 'Chat, 2 new messages (T)').isVisible(), 8000)) && (await ann.locator('.count').innerText()) === '2');
+  check('not one’s own', (await bo.locator('.count').count()) === 0);
+  await shot('unread');
+  await button(ann, 'Chat history (H)').click();
+  check('opening the history clears the number', await until(async () => (await ann.locator('.count').count()) === 0, 2000));
+  await sizes('with the history open', [[1536, 730], [1280, 720], [1024, 640]]);
+  await ann.keyboard.press('Escape');
+  await send('three');
+  await until(async () => (await ann.locator('.count').count()) === 1, 8000);
+  await button(ann, 'Chat, 1 new message (T)').click();
+  check('and so does opening the chat', await until(async () => (await ann.locator('.count').count()) === 0, 2000));
+  await ann.keyboard.press('Escape');
+  await sizes('linked', [[1536, 730], [1100, 730], [700, 800]]);
+  // The longest line, and a long name.
+  await ann.evaluate((n) => (document.querySelector('.pass__text').textContent = `Reconnecting to ${n}`), long);
+  await sizes('with a long name', [[1536, 730], [1280, 720], [1100, 730], [700, 800]]);
 }
 
 async function yourself() {
@@ -369,7 +445,8 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const parts = await Promise.allSettled([readiness(), yourself(), playing(), failures(), unfinished()]);
+  const all = { readiness, yourself, playing, failures, unfinished, bar };
+  const parts = await Promise.allSettled((process.argv[2] ? [all[process.argv[2]]] : Object.values(all)).map((part) => part()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   check('no page errors', errors.length === 0, errors);
 }

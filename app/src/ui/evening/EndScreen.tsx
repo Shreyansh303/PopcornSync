@@ -6,12 +6,12 @@ import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { PanelIcon } from '../panels/icons.tsx';
-import { Big, Brand, Owner, TicketName } from '../parts.tsx';
+import { Big, Owner, TicketName } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
-import { DeafButton, MicButton, pressMic } from '../screens/MicButton.tsx';
 import { lengthText } from '../screens/Marquee.tsx';
-import { PanelButtons, SidePanel, usePanels } from '../screens/Panels.tsx';
+import { SidePanel, usePanels } from '../screens/Panels.tsx';
+import { TopBar, pressMic, type Line } from '../screens/TopBar.tsx';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
 
@@ -64,9 +64,9 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
     if (panel === 'history') setChatOpen(false);
   }, [panel]);
 
-  const [state, status] = session.present ? (session.relay ? ['relay', t('status.relay')] : ['direct', t('status.connected', { name: them })])
-    : session.phase === 'reconnecting' ? ['reconnecting', t('status.reconnecting', { name: them })]
-    : ['connecting', t(record.role === 'maker' ? 'status.away' : 'status.offlineThem', { name: them })];
+  const [mark, status]: [Line['mark'], string] = session.present ? [3, session.relay ? t('status.relay') : t('status.connected', { name: them })]
+    : session.phase === 'reconnecting' ? ['busy', t('status.reconnecting', { name: them })]
+    : ['away', t(record.role === 'maker' ? 'status.away' : 'status.offlineThem', { name: them })];
   const seen = s.summary?.together === true;
   const ticket = (seat: Seat) => {
     const mine = seat === s.seat;
@@ -84,20 +84,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
   return (
     <div className={panel ? 'beside has-panel' : 'beside'}>
       <div className="screen end-screen">
-        <header className="topbar">
-          <Brand />
-          <span className="topbar__spacer" />
-          <span className="status" data-state={state} role="status">
-            {state === 'reconnecting' ? <span className="spinner spinner--sm" />
-              : state === 'connecting' ? <span className="dot dot--hollow" />
-              : <span className="signal" data-level={3}><i /><i /><i /></span>}
-            {status}
-          </span>
-          <MicButton night={night} mic={s.mic} muted={s.muted} />
-          <DeafButton night={night} deaf={s.deaf} />
-          {night.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={openChat}><Icon name="chat" /></button>}
-          <PanelButtons />
-        </header>
+        <TopBar night={night} snapshot={s} name={them} here={session.present} line={{ text: status, mark }} chatOpen={chatOpen} onChat={openChat} onMic={() => pressMic(night)} />
         <main className="screen__main lobby">
           <section className="marquee wrap-board lobby-width" aria-labelledby="lobby-h">
             <div className="marquee__inner">

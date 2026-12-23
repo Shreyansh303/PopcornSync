@@ -39,7 +39,7 @@ const heading = (page) => page.locator('h1').first().innerText().then((s) => s.r
 const shows = (page, title, ms) => until(async () => (await heading(page)).includes(title.toLowerCase()), ms);
 // Without regard to case: innerText is in capitals where the design shows capitals.
 const says = (page, text, ms) => until(async () => (await page.locator('body').innerText()).toLowerCase().includes(text.toLowerCase()), ms);
-const status = (page, text, ms = 60_000) => until(async () => (await page.locator('.status').innerText()).trim() === text, ms);
+const status = (page, text, ms = 60_000) => until(async () => (await page.locator('.pass__who').innerText()).trim() === text, ms);
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('popcornsync.room') ?? 'null'));
 /** The keys of the rooms in this laptop's list, the last one used first. */
 const listed = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('popcornsync.rooms') ?? '{}').rooms?.map((r) => r.key) ?? []);

@@ -276,8 +276,8 @@ async function end() {
   check('chat still works there', await says(ann, 'still here', 8000));
   await bo.keyboard.press('Escape');
   await bo.keyboard.press('m');
-  check('M mutes there, and the button says so', await until(() => bo.getByRole('button', { name: 'Unmute (M)' }).isVisible(), 3000), (await night(bo))?.mic);
-  await bo.getByRole('button', { name: 'Unmute (M)' }).click({ timeout: 2000 }).catch(() => {});
+  check('M mutes there, and the button says so', await until(() => bo.getByRole('button', { name: 'Muted. Unmute (M)' }).isVisible(), 3000), (await night(bo))?.mic);
+  await bo.getByRole('button', { name: 'Muted. Unmute (M)' }).click({ timeout: 2000 }).catch(() => {});
   check('and the button unmutes', await until(() => bo.getByRole('button', { name: 'Mute (M)', exact: true }).isVisible(), 3000));
 
   await bo.reload();

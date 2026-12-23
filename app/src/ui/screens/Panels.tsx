@@ -50,8 +50,8 @@ export function SidePanel() {
 export function RoomsButton() {
   const { open, toggle } = usePanels();
   return (
-    <button type="button" className="btn btn--ghost btn--sm" data-panel="rooms" aria-label={t('rooms.button')} aria-expanded={open === 'rooms'} onClick={() => toggle('rooms')}>
-      <Icon name="users" small /><span className="rooms-btn__text">{t('rooms.button')}</span>
+    <button type="button" className="nav-btn" data-panel="rooms" aria-label={t('rooms.button')} aria-expanded={open === 'rooms'} onClick={() => toggle('rooms')}>
+      <Icon name="door" /><span className="rooms-btn__text">{t('rooms.button')}</span>
     </button>
   );
 }

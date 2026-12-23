@@ -8,17 +8,17 @@ import { parsePasted, type InviteLink } from '../link.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
-import { Big, Brand, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
+import { Big, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
 import { keyErrorText } from './FirstRun.tsx';
 import { LobbyChat } from './LobbyChat.tsx';
-import { DeafButton, MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
 import { SharingScreen } from './Sharing.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
-import { PanelButtons, RoomsButton, usePanels } from './Panels.tsx';
+import { RoomsButton, usePanels } from './Panels.tsx';
+import { TopBar, pressMic, type Line } from './TopBar.tsx';
 
 /** Alone this long, the one who came by a link is told the link may be old (F5). */
 export const OLD_LINK_AFTER_MS = 10 * 60_000;
@@ -95,6 +95,13 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const panel = usePanels().open;
   const [chatOpen, setChatOpen] = useState(false);
   const [micLater, setMicLater] = useState(false);
+  /** Asking again brings back the line that says what to do. */
+  const onMic = () => {
+    setMicLater(false);
+    pressMic(night);
+  };
+  const mic = useRef(onMic);
+  mic.current = onMic;
   const maker = record.role === 'maker';
   const name = session.peerName || record.them;
   const present = session.present;
@@ -116,7 +123,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       // Enter on a control is that control's.
       if (key === 'Enter' && (e.target as Element).closest?.('button, a, input, select')) return;
       if (key === 'Enter' && night?.getSnapshot().start.allowed) start(night); // as the line under Start says, wherever the focus is
-      else if (key === 'm') pressMic(night);
+      else if (key === 'm') mic.current();
       else if (key === 'd') night?.voice?.toggleDeaf();
       else if (key === 'r') setReady(night, !night?.getSnapshot().ready.you);
       else if (key === 't' || key === 'Enter') {
@@ -142,18 +149,17 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
 
   const speed = s.speed.measured;
   const level = speed === null || s.speed.need === null ? 3 : speed >= 2 * s.speed.need ? 3 : s.speed.slow ? 1 : 2;
-  const [state, status] = offline ? ['offline', t('status.offline')]
+  const [mark, status]: [Line['mark'], string] = offline ? ['offline', t('status.offline')]
     : noRoute ? ['offline', t('status.noRoute', { name })]
-    : present && s.speed.testing ? ['connecting', t('status.testing')]
-    : present && session.relay ? ['relay', t('status.relay')]
-    : present ? ['direct', t('status.connected', { name })]
-    : session.phase === 'connecting' ? ['connecting', t('status.connecting', { name })]
-    : session.phase === 'reconnecting' ? ['reconnecting', t('status.reconnecting', { name })]
-    : ['connecting', t(maker ? 'status.away' : 'status.offlineThem', { name })];
+    : present && s.speed.testing ? ['busy', t('status.testing')]
+    : present && session.relay ? [level, t('status.relay')]
+    : present ? [level, t('status.connected', { name })]
+    : session.phase === 'connecting' ? ['busy', t('status.connecting', { name })]
+    : session.phase === 'reconnecting' ? ['busy', t('status.reconnecting', { name })]
+    : ['away', t(maker ? 'status.away' : 'status.offlineThem', { name })];
   const tip = session.relay ? t('status.relayTip')
     : present && speed !== null && s.speed.need !== null ? t('status.barsTip', { speed: mbps(speed), need: mbps(s.speed.need) })
     : undefined;
-  const busy = state === 'reconnecting' || (state === 'connecting' && (session.phase === 'connecting' || present));
 
   // Always on the page, so that a screen reader says what changes in it.
   const news = s.stage === 'countdown' ? `${s.startedBy === 'them' ? `${t('lobby.startedBy', { name })}. ` : ''}${t('lobby.countdown', { n: s.countdown ?? 1 })}`
@@ -163,24 +169,8 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   return (
     <div className="screen">
       <p className="sr-only" role="status">{news}</p>
-      <header className="topbar">
-        <Brand />
-        <RoomsButton />
-        <span className="topbar__spacer" />
-        {!full && (
-          <span className="status" data-state={state} role="status" title={tip}>
-            {busy ? <span className="spinner spinner--sm" />
-              : state === 'direct' || state === 'relay' ? <span className="signal" data-level={level}><i /><i /><i /></span>
-              : state === 'offline' ? <Icon name="wifiOff" small />
-              : <span className="dot dot--hollow" />}
-            {status}
-          </span>
-        )}
-        <MicButton night={night} mic={s.mic} muted={s.muted} />
-        <DeafButton night={night} deaf={s.deaf} />
-        {night?.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" /></button>}
-        <PanelButtons />
-      </header>
+      <TopBar night={night} snapshot={s} name={name} here={present} line={full ? null : { text: status, tip, mark }}
+        rooms={<RoomsButton />} chatOpen={chatOpen} onChat={() => setChatOpen(true)} onMic={onMic} />
       {night && s.screen?.role === 'sharing' ? (
         <SharingScreen night={night} snapshot={s} name={name || t('invite.stubTitle')} />
       ) : offline && s.stage === 'lobby' ? (
@@ -361,17 +351,16 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
   );
 }
 
-/** The microphone: said before Chrome asks, and never in the way. */
+/** The microphone: said before Chrome asks, on one line under the ticket, and never in the way. */
 function Mic({ mic, name, onAllow, onLater }: { mic: NightSnapshot['mic']; name: string; onAllow: () => void; onLater: () => void }) {
   if (mic === null || mic === 'on') return null;
   const text = mic === 'idle' || mic === 'asking' ? t('mic.ask', { name })
-    : mic === 'blocked' ? `${t('mic.stepsWindowed')} ${t('mic.reassure')}`
+    : mic === 'blocked' ? t('mic.stepsLine')
     : mic === 'no-device' || mic === 'lost' ? t('mic.none')
     : t('mic.failed');
   return (
-    <div className="banner banner--quiet lobby-width" role="status">
-      <Icon name="info" />
-      <p className="banner__text">{mic === 'blocked' && <strong>{t('mic.blockedTitle')}. </strong>}{text}</p>
+    <div className="ask lobby-width" role="status">
+      <p>{mic === 'blocked' && <strong>{t('mic.blockedTitle')}. </strong>}{text}</p>
       {mic !== 'asking' && <button type="button" className="btn btn--secondary btn--sm" onClick={onAllow}>{t(mic === 'idle' ? 'mic.allow' : 'mic.retry')}</button>}
       <button type="button" className="btn btn--ghost btn--sm" onClick={onLater}>{t('mic.later')}</button>
     </div>

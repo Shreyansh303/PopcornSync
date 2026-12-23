@@ -55,7 +55,6 @@ html, body, #root { min-height: 100%; }
 .banner__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .banner__row .banner__text { min-width: 16em; }
 .topbar { flex-wrap: wrap; }
-.status { white-space: normal; min-width: 0; height: auto; min-height: var(--control-height-sm); overflow-wrap: anywhere; }
 .blocked { position: fixed; left: 16px; right: 16px; bottom: 12px; max-width: 760px; margin: 0 auto; background: var(--color-burgundy); z-index: var(--z-toast); }
 
 dialog.dialog { border: 0; margin: auto; width: min(560px, calc(100% - 32px)); }
@@ -116,6 +115,55 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .stage .segmented, .stage .segmented span { border-color: var(--color-on-marquee-muted); }
 .controls__say { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 14px; color: var(--color-text-muted); }
 
+/* The bar over the lobby and the end screen (screens/TopBar.tsx): the rooms, one ticket in the middle, the panels */
+/* By its own width: a panel beside it takes some of the window's. */
+.topbar--ticket { display: block; container: bar / inline-size; }
+.topbar__row { display: grid; align-items: center; column-gap: var(--space-3); grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+.topbar__left { display: flex; align-items: center; gap: 12px; }
+.topbar__right { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.nav-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--icon-button); padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--color-white); font: inherit; font-size: 15px; font-weight: var(--weight-medium); }
+.nav-btn:hover { background: rgba(255,255,255,.14); }
+/* Messages not seen yet: in the other person's colour */
+.has-count { position: relative; }
+.count { position: absolute; top: 0; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 3px; display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--color-black); }
+.count--a { background: var(--color-person-a); color: var(--color-person-a-ink); }
+.count--b { background: var(--color-person-b); color: var(--color-person-b-ink); }
+.pass { display: flex; align-items: center; min-width: 0; height: 48px; padding: 4px; border-radius: var(--radius-s); background: var(--color-white); color: var(--color-burgundy); }
+.pass__who { display: inline-flex; align-items: center; gap: 9px; min-width: 0; padding: 0 16px 0 14px; font-size: 15px; font-weight: var(--weight-semibold); }
+.pass__who > :first-child { flex: none; }
+.pass__text { max-width: 24em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass__voice { position: relative; flex: none; display: flex; gap: 4px; height: 48px; align-items: center; }
+.pass__who + .pass__voice { padding-left: 10px; border-left: 2px dotted var(--color-burgundy); }
+/* The bites at both ends of the tear line */
+.pass__who + .pass__voice::before, .pass__who + .pass__voice::after { content: ""; position: absolute; left: -8px; width: 14px; height: 7px; background: var(--color-black); }
+.pass__who + .pass__voice::before { top: 0; border-radius: 0 0 7px 7px; }
+.pass__who + .pass__voice::after { bottom: 0; border-radius: 7px 7px 0 0; }
+/* Always 44 wide: the ticket keeps its size when you mute. */
+.voice { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; }
+.voice:hover { background: var(--color-blush); }
+.voice.is-off { background: var(--color-burgundy); color: var(--color-white); }
+.voice.is-off:hover { background: var(--color-wine); }
+.voice__mark { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 3px; display: grid; place-items: center; background: var(--color-person-b); color: var(--color-person-b-ink); font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--color-burgundy); }
+.pass :focus-visible { outline-color: var(--color-burgundy); outline-offset: -5px; }
+.pass .is-off:focus-visible { outline-color: var(--color-white); }
+/* The other one isn't connected: an empty ticket, like the one below it */
+.pass--empty { background: transparent; color: var(--color-white); outline: 2px dashed var(--color-line-strong); outline-offset: -2px; }
+.pass--empty .pass__who { color: var(--color-text-muted); }
+.pass--empty .pass__voice { border-left-color: var(--color-line-strong); }
+.pass--empty .pass__voice::before, .pass--empty .pass__voice::after { content: none; }
+.pass--empty .voice:hover { background: rgba(255,255,255,.14); }
+.pass--empty .voice.is-off { background: var(--color-white); color: var(--color-burgundy); }
+.pass--empty .voice.is-off:hover { background: var(--color-blush); }
+.pass--empty :focus-visible { outline-color: var(--color-white); }
+.pass--empty .is-off:focus-visible { outline-color: var(--color-burgundy); }
+.ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; font-size: 14px; line-height: 1.45; }
+.ask .btn { flex: none; }
+/* Too narrow for one row: the ticket goes under it. */
+@container bar (max-width: 760px) {
+  .topbar__row { grid-template-columns: 1fr auto; row-gap: 12px; }
+  .topbar__row .pass { grid-row: 2; grid-column: 1 / -1; justify-self: center; max-width: 100%; }
+}
+
 /* An ordinary laptop window: the lobby fits, also with the microphone's question on top. */
 @media (max-height: 900px) and (min-width: 1100px) {
   .screen:has(> .lobby) { padding-block: 20px 14px; }
@@ -140,8 +188,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .lobby-actions { min-width: 240px; }
 .lobby-actions--centred { justify-content: center; }
 .fine { font-size: 13px; color: var(--color-text-subtle); }
-.banner--quiet { border-color: var(--color-line-strong); background: var(--color-surface-1); flex-wrap: wrap; }
-.banner--quiet .banner__text { flex: 1; min-width: 16em; }
 .screen__main--middle { display: flex; align-items: safe center; justify-content: center; }
 .empty > .icon { width: 30px; height: 30px; color: var(--color-rose); }
 .empty__title { font-size: 56px; }

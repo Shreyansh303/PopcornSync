@@ -45,6 +45,14 @@ A link goes to its own room, never here. A reload stays in the room the tab is i
 | Couldn't connect (no direct route, no relay) | C9 | Steps to try, retries every 30 s. |
 | Connection status, all states | C10 | Not here yet, connecting, testing, connected, slow, the long way round (relay), reconnecting, can't reach, offline. |
 
+### 3b. The bar over the lobby and the end screen — [topbar.html](mockups/topbar.html), direction B
+
+- **The ticket in the middle**: the connection, and after the tear line the microphone and the headphones. White once the two are linked, a dashed outline until then. It keeps its size when a voice goes off.
+- **The voice buttons are icons only.** Off is filled in and crossed out. A microphone nobody has asked for yet is crossed out but not filled. One that can't be used (blocked, none found) has a small "!" as well, so that it doesn't look like you muted yourself. Their names say how it is, then what a press does.
+- **The microphone's question** is one line under the bar, and so is what to do when Chrome blocks it. "Not now" takes the line away; pressing the microphone brings it back.
+- **Right**: chat, chat history, settings. A number on the chat icon, in the other person's colour, counts their messages since the chat or its history was last open. It starts again at none after a movie or a reload.
+- **Left**: the name, and Rooms (not on the end screen). Where the bar itself is under 760 px wide (a small window, or a panel open beside it) the ticket goes below the row.
+
 ### 4. Watching — [watching.html](mockups/watching.html)
 
 | State | Frame | Notes |

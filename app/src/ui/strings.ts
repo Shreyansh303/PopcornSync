@@ -177,10 +177,14 @@ export const STRINGS = {
   'lobby.waitFor.cant': 'Choose a file that plays on both laptops.', // not in microcopy.md
   'lobby.talkNow': 'You can talk now. Your voice is on and {name} can hear you.',
   'lobby.muted': 'You’re muted. {name} can’t hear you until you press M.',
-  'lobby.mute': 'Mute (M)',
-  'lobby.unmute': 'Unmute (M)',
-  'lobby.deafen': 'Deafen (D)',
-  'lobby.undeafen': 'Undeafen (D)',
+  // The ticket in the bar: how it is, then what a press does
+  'bar.ticket': 'You and {name}',
+  'bar.mute': 'Mute (M)',
+  'bar.muted': 'Muted. Unmute (M)',
+  'bar.micAsk': 'Turn on the microphone (M)',
+  'bar.micBlocked': 'Blocked. Try the microphone again (M)',
+  'bar.micFailed': 'No microphone. Try again (M)',
+  'bar.deafened': 'Deafened. Undeafen: voices back on (D)',
   'lobby.deaf': 'You’re deafened. You and {name} can’t hear each other until you press D.',
   'lobby.theirDeaf': '{name} is deafened and can’t hear you right now.',
   'lobby.viewerHint': 'When you’re both ready, either of you can start. You can talk now.',
@@ -269,12 +273,15 @@ export const STRINGS = {
   'mic.allow': 'Turn on the microphone', // not in microcopy.md
   'mic.blockedTitle': 'Chrome is blocking your microphone',
   'mic.stepsWindowed': '1. Click the icon at the left of the address bar. 2. Turn Microphone on.',
+  'mic.stepsLine': 'Click the icon at the left of the address bar, then turn Microphone on.',
   'mic.reassure': 'The movie keeps playing for both of you, and chat still works.',
   'mic.later': 'Not now',
   'mic.retry': 'Try again',
   'mic.none': 'No microphone found. Plug one in, or keep chatting by text.',
   'mic.failed': 'The microphone did not start.', // not in microcopy.md
-  'chat.open': 'Chat (T)', // not in microcopy.md
+  'chat.open': 'Chat (T)',
+  'chat.openOne': 'Chat, 1 new message (T)',
+  'chat.openNew': 'Chat, {count} new messages (T)',
   'chat.placeholder': 'Message {name}',
   'chat.label': 'Message to {name}',
   'chat.send': 'Send',

@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: the lobby’s top bar</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+<style>
+/* ---------- The frames: an ordinary laptop window, 1536 x 730, and a narrow one, 1100 x 730 ---------- */
+.mock { max-width: 1600px; }
+.frame-wrap, .frame { width: 1536px; }
+.frame-wrap { zoom: var(--fit-1536, 1); }
+.frame { height: 730px; }
+.frame-wrap--narrow, .frame--narrow { width: 1100px; }
+.direction { max-width: 1600px; margin: 88px auto 0; padding: 32px 32px 0; border-top: 1px solid #2a2a2a; }
+.direction h2 { font-size: 40px; }
+.direction p { max-width: 78ch; margin-top: 10px; color: #bdbdbd; line-height: 1.5; }
+.direction p strong { color: #fff; }
+
+/* ---------- As the app has it now (app/src/ui/ui.css), for a window this low ---------- */
+.link-btn { padding: 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.btn__label, .stamp, .brand__sign { text-box: trim-both cap alphabetic; }
+.brand__sign { padding-block: 6px; }
+.stamp { padding-block: 4px; }
+.frame .screen { padding-block: 20px 14px; }
+.frame .lobby { gap: 20px; padding: 14px 0 0; width: 100%; }
+.lobby-width, .frame .lobby-row { width: min(var(--content-width), 100%); }
+.lobby .marquee__inner { padding-block: 20px; gap: 10px; }
+.marquee__title--quiet { font-size: 48px; color: var(--color-on-marquee-muted); }
+.lobby .drop { padding-block: 14px; }
+.drop > .icon, .or-share > .icon { width: 28px; height: 28px; color: var(--color-on-marquee-muted); }
+.or-share { display: flex; align-items: center; gap: 20px; padding: 4px 26px 0; color: var(--color-on-marquee-muted); }
+.or-share p { flex: 1; font-size: 15px; line-height: 1.45; }
+.or-share strong { display: block; color: var(--color-white); font-size: 17px; }
+.fine { font-size: 13px; color: var(--color-text-subtle); }
+.headphones { display: flex; align-items: center; gap: 6px; }
+.owner { flex: none; padding-top: 10px; text-align: center; font-size: 12px; line-height: 1.4; color: var(--color-text-subtle); }
+.dot--hollow { background: transparent; border: 2px solid currentColor; }
+/* on one line, so that the lobby still fits */
+.banner--quiet .banner__text strong { display: inline; font-size: inherit; }
+.banner--quiet { border-color: var(--color-line-strong); background: var(--color-surface-1); }
+
+/* ---------- New ---------- */
+/* Rooms: a door, like the rooms' own page. Plain until pointed at. */
+.nav-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--icon-button); padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--color-white); font: inherit; font-size: 15px; font-weight: var(--weight-medium); }
+.nav-btn:hover { background: rgba(255,255,255,.14); }
+/* How many messages came in unseen: in the other person's colour, as their ticket and their bubbles are. */
+.has-count { position: relative; }
+.count { position: absolute; top: 0; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 3px; display: grid; place-items: center; background: var(--color-person-b); color: var(--color-person-b-ink); font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--color-black); }
+
+/* A voice button: an icon while all is well; filled, crossed out and with a word when it is off. */
+.voice { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: var(--weight-semibold); white-space: nowrap; }
+.voice:hover { background: rgba(255,255,255,.14); }
+.voice.is-off { background: var(--color-white); color: var(--color-burgundy); }
+.voice.is-off:hover { background: var(--color-blush); }
+
+/* ---------- A: on the tickets ---------- */
+.dir-a .person { width: 300px; min-height: 204px; padding: 16px 20px; }
+.dir-a .person__top { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.dir-a .person__foot { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.dir-a .person__sub strong { display: block; font-size: 14px; }
+.dir-a .person .voice { height: 40px; min-width: 44px; border: 2px solid var(--color-burgundy); color: var(--color-burgundy); }
+.dir-a .person .voice:hover { background: var(--color-blush); }
+.dir-a .person .voice.is-off { background: var(--color-burgundy); color: var(--color-white); }
+.dir-a .person .voice.is-off:hover { background: var(--color-wine); }
+.dir-a .person :focus-visible { outline-color: var(--color-burgundy); outline-offset: 2px; }
+.dir-a .person--empty :focus-visible { outline-color: var(--color-white); }
+.line-state { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: var(--weight-semibold); }
+
+.dir-a .why { text-wrap: pretty; }
+/* every state of the ticket, side by side */
+.frame--tickets { height: 500px; padding: 28px 40px; }
+.frame--tickets .people { flex-wrap: wrap; gap: 24px 16px; }
+.frame--tickets .spinner { width: 14px; height: 14px; }
+
+/* ---------- B: one ticket on top ---------- */
+.dir-b .topbar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+.topbar__left { display: flex; align-items: center; gap: 12px; }
+.topbar__right { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.pass { display: flex; align-items: center; height: 48px; padding: 4px; border-radius: var(--radius-s); background: var(--color-white); color: var(--color-burgundy); }
+.pass__who { display: inline-flex; align-items: center; gap: 9px; padding: 0 16px 0 14px; font-size: 15px; font-weight: var(--weight-semibold); white-space: nowrap; }
+.pass__voice { position: relative; display: flex; gap: 4px; height: 48px; align-items: center; padding-left: 10px; border-left: 2px dotted var(--color-burgundy); }
+/* the bites at both ends of the tear line */
+.pass__voice::before, .pass__voice::after { content: ""; position: absolute; left: -8px; width: 14px; height: 7px; background: var(--color-black); }
+.pass__voice::before { top: 0; border-radius: 0 0 7px 7px; } .pass__voice::after { bottom: 0; border-radius: 7px 7px 0 0; }
+/* always 44 wide, so the ticket keeps its size when you mute */
+.pass .voice { position: relative; width: 44px; height: 40px; padding: 0; }
+/* blocked by Chrome, not muted by you: the same crossed-out microphone with a mark on it */
+.voice__mark { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 3px; display: grid; place-items: center; background: var(--color-person-b); color: var(--color-person-b-ink); font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--color-burgundy); }
+.frame--passes { height: 266px; padding: 36px 40px; }
+.passes { display: flex; flex-wrap: wrap; gap: 24px; }
+.pass .spinner { width: 14px; height: 14px; }
+.pass .voice:hover { background: var(--color-blush); }
+.pass .voice.is-off { background: var(--color-burgundy); color: var(--color-white); }
+.pass .voice.is-off:hover { background: var(--color-wine); }
+.pass :focus-visible { outline-color: var(--color-burgundy); outline-offset: -5px; }
+.pass .is-off:focus-visible { outline-color: var(--color-white); }
+/* nobody there yet: the empty ticket, like the one in the lobby */
+.pass--empty { background: transparent; color: var(--color-white); box-shadow: none; outline: 2px dashed var(--color-line-strong); outline-offset: -2px; }
+.pass--empty .pass__who { color: var(--color-text-muted); }
+.pass--empty .pass__voice { border-left-color: var(--color-line-strong); }
+.pass--empty .pass__voice::before, .pass--empty .pass__voice::after { content: none; }
+.pass--empty .voice:hover { background: rgba(255,255,255,.14); }
+.pass--empty .voice.is-off { background: var(--color-white); color: var(--color-burgundy); }
+.pass--empty :focus-visible { outline-color: var(--color-white); }
+.ask { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 14px; line-height: 1.45; }
+.ask .btn { flex: none; }
+
+/* ---------- C: same row, one look ---------- */
+.dir-c .topbar { gap: 4px; }
+.dir-c .brand { margin-right: 8px; }
+.dir-c .banner { padding-block: 6px; } /* 12 lower: with 12px of padding the lobby is 10px too tall for 730 */
+.line-text { display: inline-flex; align-items: center; gap: 9px; margin-right: 12px; font-size: 14px; font-weight: var(--weight-medium); }
+.dir-c .voice + .icon-btn { margin-left: 20px; }
+.line-text.is-away { color: var(--color-text-muted); }
+</style>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="On this page"><a href="index.html">Overview</a><a href="lobby.html">Lobby</a><a href="#B">B: One ticket on top (chosen)</a><a href="#A">A: On the tickets</a><a href="#C">C: Same row, one look</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+<div class="gallery-intro"><h1 class="mq">The lobby’s top bar</h1>
+<p><strong>Chosen: B, One ticket on top.</strong> With chat and chat history as two buttons, and icons only for the voices. The microphone is asked for in one place, and Rooms has a door for an icon.</p>
+<p>Each is drawn in a window of 1536 × 730, the lowest one that has to fit without scrolling, and once at 1100 wide. A and C are kept below for comparison, as they were when B was picked.</p></div>
+<div id="page"></div>
+
+<script>
+// Every frame is the same lobby; only the bar, the notice and the tickets differ by direction and state.
+(() => {
+  // Two icons that kit.js does not have yet.
+  const OWN = {
+    door: '<path d="M6.5 20V4h11v16"/><path d="M3.500 20h17"/><path d="M14 12.200v.1"/>',
+    'headphones-off': '<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1"/><rect x="16.5" y="14" width="4" height="6" rx="1"/><path d="M4 4l16 16"/>',
+  };
+  const icon = (n, cls = '') => OWN[n]
+    ? `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">${OWN[n]}</svg>`
+    : `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const iconBtn = (n, label, extra = '') => `<button class="icon-btn" aria-label="${label}" title="${label}">${icon(n)}${extra}</button>`;
+
+  /* The states. mic: ask | on | muted | blocked */
+  const STATES = {
+    first: { title: 'First visit', here: false, mic: 'ask' },
+    both: { title: 'Both here and talking', here: true, mic: 'on' },
+    off: { title: 'Muted and deafened', here: true, mic: 'muted', deaf: true },
+    blocked: { title: 'Microphone blocked', here: true, mic: 'blocked' },
+    unread: { title: 'Two messages not seen yet', here: true, mic: 'on', unread: 2 },
+  };
+
+  const brand = '<a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>';
+  const rooms = `<button class="nav-btn">${icon('door')}Rooms</button>`;
+  const signal = '<span class="signal" data-level="3"><i></i><i></i><i></i></span>';
+  const hollow = '<span class="dot dot--hollow"></span>';
+  const chatName = (s) => s.unread ? `Chat, ${s.unread} new messages (T)` : 'Chat (T)';
+  const chat = (s) => `<button class="icon-btn has-count" aria-label="${chatName(s)}" title="${chatName(s)}">${icon('chat')}${s.unread ? `<span class="count tnum" aria-hidden="true">${s.unread}</span>` : ''}</button>`;
+  const history = () => iconBtn('history', 'Chat history (H)');
+  const settings = () => iconBtn('settings', 'Settings (S)');
+
+  // The name says how it is, then what a press does. B shows no words (words = false).
+  const micBtn = (s, words = true) => {
+    const [i, off, word, name] = {
+      ask: ['mic-off', false, '', 'Turn on the microphone (M)'],
+      on: ['mic', false, '', 'Mute (M)'],
+      muted: ['mic-off', true, 'Muted', 'Muted. Unmute (M)'],
+      blocked: ['mic-off', true, 'Blocked', 'Blocked. Try the microphone again (M)'],
+    }[s.mic];
+    return `<button class="voice${off ? ' is-off' : ''}" aria-label="${name}" title="${name}">${icon(i)}${words ? word : s.mic === 'blocked' ? '<span class="voice__mark" aria-hidden="true">!</span>' : ''}</button>`;
+  };
+  const deafBtn = (s, words = true) => {
+    const name = s.deaf ? 'Deafened. Undeafen: voices back on (D)' : 'Deafen: both voices off, the movie stays on (D)';
+    return `<button class="voice${s.deaf ? ' is-off' : ''}" aria-label="${name}" title="${name}">${icon(s.deaf ? 'headphones-off' : 'headphones')}${words && s.deaf ? 'Deafened' : ''}</button>`;
+  };
+
+  const ASK = 'Chrome will ask to use your microphone so you and Alex can talk.';
+  const STEPS = 'Click the icon at the left of the address bar, then turn Microphone on.';
+
+  // B's ticket: the connection, the tear line, the two voice buttons.
+  const pass = (s, who) => `<div class="pass${s.here ? '' : ' pass--empty'}" role="group" aria-label="You and Alex"><span class="pass__who" role="status">${who}</span><span class="pass__voice">${micBtn(s, false)}${deafBtn(s, false)}</span></div>`;
+
+  /* ---- The three directions: bar, notice and tickets ---- */
+  const plainTickets = (s) => `
+    <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Pick a movie</span></div></li>
+    ${s.here
+      ? '<li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here, getting ready.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li>'
+      : `<li class="person person--empty"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Not here yet. This changes as soon as Alex opens the invite.</span><div class="person__stamp-row"><button class="btn btn--secondary btn--sm">${icon('copy', 'icon--sm')}Copy invite link</button></div></li>`}`;
+
+  const DIRS = {
+    now: {
+      bar: (s) => `<header class="topbar">${brand}<button class="btn btn--ghost btn--sm">${icon('users', 'icon--sm')}Rooms</button><span class="topbar__spacer"></span>
+        <span class="status" data-state="connecting">${hollow}Alex isn’t here yet</span>
+        <button class="btn btn--sm btn--secondary">${icon('mic-off', 'icon--sm')}Turn on the microphone</button>
+        <button class="btn btn--sm btn--ghost">${icon('headphones', 'icon--sm')}Deafen (D)</button>${chat(s)}${history()}${settings()}</header>`,
+      notice: () => `<div class="banner banner--quiet lobby-width">${icon('info')}<p class="banner__text">${ASK}</p><button class="btn btn--secondary btn--sm">Turn on the microphone</button><button class="btn btn--ghost btn--sm">Not now</button></div>`,
+      tickets: plainTickets,
+    },
+    a: {
+      bar: (s) => `<header class="topbar">${brand}${rooms}<span class="topbar__spacer"></span><div class="topbar__right">${chat(s)}${settings()}</div></header>`,
+      notice: () => '',
+      tickets: (s) => {
+        const sub = s.mic === 'ask' ? ASK
+          : s.mic === 'blocked' ? `<strong>Chrome is blocking your microphone</strong>${STEPS}`
+          : 'Hosting. The movie plays from this laptop.';
+        const mic = s.mic === 'ask' ? `<button class="voice">${icon('mic', 'icon--sm')}Turn on the microphone</button>`
+          : s.mic === 'blocked' ? `<button class="voice is-off">${icon('mic-off', 'icon--sm')}Try again</button>`
+          : micBtn(s);
+        return `
+    <li class="person person--a"><div class="person__top"><span class="person__label">Admit one</span><span class="stamp stamp--pending mq">Pick a movie</span></div><span class="person__name mq">You</span><span class="person__sub">${sub}</span><div class="person__foot">${mic}${deafBtn(s)}</div></li>
+    ${s.here
+      ? `<li class="person person--b"><div class="person__top"><span class="person__label">Admit one</span><span class="stamp stamp--pending mq">Getting ready</span></div><span class="person__name mq">Alex</span><span class="person__sub">Here, getting ready.</span><div class="person__foot"><span class="line-state" role="status">${signal}Connected</span></div></li>`
+      : `<li class="person person--empty"><div class="person__top"><span class="person__label">Admit one</span></div><span class="person__name mq">Alex</span><span class="person__sub" role="status">Not here yet. This changes as soon as Alex opens the invite.</span><div class="person__foot"><button class="btn btn--secondary btn--sm">${icon('copy', 'icon--sm')}Copy invite link</button></div></li>`}`;
+      },
+    },
+    b: {
+      bar: (s) => `<header class="topbar"><div class="topbar__left">${brand}${rooms}</div>
+        ${pass(s, s.here ? `${signal}Connected to Alex` : `${hollow}Alex isn’t here yet`)}
+        <div class="topbar__right">${chat(s)}${history()}${settings()}</div></header>`,
+      notice: (s) => s.mic === 'ask' ? `<div class="ask lobby-width"><p>${ASK}</p><button class="btn btn--secondary btn--sm">Turn on the microphone</button><button class="btn btn--ghost btn--sm">Not now</button></div>`
+        : s.mic === 'blocked' ? `<div class="ask lobby-width" role="status"><p><strong>Chrome is blocking your microphone.</strong> ${STEPS}</p><button class="btn btn--secondary btn--sm">Try again</button><button class="btn btn--ghost btn--sm">Not now</button></div>` : '',
+      tickets: plainTickets,
+    },
+    c: {
+      bar: (s) => `<header class="topbar">${brand}${rooms}<span class="topbar__spacer"></span>
+        <span class="line-text${s.here ? '' : ' is-away'}" role="status">${s.here ? `${signal}Connected to Alex` : `${hollow}Alex isn’t here yet`}</span>${micBtn(s)}${deafBtn(s)}${chat(s)}${history()}${settings()}</header>`,
+      notice: (s) => s.mic === 'ask' ? `<div class="banner banner--quiet lobby-width">${icon('mic')}<p class="banner__text">${ASK}</p><button class="btn btn--secondary btn--sm">Turn on the microphone</button><button class="btn btn--ghost btn--sm">Not now</button></div>`
+        : s.mic === 'blocked' ? `<div class="banner banner--quiet lobby-width" role="status">${icon('warning')}<p class="banner__text"><strong>Chrome is blocking your microphone.</strong> ${STEPS}</p><button class="btn btn--secondary btn--sm">Try again</button><button class="btn btn--ghost btn--sm">Not now</button></div>` : '',
+      tickets: plainTickets,
+    },
+  };
+
+  const why = (s) => !s.here ? 'Start unlocks when you’ve picked a movie and Alex is here and ready.'
+    : s.deaf ? 'You’re deafened. You and Alex can’t hear each other until you press D.'
+    : s.mic === 'blocked' ? 'Start unlocks when you’ve picked a movie and Alex is here and ready.'
+    : 'You can talk now. Your voice is on and Alex can hear you.';
+
+  const lobby = (d, s) => `<div class="screen dir-${d}">${DIRS[d].bar(s)}
+  <main class="screen__main lobby">${DIRS[d].notice(s)}
+    <section class="marquee marquee--dim lobby-width"><div class="marquee__inner">
+      <p class="marquee__eyebrow mq">Tonight’s movie</p>
+      <h1 class="marquee__title marquee__title--quiet mq">Not chosen yet</h1>
+      <div class="drop">${icon('film')}<p class="drop__text"><strong>Choose a movie from this laptop</strong>Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</p><button class="btn btn--primary">${icon('folder')}<span class="btn__label">Choose movie</span></button><button class="btn btn--ghost btn--sm">Choose a folder</button></div>
+      <div class="or-share">${icon('screen')}<p><strong>No file? Show Alex your screen</strong>A browser tab, a game or everything on it, live.</p><button class="btn btn--secondary"${s.here ? '' : ' disabled'}>Share your screen</button></div>
+    </div></section>
+    <div class="lobby-row"><ul class="people" aria-label="Who’s coming">${DIRS[d].tickets(s)}</ul>
+      <div class="lobby-actions"><p class="why">${why(s)}</p><button class="btn btn--primary btn--lg" disabled><span class="btn__label">Start the movie</span></button><p class="fine">${s.here ? 'Waiting for a movie.' : 'Waiting for: a movie, and Alex.'}</p><p class="fine headphones">${icon('headphones', 'icon--sm')}Wear headphones so Alex doesn’t hear the movie twice.</p></div></div>
+  </main><footer class="owner">© 2026 PopcornSync</footer></div>`;
+
+  const frame = (id, d, s, note, narrow) => `<section class="mock" id="${id}">
+  <div class="mock__caption"><span class="mock__id">${id}</span><h3 class="mock__title">${narrow ? 'Muted and deafened, 1100 wide' : d === 'now' ? 'As it is now' : STATES[s].title}</h3><p class="mock__note">${note}</p></div>
+  <div class="frame-wrap${narrow ? ' frame-wrap--narrow' : ''}"><div class="frame${narrow ? ' frame--narrow' : ''}">${lobby(d, STATES[s])}</div></div></section>`;
+
+  // A: what the bar's status said, on Alex's ticket; and your ticket when you came by the link.
+  const line = (kind, stamp, sub, foot) => `<li class="person person--${kind}"><div class="person__top"><span class="person__label">Admit one</span>${stamp ? `<span class="stamp stamp--pending mq">${stamp}</span>` : ''}</div><span class="person__name mq">Alex</span><span class="person__sub">${sub}</span><div class="person__foot"><span class="line-state">${foot}</span></div></li>`;
+  const spin = '<span class="spinner spinner--sm"></span>';
+  const bars = (n) => `<span class="signal" data-level="${n}"><i></i><i></i><i></i></span>`;
+  const everyTicket = `<section class="mock" id="A7"><div class="mock__caption"><span class="mock__id">A7</span><h3 class="mock__title">The connection, every state</h3><p class="mock__note">The line at the bottom of Alex’s ticket says what the bar said before. The last one is your own ticket when Alex made the room: rose, with the same two buttons. “You’re offline” and “Can’t reach Alex” have their own screens already.</p></div>
+  <div class="frame-wrap"><div class="frame frame--tickets"><ul class="people dir-a">
+    ${line('empty', '', 'Alex has opened the invite.', `${spin}Connecting`)}
+    ${line('b', 'Getting ready', 'Here, getting ready.', `${spin}Testing your connection`)}
+    ${line('b', 'Getting ready', 'Here, getting ready.', `${bars(1)}Slow connection`)}
+    ${line('b', 'Getting ready', 'Here, getting ready.', `${bars(2)}Connected the long way round`)}
+    ${line('empty', '', 'The connection dropped. It comes back by itself.', `${spin}Reconnecting`)}
+    ${line('b', 'Getting ready', 'Here, getting ready.', `${icon('headphones-off')}Deafened, can’t hear you`)}
+    <li class="person person--b"><div class="person__top"><span class="person__label">Admit one</span><span class="stamp stamp--pending mq">Not ready</span></div><span class="person__name mq">You</span><span class="person__sub">Here, getting ready.</span><div class="person__foot">${micBtn(STATES.off)}${deafBtn(STATES.both)}</div></li>
+  </ul></div></div></section>`;
+
+  // B: everything the ticket can say.
+  const on = STATES.both, away = { here: false, mic: 'on' };
+  const everyPass = `<section class="mock" id="B7"><div class="mock__caption"><span class="mock__id">B7</span><h3 class="mock__title">The ticket, every state</h3><p class="mock__note">Above: what the connection can say. Dashed while Alex isn’t connected. Below: all well, muted, deafened, both, blocked by Chrome.</p></div>
+  <div class="frame-wrap"><div class="frame frame--passes dir-b"><div class="passes">
+    ${pass(away, `${spin}Connecting to Alex`)}${pass(on, `${spin}Testing your connection`)}${pass(on, `${bars(1)}Connected to Alex`)}${pass(on, `${bars(2)}Connected the long way round`)}${pass(away, `${spin}Reconnecting to Alex`)}
+    ${[on, { here: true, mic: 'muted' }, { here: true, mic: 'on', deaf: true }, STATES.off, STATES.blocked].map((s) => pass(s, `${signal}Connected to Alex`)).join('')}
+  </div></div></div></section>`;
+
+  const five = (L, d, notes) => ['first', 'both', 'off', 'blocked', 'unread'].map((s, i) => frame(`${L}${i + 1}`, d, s, notes[i])).join('') + frame(`${L}6`, d, 'off', notes[5], true);
+
+  document.getElementById('page').innerHTML = `
+  ${frame('N1', 'now', 'first', 'First visit, to compare: five looks in one row, and “Turn on the microphone” twice.')}
+
+  <div class="direction" id="B"><h2 class="mq">B: One ticket on top (chosen)</h2>
+  <p>The two things that matter in the lobby, Alex and your voices, are one small ticket in the middle of the bar. It is a dashed outline until Alex comes, like the empty ticket below, and white once you are connected. Rooms is on the left; chat, chat history and settings are on the right.</p>
+  <p>The voice buttons are icons only. Off is filled in and crossed out. When Chrome blocks the microphone, the crossed-out one has a small mark on it, so it doesn’t look like you muted yourself.</p>
+  <p>The microphone is asked for on one line under the ticket. After “Not now” the line goes and the crossed-out microphone stays.</p></div>
+  ${five('B', 'b', [
+    'The question once, on the line under the ticket.',
+    'All is well: a white ticket and two icons.',
+    'Filled in and crossed out. The ticket keeps its size.',
+    'The mark on the microphone stays after “Not now”; what to do is on the line under the ticket.',
+    'A small ticket with the number, in Alex’s colour. It goes when the chat is opened.',
+    'Everything fits on one line.',
+  ])}${everyPass}
+
+  <div class="direction" id="A"><h2 class="mq">A: On the tickets (not chosen)</h2>
+  <p>The two tickets already say who is here, so whether you can hear each other belongs there too. Your ticket has your microphone and your headphones; Alex’s ticket has the connection. The bar is only for getting around: Rooms, chat, settings.</p>
+  <p>The microphone is asked for on your own ticket, with the reason above the button. It isn’t in the way, so it needs no “Not now” and no notice.</p></div>
+  ${five('A', 'a', [
+    'One question, on your ticket. Alex’s ticket is the empty one until they come.',
+    'Two icons on your ticket, the connection on Alex’s.',
+    'Filled, crossed out, and with the word.',
+    'What to do stands on the ticket, where the button is.',
+    'A small ticket with the number, in Alex’s colour. It goes when the chat is opened.',
+    'The tickets keep their width; the right column gives way.',
+  ])}${everyTicket}
+
+  <div class="direction" id="C"><h2 class="mq">C: Same row, one look (not chosen)</h2>
+  <p>The smallest change. Everything stays where it is, drawn like the buttons over the movie: the connection as plain words, then icons of one size. The notice under the bar keeps the only “Turn on the microphone”.</p></div>
+  ${five('C', 'c', [
+    'The crossed-out microphone in the bar has no words; the notice has them.',
+    'Words for the connection, icons for the rest.',
+    'White and with the word, like a button that is on over the movie.',
+    'The notice says what to do.',
+    'A small ticket with the number, in Alex’s colour. It goes when the chat is opened.',
+    'Fits on one line.',
+  ])}`;
+
+  // kit.js scales for frames of 1440; these are 1536.
+  const fit = () => document.querySelectorAll('.frame-wrap').forEach((w) => w.style.setProperty('--fit-1536', document.body.classList.contains('actual-size') ? 1 : Math.min(1, (w.parentElement.clientWidth - 64) / 1536)));
+  fit();
+  window.addEventListener('resize', fit);
+  document.getElementById('toggle-size').addEventListener('click', () => setTimeout(fit));
+})();
+</script>
+</body>
+</html>
