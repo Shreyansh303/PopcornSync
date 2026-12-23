@@ -227,16 +227,18 @@ async function keyboard() {
   await ann.keyboard.press('h');
   await ann.evaluate(() => document.querySelector('.player').focus());
   const start = await sync(ann);
+  const pressed = Date.now();
   await ann.keyboard.down('ArrowRight');
   await sleep(100);
   await ann.locator('[data-history-input]').click();
   await ann.keyboard.up('ArrowRight');
+  const most = 10 * (1 + Math.max(0, Math.ceil((Date.now() - pressed - 500) / 250) + 1)) + 6;
   check('an arrow let go inside the panel ends the hold', await until(async () => (await sync(bo)).ver === start.ver + 1, 2500), [start, await sync(bo)]);
-  // 10 s, or 20 to 30 if the click took over half a second; and then no more.
+  // 10 s, or more if the click took over half a second, as on a slow runner; and then no more.
   const gone = (await sync(ann)).pos - start.pos;
   await sleep(1500);
   const later = await sync(ann);
-  check('no running away', gone > 9 && gone < 36 && later.ver === start.ver + 1 && later.pos - start.pos < gone + 3, [gone, later]);
+  check('no running away', gone > 9 && gone < most && later.ver === start.ver + 1 && later.pos - start.pos < gone + 3, [gone, most, later]);
   await ann.keyboard.press('Escape');
   await ann.keyboard.press('Escape');
   await ann.evaluate(() => document.querySelector('.player').focus());

@@ -549,7 +549,9 @@ async function front() {
   const runs = async (p) => { const [a] = await times(p); await sleep(400); const b = await times(p); return b[0] !== a && b[0] === b[1]; };
   check('the front page’s two screens run together', await until(() => runs(page), 5000));
   await page.locator('[data-play]').nth(1).press('Enter');
-  check('a pause on one pauses both, and each says who it was', !(await runs(page)) && same(await notes(page), ['Alex paused', 'You paused']), await notes(page));
+  // The notes first: they stay for 1.8 s, which a slow runner needs to see whether the film runs.
+  const told = await notes(page);
+  check('a pause on one pauses both, and each says who it was', same(told, ['Alex paused', 'You paused']) && !(await runs(page)), told);
   await page.locator('.fp-pic').first().click();
   check('a click on the other picture goes on, on both', await until(() => runs(page), 3000));
   await page.locator('.fp-desk input').first().focus();
@@ -598,8 +600,8 @@ async function front() {
   const moves = async (q) => { const a = await pictures(q); await sleep(400); const b = await pictures(q); return a.map((x, i) => x !== b[i]); };
   check('the film runs in both homes', same(await moves(p), [true, true]));
   await p.locator('.ph-window').nth(1).tap();
-  await sleep(100);
-  check('a tap on one window pauses both, and says who it was', same(await moves(p), [false, false]) && same(await p.locator('.ph-chip').allInnerTexts(), ['Alex paused']), await p.locator('.ph-chip').allInnerTexts());
+  const chips = await p.locator('.ph-chip').allInnerTexts();
+  check('a tap on one window pauses both, and says who it was', same(chips, ['Alex paused']) && same(await moves(p), [false, false]), chips);
   await p.locator('.ph-window').first().tap();
   check('a tap on the other goes on, in both', await until(async () => same(await moves(p), [true, true]), 3000));
   check('the headline stays in its two lines in a wider font', await p.evaluate(async () => {
