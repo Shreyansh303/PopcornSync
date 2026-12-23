@@ -204,25 +204,28 @@ export const STRINGS = {
   'movie.notThere': 'Won’t play on {name}’s laptop',
   'movie.streamsFine': 'Streams fine on your connection',
 
-  // Movie checks failed. The format and sound words are narrower than microcopy.md: the engine plays
-  // MKV with HEVC and AC-3 or E-AC-3 only.
+  // Movie checks failed
   'fail.eyebrow': 'This file won’t play',
   'fail.why': 'Why it won’t play',
   'fail.checked': 'Checked',
   'fail.chooseAnother': 'Choose another file',
   'fail.dv.body': 'This copy is in Dolby Vision only, a kind of HDR that Chrome can’t show. Colours would come out green and purple.',
   'fail.dv.fix': 'Look for a version of the movie labelled HDR10 or HDR. Files labelled “DV HDR10” work too.',
-  'fail.format.body': 'This isn’t a video PopcornSync can play. It needs an MKV file with HEVC (H.265) video.', // changed
-  'fail.format.fix': 'Most 4K HDR movie files are already like this. A file ending in .mp4, .avi or .iso won’t work.', // changed
+  'fail.format.body': 'This isn’t a kind of video PopcornSync can play.',
+  'fail.format.fix': 'MKV, MP4, MOV, WebM, AVI, WMV, MPG and TS files work.',
   'fail.unreadable.body': 'This file can’t be read. It may be damaged, or still downloading.',
   'fail.unreadable.fix': 'If it’s still downloading, wait for it to finish and choose it again. Otherwise try another copy.',
   'fail.audio.body': 'The movie’s sound is in a format PopcornSync can’t play.', // changed
-  'fail.audio.fix': 'Look for a copy with AC-3 or E-AC-3 sound.', // changed
+  'fail.audio.fix': 'Look for another copy of the movie.',
+  'fail.heavy.body': 'Chrome can’t play this kind of video directly, and converting it while you watch is too much for this laptop.',
+  'fail.heavy.fix': 'Look for an MKV or MP4 copy of the movie, or one in 720p.',
+  'fail.protected.body': 'This file is copy protected. Only the shop’s own app can play it.',
+  'fail.protected.fix': 'Choose a file without copy protection.',
   'fail.cant.body': 'This laptop can’t play this kind of video.', // not in microcopy.md
   'fail.cant.fix': 'Update Chrome, or choose a 1080p or non-HDR copy.', // not in microcopy.md
   'fail.them.body': 'It plays here, but {name}’s laptop can’t play this kind of video.',
   'fail.them.fix': '{name} can update Chrome, or you can choose a 1080p or non-HDR copy.',
-  'check.file': 'MKV file, readable',
+  'check.file': 'The file is readable',
   'check.picture': '4K picture, {length}',
   'check.pictureOther': '{height}p picture, {length}', // not in microcopy.md
   'check.sound': 'Sound: 5.1, plays as stereo',

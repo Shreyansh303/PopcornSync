@@ -211,15 +211,19 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | fail.chooseAnother | Choose another file |
 | fail.dv.body | This copy is in Dolby Vision only, a kind of HDR that Chrome can’t show. Colours would come out green and purple. |
 | fail.dv.fix | Look for a version of the movie labelled HDR10 or HDR. Files labelled “DV HDR10” work too. |
-| fail.format.body | This isn’t a video PopcornSync can play. It needs an MKV or MP4 file with HEVC (H.265) or AV1 video. |
-| fail.format.fix | Most 4K HDR movie files are already like this. A file ending in .avi, .wmv or .iso won’t work. |
+| fail.format.body | This isn’t a kind of video PopcornSync can play. |
+| fail.format.fix | MKV, MP4, MOV, WebM, AVI, WMV, MPG and TS files work. |
 | fail.unreadable.body | This file can’t be read. It may be damaged, or still downloading. |
 | fail.unreadable.fix | If it’s still downloading, wait for it to finish and choose it again. Otherwise try another copy. |
 | fail.audio.body | The movie plays, but its sound is in a format Chrome can’t play (DTS or TrueHD only). |
-| fail.audio.fix | Look for a copy with AAC, AC-3 or E-AC-3 sound. You can still watch it with subtitles. |
+| fail.audio.fix | Look for another copy of the movie. |
+| fail.heavy.body | Chrome can’t play this kind of video directly, and converting it while you watch is too much for this laptop. |
+| fail.heavy.fix | Look for an MKV or MP4 copy of the movie, or one in 720p. |
+| fail.protected.body | This file is copy protected. Only the shop’s own app can play it. |
+| fail.protected.fix | Choose a file without copy protection. |
 | fail.them.body | It plays here, but {name}’s laptop can’t play this kind of video. |
 | fail.them.fix | {name} can update Chrome, or you can choose a 1080p or non-HDR copy. |
-| check.file | MKV file, readable |
+| check.file | The file is readable |
 | check.picture | 4K picture, {length} |
 | check.sound | Sound: 5.1, plays as stereo |
 | check.hdr | HDR type: {type} |

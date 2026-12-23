@@ -34,10 +34,19 @@ export interface MkvTrack {
   codecPrivate?: Uint8Array;
   /** Nanoseconds per frame, when the muxer wrote it. */
   defaultDurationNs?: number;
-  /** True if the track uses header stripping or compression; this reader does not support that. */
+  /** True if the track is compressed or encrypted in a way this reader does not support. */
   hasContentEncoding: boolean;
+  /** Bytes every frame starts with and that were left out of the file ("header stripping"). */
+  strippedPrefix?: Uint8Array;
+  /** Copy protected (MP4). */
+  encrypted?: boolean;
+  isDefault?: boolean;
+  /** Nanoseconds every frame of the track is stored late (CodecDelay). */
+  delayNs?: number;
+  /** Three letters, or a tag like en-GB. */
+  language?: string;
   video?: { width: number; height: number; colour?: MkvColour };
-  audio?: { samplingFrequency: number; channels: number };
+  audio?: { samplingFrequency: number; channels: number; bitDepth?: number };
 }
 
 export interface CuePoint {
@@ -194,8 +203,6 @@ export async function readMkvInfo(src: ByteSource): Promise<MkvInfo> {
   if (!info) throw new MkvError('Matroska Info element not found.');
   if (!tracksEl) throw new MkvError('Matroska Tracks element not found.');
   const cuesEl = await loadElement(ID.Cues, 'Cues');
-  if (!cuesEl) throw new MkvError('This file has no Cues (seek index). Remux it with mkvmerge to add one.');
-
   let timestampScaleNs = 1_000_000;
   let duration = 0;
   for (const c of children(info.buf, info.h.dataStart, info.h.dataStart + info.h.size)) {
@@ -204,8 +211,17 @@ export async function readMkvInfo(src: ByteSource): Promise<MkvInfo> {
   }
 
   const tracks = parseTracks(tracksEl.buf, tracksEl.h.dataStart, tracksEl.h.dataStart + tracksEl.h.size);
-  const cues = parseCues(cuesEl.buf, cuesEl.h.dataStart, cuesEl.h.dataStart + cuesEl.h.size, segmentDataStart);
-  if (!cues.length) throw new MkvError('The Cues element is empty.');
+  let cues = cuesEl ? parseCues(cuesEl.buf, cuesEl.h.dataStart, cuesEl.h.dataStart + cuesEl.h.size, segmentDataStart) : [];
+  if (!cues.length) {
+    // No seek index: a recording, or a file that was never finished. Walking through it finds the same places.
+    const video = tracks.find((t) => t.type === 1);
+    if (!video || firstClusterPos < 0) throw new MkvError('No video data found.');
+    const found = await walkClusters(src, firstClusterPos, segmentEnd, video.number);
+    bytesRead += found.bytesRead;
+    cues = found.cues;
+    if (!duration) duration = found.lastTime + (video.defaultDurationNs ?? 40e6) / timestampScaleNs;
+    if (!cues.length) throw new MkvError('No video keyframes found.');
+  }
 
   const lastCluster = Math.max(...cues.map((c) => c.clusterPos));
   let clustersEnd = segmentEnd;
@@ -227,6 +243,58 @@ export async function readMkvInfo(src: ByteSource): Promise<MkvInfo> {
   };
 }
 
+/** Keyframes of a track, from the clusters themselves. Reads the file's structure, and the frames only where they lie in between. */
+async function walkClusters(src: ByteSource, from: number, end: number, track: number): Promise<{ cues: CuePoint[]; lastTime: number; bytesRead: number }> {
+  const CHUNK = 1024 * 1024;
+  let buf = new Uint8Array(0);
+  let at = 0;
+  let bytesRead = 0;
+  /** The `n` bytes at a place of the file, or fewer at its end. */
+  const peek = async (pos: number, n: number) => {
+    if (pos < at || pos + n > at + buf.length) {
+      buf = await src.read(pos, Math.min(Math.max(CHUNK, n), end - pos));
+      at = pos;
+      bytesRead += buf.length;
+    }
+    return buf.subarray(pos - at, pos - at + n);
+  };
+  const cues: CuePoint[] = [];
+  let lastTime = 0;
+  let cluster = { pos: -1, dataStart: 0, time: 0 };
+  for (let pos = from; pos < end; ) {
+    const h = readElementHeader(await peek(pos, 16), 0);
+    if (!h) break;
+    const data = pos + h.dataStart;
+    if (h.id === ID.Cluster) {
+      cluster = { pos, dataStart: data, time: 0 };
+      pos = data; // into it, whether or not it says how long it is
+      continue;
+    }
+    if (h.size < 0 || data + h.size > end) break;
+    if (h.id === ID.Timestamp) cluster.time = readUint(await peek(data, h.size), 0, h.size);
+    else if (h.id === ID.SimpleBlock || h.id === ID.BlockGroup) {
+      let head: Uint8Array;
+      let key: boolean | null = null;
+      if (h.id === ID.SimpleBlock) head = await peek(data, Math.min(16, h.size));
+      else {
+        const group = await peek(data, h.size);
+        const parts = [...children(group, 0, group.length)];
+        const block = parts.find((c) => c.id === ID.Block);
+        head = block ? group.subarray(block.dataStart, block.dataStart + 16) : new Uint8Array(0);
+        key = !parts.some((c) => c.id === ID.ReferenceBlock);
+      }
+      const n = readVint(head, 0);
+      if (n && n.value === track && head.length >= n.length + 3) {
+        const time = cluster.time + (((head[n.length] << 24) >> 16) | head[n.length + 1]);
+        lastTime = Math.max(lastTime, time);
+        if (key ?? (head[n.length + 2] & 0x80) !== 0) cues.push({ time, track, clusterPos: cluster.pos, relativePos: pos - cluster.dataStart });
+      }
+    }
+    pos = data + h.size;
+  }
+  return { cues, lastTime, bytesRead };
+}
+
 function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
   const out: MkvTrack[] = [];
   for (const te of children(buf, start, end)) {
@@ -239,7 +307,16 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
         case ID.CodecID: t.codecId = readString(buf, c.dataStart, c.size); break;
         case ID.CodecPrivate: t.codecPrivate = buf.slice(c.dataStart, c.dataStart + c.size); break;
         case ID.DefaultDuration: t.defaultDurationNs = readUint(buf, c.dataStart, c.size); break;
-        case ID.ContentEncodings: t.hasContentEncoding = true; break;
+        case ID.ContentEncodings: {
+          const prefix = strippedPrefix(buf, c.dataStart, c.dataStart + c.size);
+          if (prefix) t.strippedPrefix = prefix;
+          else t.hasContentEncoding = true;
+          break;
+        }
+        case CODEC_DELAY: t.delayNs = readUint(buf, c.dataStart, c.size); break;
+        case FLAG_DEFAULT: t.isDefault = readUint(buf, c.dataStart, c.size) !== 0; break;
+        case LANGUAGE: t.language ??= readString(buf, c.dataStart, c.size); break;
+        case LANGUAGE_BCP47: t.language = readString(buf, c.dataStart, c.size); break;
         case BLOCK_ADDITION_MAPPING: t.dolbyVision ??= parseDolbyVision(buf, c.dataStart, c.dataStart + c.size); break;
         case ID.Video: {
           const v = { width: 0, height: 0, colour: undefined as MkvColour | undefined };
@@ -252,10 +329,11 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
           break;
         }
         case ID.Audio: {
-          const a = { samplingFrequency: 8000, channels: 1 };
+          const a: NonNullable<MkvTrack['audio']> = { samplingFrequency: 8000, channels: 1 };
           for (const ac of children(buf, c.dataStart, c.dataStart + c.size)) {
             if (ac.id === ID.SamplingFrequency) a.samplingFrequency = readFloat(buf, ac.dataStart, ac.size);
             if (ac.id === ID.Channels) a.channels = readUint(buf, ac.dataStart, ac.size);
+            if (ac.id === BIT_DEPTH) a.bitDepth = readUint(buf, ac.dataStart, ac.size);
           }
           t.audio = a;
           break;
@@ -265,6 +343,32 @@ function parseTracks(buf: Uint8Array, start: number, end: number): MkvTrack[] {
     out.push(t);
   }
   return out;
+}
+
+const FLAG_DEFAULT = 0x88;
+const CODEC_DELAY = 0x56aa;
+const LANGUAGE = 0x22b59c;
+const LANGUAGE_BCP47 = 0x22b59d;
+const BIT_DEPTH = 0x6264;
+
+/** The bytes left out of every frame, when that is all that was done to them. */
+function strippedPrefix(buf: Uint8Array, start: number, end: number): Uint8Array | null {
+  const list = [...children(buf, start, end)].filter((c) => c.id === 0x6240);
+  if (list.length !== 1) return null;
+  let algo = 0;
+  let prefix = new Uint8Array(0);
+  let compression = false;
+  let scope = 1;
+  for (const c of children(buf, list[0].dataStart, list[0].dataStart + list[0].size)) {
+    if (c.id === 0x5032) scope = readUint(buf, c.dataStart, c.size);
+    if (c.id !== 0x5034) continue;
+    compression = true;
+    for (const s of children(buf, c.dataStart, c.dataStart + c.size)) {
+      if (s.id === 0x4254) algo = readUint(buf, s.dataStart, s.size);
+      if (s.id === 0x4255) prefix = buf.slice(s.dataStart, s.dataStart + s.size);
+    }
+  }
+  return compression && algo === 3 && scope === 1 ? prefix : null;
 }
 
 const BLOCK_ADDITION_MAPPING = 0x41e4;

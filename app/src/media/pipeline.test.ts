@@ -7,7 +7,7 @@ import { hevcCodecString } from './hevc.ts';
 import { listBoxes } from './mp4.ts';
 import { MOVIE_PATH, NodeByteSource, movieAvailable } from '../test/movie.ts';
 import { firstDifference } from '../test/bytes.ts';
-import { type AudioEncoder, type MoviePlan, Remuxer, type WindowResult, audioEncodeArgs, openMovie } from './pipeline.ts';
+import { type AudioEncoder, type AudioJob, type MoviePlan, Remuxer, type WindowResult, audioEncodeArgs, openMovie } from './pipeline.ts';
 
 class NodeCoreEncoder implements AudioEncoder {
   calls = 0;
@@ -17,13 +17,13 @@ class NodeCoreEncoder implements AudioEncoder {
     this.core = core;
     this.lines = lines;
   }
-  async encode(input: Uint8Array<ArrayBuffer>, fmt: 'eac3' | 'ac3'): Promise<Uint8Array> {
+  async encode(job: AudioJob): Promise<Uint8Array> {
     this.calls++;
-    this.core.FS.writeFile(`/in.${fmt}`, input);
+    this.core.FS.writeFile('/in.mka', job.input);
     this.lines.length = 0;
-    const ret = this.core.exec(...audioEncodeArgs(`/in.${fmt}`, fmt, '/out.aac'));
+    const ret = this.core.exec(...audioEncodeArgs('/in.mka', job, '/out.aac'));
     this.core.reset();
-    this.core.FS.unlink(`/in.${fmt}`);
+    this.core.FS.unlink('/in.mka');
     if (ret !== 0) throw new Error(`ffmpeg exited ${ret}: ${this.lines.join(' | ')}`);
     const out = this.core.FS.readFile('/out.aac');
     this.core.FS.unlink('/out.aac');
@@ -81,14 +81,14 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
   };
 
   it('plans codec strings from the hvcC and a small positive timeline offset', () => {
-    expect(plan.videoCodec).toBe(hevcCodecString(plan.hvcC, 'hvc1'));
+    expect(plan.videoCodec).toBe(hevcCodecString(plan.hvcC!, 'hvc1'));
     expect(plan.videoCodec).toMatch(/^hvc1\.[A-C]?\d+\.[0-9A-F]{1,8}\.[LH]\d+(\.[0-9A-F]{1,2}){0,6}$/);
     expect(plan.audioCodec).toBe('mp4a.40.2');
     expect(plan.offsetSec).toBeGreaterThan(0);
     expect(plan.offsetSec).toBeLessThanOrEqual(0.5);
     expect(plan.windows.length).toBeGreaterThan(0);
     // HDR10 in the bitstream must reach the colr box as BT.2020 + PQ
-    if (plan.sps.transferCharacteristics === 16 && !plan.video.video?.colour?.transferCharacteristics) expect(plan.colour?.transfer).toBe(16);
+    if (plan.sps!.transferCharacteristics === 16 && !plan.video.video?.colour?.transferCharacteristics) expect(plan.colour?.transfer).toBe(16);
   });
 
   it('writes hvcC, plus colr / mdcv / clli whenever the stream describes them, into the video init segment', () => {
@@ -131,7 +131,7 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
     expect(dec.ret).toBe(0);
     // the log level is global inside the wasm instance, so set it back explicitly
     const probe = run('-loglevel', 'info', '-copyts', '-i', '/a.mp4', '-c', 'copy', '-f', 'framecrc', '-');
-    const rate = plan.audio.audio!.samplingFrequency;
+    const rate = plan.audioRate;
     expect(probe.lines.join('\n')).toMatch(new RegExp(`Audio: aac \\(LC\\).*${rate} Hz, stereo`));
     const pk = framecrc(probe.lines);
     const total = chunks.reduce((s, c) => s + c.mediaSec, 0);

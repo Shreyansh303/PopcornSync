@@ -115,7 +115,7 @@ export class LocalPlayer {
   async start(opts: { ignoreHdr?: boolean } = {}): Promise<void> {
     const encoderReady = this.encoder.load();
     encoderReady.catch(() => undefined);
-    this.status('Reading MKV header, tracks and cues…');
+    this.status('Reading the file’s header and index…');
     const src = this.source.src;
     try {
       this.plan = await openMovie(src);
@@ -152,14 +152,14 @@ export class LocalPlayer {
     this.cb.onProvider?.(this.provider);
 
     // The viewer side needs only the header from here on.
-    this.status('Checking HEVC / HDR support…');
+    this.status('Checking video and HDR support…');
     this.support = await checkSupport(header);
     this.checkAlive();
     const s = this.support;
     if (!s.hevcOk) {
       throw new PlayerError(
         'hevc',
-        'This browser cannot decode the HEVC video through Media Source Extensions.',
+        `This browser cannot decode the video (${header.videoCodec}) through Media Source Extensions.`,
         `MediaSource.isTypeSupported('${s.videoType}') = ${s.isTypeSupported[s.videoType]}; decodingInfo supported = ${s.decodingSdr?.supported ?? 'n/a'}. ` +
           'Chrome and Edge decode HEVC only through the GPU (Windows: Intel 6th gen+/recent AMD/NVIDIA; macOS: hardware HEVC). Check chrome://gpu for "Hardware accelerated video decode".',
       );
@@ -168,7 +168,7 @@ export class LocalPlayer {
     if (!s.hdrOk && !opts.ignoreHdr) {
       throw new PlayerError(
         'hdr',
-        'HEVC decodes, but the browser reports the HDR10 configuration (BT.2020, PQ, SMPTE ST 2086) as unsupported.',
+        'The video decodes, but the browser reports the HDR10 configuration (BT.2020, PQ, SMPTE ST 2086) as unsupported.',
         `decodingInfo with HDR fields: ${JSON.stringify(s.decodingHdr)}. Colours may be wrong if you continue.`,
       );
     }
@@ -219,6 +219,7 @@ export class LocalPlayer {
     this.provider?.close();
     this.sink?.dispose();
     this.encoder.terminate();
+    this.plan?.container.dispose?.();
   }
 
   resetCounters(): void {
@@ -357,14 +358,14 @@ export class LocalPlayer {
       movie: plan && {
         durationSec: round(plan.durationSec, 1),
         video: `${plan.video.codecId} ${plan.video.video?.width}x${plan.video.video?.height}, ${round(1000 / plan.frameDurationMs, 3)} fps`,
-        audioIn: `${plan.audio.codecId} ${plan.audio.audio?.channels} ch ${plan.audio.audio?.samplingFrequency} Hz`,
+        audioIn: plan.audio ? `${plan.audio.codecId} ${plan.audio.audio?.channels} ch ${plan.audio.audio?.samplingFrequency} Hz` : 'none',
         audioOut: 'AAC-LC stereo 192 kbps (ffmpeg.wasm, single thread)',
         windows: plan.windows.length,
-        cuePoints: plan.info.cues.length,
+        cuePoints: plan.info.cues,
         headerBytesRead: plan.info.bytesRead,
         mseTimelineOffsetSec: plan.offsetSec,
         colour: plan.colour,
-        sps: { maxNumReorderPics: plan.sps.maxNumReorderPics, bitDepth: plan.sps.bitDepthLuma },
+        reorderMs: round(plan.reorderMs, 1),
         masteringDisplay: hdr?.masteringDisplay ? describeMastering(hdr.masteringDisplay) : null,
         contentLightLevel: hdr?.contentLightLevel
           ? { maxCLL: (hdr.contentLightLevel[0] << 8) | hdr.contentLightLevel[1], maxFALL: (hdr.contentLightLevel[2] << 8) | hdr.contentLightLevel[3] }

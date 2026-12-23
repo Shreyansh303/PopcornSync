@@ -1,11 +1,11 @@
 // Runs audio encodes on a disposable engine (in the page: one ffmpeg.wasm worker). A fresh engine
 // every N encodes, a watchdog on every load and encode, one retry on a fresh engine after a failure,
 // then a clear error. DOM-free so the lifecycle can be unit-tested with fake engines.
-import type { AudioEncoder } from './pipeline.ts';
+import type { AudioEncoder, AudioJob } from './pipeline.ts';
 
-export interface EncoderEngine {
+export interface EncoderEngine<Job = AudioJob> {
   load(): Promise<void>;
-  encode(input: Uint8Array<ArrayBuffer>, inputFormat: 'eac3' | 'ac3'): Promise<Uint8Array>;
+  encode(job: Job): Promise<Uint8Array>;
   /** Stops the engine for good (pending calls reject). Must be safe to call twice. */
   terminate(): void;
 }
@@ -55,7 +55,8 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string, onTimeout: () =
   });
 }
 
-export class RecyclingEncoder implements AudioEncoder {
+/** For sound; with another kind of job, for whatever its engines do. */
+export class RecyclingEncoder<Job = AudioJob> implements AudioEncoder<Job> {
   /** Milliseconds per engine load (the first one includes fetching and compiling the wasm). */
   readonly loadTimes: number[] = [];
   encodes = 0;
@@ -64,14 +65,14 @@ export class RecyclingEncoder implements AudioEncoder {
   /** Planned replacements (every recycleEvery encodes), not counting restarts after failures. */
   recycles = 0;
   enginesStarted = 0;
-  private readonly create: () => EncoderEngine;
+  private readonly create: () => EncoderEngine<Job>;
   private readonly opts: RecyclingOptions;
-  private engine: EncoderEngine | null = null;
-  private starting: { engine: EncoderEngine; done: Promise<EncoderEngine> } | null = null;
+  private engine: EncoderEngine<Job> | null = null;
+  private starting: { engine: EncoderEngine<Job>; done: Promise<EncoderEngine<Job>> } | null = null;
   private uses = 0;
   private stopped = false;
 
-  constructor(create: () => EncoderEngine, opts: RecyclingOptions) {
+  constructor(create: () => EncoderEngine<Job>, opts: RecyclingOptions) {
     this.create = create;
     this.opts = opts;
   }
@@ -81,11 +82,11 @@ export class RecyclingEncoder implements AudioEncoder {
     await this.ready();
   }
 
-  async encode(input: Uint8Array<ArrayBuffer>, inputFormat: 'eac3' | 'ac3'): Promise<Uint8Array> {
+  async encode(job: Job): Promise<Uint8Array> {
     let firstError: unknown;
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.attempt(input, inputFormat);
+        return await this.attempt(job);
       } catch (e) {
         if (this.stopped) throw new EncoderStoppedError();
         this.failures++;
@@ -106,16 +107,16 @@ export class RecyclingEncoder implements AudioEncoder {
     this.starting?.engine.terminate();
   }
 
-  private async attempt(input: Uint8Array<ArrayBuffer>, inputFormat: 'eac3' | 'ac3'): Promise<Uint8Array> {
+  private async attempt(job: Job): Promise<Uint8Array> {
     const engine = await this.ready();
     this.uses++;
     this.encodes++;
-    return await withTimeout(engine.encode(input, inputFormat), this.opts.encodeTimeoutMs, 'An audio encode', () => {
+    return await withTimeout(engine.encode(job), this.opts.encodeTimeoutMs, 'An audio encode', () => {
       this.timeouts++;
     });
   }
 
-  private ready(): Promise<EncoderEngine> {
+  private ready(): Promise<EncoderEngine<Job>> {
     if (this.stopped) return Promise.reject(new EncoderStoppedError());
     if (this.engine && this.uses < this.opts.recycleEvery) return Promise.resolve(this.engine);
     if (this.starting) return this.starting.done;

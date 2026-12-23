@@ -54,7 +54,7 @@ const films = {
   one: file('The.Long.Road.2019.2160p.mkv', mkv),
   two: file('Second.Film.mkv', buildSyntheticMkv(7)),
   subs: file('The.Long.Road.2019.2160p.en.srt', '1\n00:00:01,000 --> 00:00:02,000\nHello\n'),
-  mp4: file('Holiday.mp4', Buffer.from('\0\0\0\x18ftypisom-not-a-matroska-file')),
+  disc: file('Holiday.iso', Buffer.from('a disc, which is not a video file')),
   broken: file('Half.Downloaded.mkv', mkv.subarray(0, 100)),
 };
 
@@ -335,8 +335,8 @@ async function unfinished() {
 
 async function failures() {
   const { ann, bo } = await room({}, { speed: 1e6 });
-  await choose(ann, films.mp4);
-  check('a file that is not an MKV gets the format card', (await says(ann, 'This file won’t play')) && (await says(ann, 'needs an MKV file with HEVC')));
+  await choose(ann, films.disc);
+  check('a file that is no video gets the format card', (await says(ann, 'This file won’t play')) && (await says(ann, 'isn’t a kind of video PopcornSync can play')));
   check('the other just sees them choosing', await says(bo, 'Ann is choosing'));
   await choose(ann, films.broken);
   check('a half file cannot be read', await says(ann, 'This file can’t be read.'));

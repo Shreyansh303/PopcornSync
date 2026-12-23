@@ -8,7 +8,7 @@
 // as the movie's production time (minutes). FULL_MOVIE_OUT=<file> also writes the numbers as JSON.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FFmpegCore, loadCore } from '../../scripts/ffmpeg-node.mjs';
-import { type AudioEncoder, type MoviePlan, audioEncodeArgs, openMovie } from '../media/pipeline.ts';
+import { type AudioEncoder, type AudioJob, type MoviePlan, audioEncodeArgs, openMovie } from '../media/pipeline.ts';
 import { FakeClock } from '../net/fakeClock.ts';
 import { FakeSignalingHub } from '../net/fakeSignaling.ts';
 import { joinRoom } from '../net/room.ts';
@@ -29,18 +29,18 @@ class NodeEncoder implements AudioEncoder {
   private core: FFmpegCore | null = null;
   private lines: string[] = [];
   private static readonly RECYCLE = 60;
-  async encode(input: Uint8Array<ArrayBuffer>, fmt: 'eac3' | 'ac3'): Promise<Uint8Array> {
+  async encode(job: AudioJob): Promise<Uint8Array> {
     if (!this.core || this.calls % NodeEncoder.RECYCLE === 0) {
       ({ core: this.core, lines: this.lines } = await loadCore());
       this.loads++;
     }
     const core = this.core;
     this.calls++;
-    core.FS.writeFile(`/in.${fmt}`, input);
+    core.FS.writeFile('/in.mka', job.input);
     this.lines.length = 0;
-    const ret = core.exec(...audioEncodeArgs(`/in.${fmt}`, fmt, '/out.aac'));
+    const ret = core.exec(...audioEncodeArgs('/in.mka', job, '/out.aac'));
     core.reset();
-    core.FS.unlink(`/in.${fmt}`);
+    core.FS.unlink('/in.mka');
     if (ret !== 0) throw new Error(`ffmpeg exited ${ret}: ${this.lines.join(' | ')}`);
     const out = core.FS.readFile('/out.aac');
     core.FS.unlink('/out.aac');

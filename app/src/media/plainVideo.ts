@@ -3,6 +3,7 @@
 // a night scene mastered for a TV in a dark room (half the picture under 0.05 nits) comes out as
 // 0 or 1 of 255, black. With this label Chrome leaves the numbers alone, and the page does the
 // conversion itself (hdrPicture.ts). The picture data is not touched.
+import { listBoxes } from './mp4.ts';
 import { escapeRbsp, NAL, parseSps, unescapeRbsp } from './hevc.ts';
 
 /** BT.709 primaries, sRGB transfer: what the page's own pixels are, so nothing is converted. */
@@ -86,5 +87,8 @@ function rewrite(b: Uint8Array): Uint8Array {
   return concat(parts);
 }
 
-/** The same init segment, labelled as ordinary video. */
-export const plainInit = (init: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(rewrite(init));
+/** The same init segment, labelled as ordinary video. HEVC only: other codecs carry the label in the picture data as well. */
+export function plainInit(init: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (!listBoxes(init).some((b) => b.type === 'hvcC')) throw new Error('not HEVC');
+  return new Uint8Array(rewrite(init));
+}

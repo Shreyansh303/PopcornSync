@@ -95,7 +95,7 @@ const LOG_DATA: Readonly<Record<string, Rule>> = {
   how: ['addTrack', 'replaceTrack', 'none'],
 };
 
-const CODEC = /^(?:(?:hvc1|hev1|mp4a|avc1)(?:\.[A-Z]?[0-9A-F]{1,8}){0,8}|ec-3|ac-3)$/;
+const CODEC = /^(?:(?:hvc1|hev1|mp4a|avc1|vp09|av01)(?:\.[A-Z]?[0-9A-F]{1,8}[MH]?){0,8}|ec-3|ac-3)$/;
 
 function value(rule: Rule, v: unknown): string | null {
   if (rule === 'num') return typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : null;

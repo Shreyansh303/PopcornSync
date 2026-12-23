@@ -3,11 +3,13 @@ export interface ByteSource {
   readonly size: number;
   /** Reads [offset, offset + length), clamped to the end of the file. */
   read(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>;
+  /** The file itself, where there is one: what has to be converted is read by ffmpeg. */
+  readonly blob?: Blob;
 }
 
 /** Browser implementation over a File/Blob, using Blob.slice so only the requested range is loaded. */
 export class BlobByteSource implements ByteSource {
-  private readonly blob: Blob;
+  readonly blob: Blob;
   constructor(blob: Blob) {
     this.blob = blob;
   }

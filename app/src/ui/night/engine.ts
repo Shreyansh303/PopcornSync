@@ -328,8 +328,9 @@ export class Night {
   /** What was picked or dropped: a movie (and what is beside it), or subtitles alone. */
   async chooseFiles(files: Picked[], language = 'en'): Promise<void> {
     if (this.disposed) return;
-    const movies = moviesIn(files);
     const srts = files.filter((f) => isSrtName(f.name));
+    // One file on its own is looked into, whatever its name says.
+    const movies = files.length === 1 && !srts.length ? files : moviesIn(files);
     this.choices = null;
     this.notice = null;
     if (!movies.length) {

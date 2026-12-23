@@ -8,7 +8,7 @@ export interface Picked<F = File> {
   file: F;
 }
 
-const MOVIE_RE = /\.(mkv|mp4|m4v|webm)$/i;
+const MOVIE_RE = /\.(mkv|mp4|m4v|mov|webm|avi|divx|wmv|asf|mpg|mpeg|vob|ts|m2ts|mts|flv|ogv|3gp)$/i;
 const SRT_RE = /\.srt$/i;
 const SUBS_DIR_RE = /^(subs|subtitles)$/i;
 

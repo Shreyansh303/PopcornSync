@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openMovie } from '../media/pipeline.ts';
+import { type AudioJob, openMovie } from '../media/pipeline.ts';
 import { WindowSource } from '../media/windowSource.ts';
 import { HeldSource } from '../test/heldSource.ts';
 import { FakeAacEncoder } from '../test/synthMkv.ts';
@@ -168,13 +168,13 @@ describe('LocalProvider', () => {
     let calls = 0;
     const enc = new FakeAacEncoder();
     const flaky = {
-      encode: (input: Uint8Array<ArrayBuffer>) => {
+      encode: (job: AudioJob) => {
         calls++;
         if (failNext) {
           failNext = false;
           return Promise.reject(new Error('encoder crashed'));
         }
-        return enc.encode(input);
+        return enc.encode(job);
       },
     };
     let failNext = false;

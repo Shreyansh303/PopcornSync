@@ -1,6 +1,7 @@
 // Lifecycle of the audio encoder with fake engines: recycling, crash and hang recovery, the final
 // error, and stopping mid-encode or mid-load without leaving an engine alive.
 import { describe, expect, it } from 'vitest';
+import type { AudioJob } from './pipeline.ts';
 import { EncoderFailedError, type EncoderEngine, EncoderStoppedError, RecyclingEncoder, type RecyclingOptions } from './recyclingEncoder.ts';
 
 type Step = 'ok' | 'crash' | 'hang';
@@ -15,7 +16,7 @@ class FakeEngine implements EncoderEngine {
   load(): Promise<void> {
     return this.farm.loadHangs ? this.hang<void>() : Promise.resolve();
   }
-  encode(input: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+  encode({ input }: AudioJob): Promise<Uint8Array> {
     const step = this.farm.steps.shift() ?? 'ok';
     if (step === 'crash') return Promise.reject(new Error('memory access out of bounds'));
     if (step === 'hang') return this.hang<Uint8Array>();
@@ -53,14 +54,14 @@ class Farm {
 }
 
 const opts = (o: Partial<RecyclingOptions> = {}): RecyclingOptions => ({ recycleEvery: 60, encodeTimeoutMs: 5000, loadTimeoutMs: 5000, ...o });
-const input = () => new Uint8Array(4);
+const input = (): AudioJob => ({ input: new Uint8Array(4), rate: 48000, skip: 0, samples: 1024 });
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 
 describe('RecyclingEncoder', () => {
   it('replaces the engine with a fresh one every recycleEvery encodes, one alive at a time', async () => {
     const farm = new Farm();
     const enc = new RecyclingEncoder(farm.create, opts({ recycleEvery: 3 }));
-    for (let i = 0; i < 7; i++) await enc.encode(input(), 'eac3');
+    for (let i = 0; i < 7; i++) await enc.encode(input());
     expect(farm.engines).toHaveLength(3); // encodes 1-3, 4-6, 7
     expect(enc.recycles).toBe(2);
     expect(farm.engines.slice(0, 2).every((e) => e.terminated)).toBe(true);
@@ -73,7 +74,7 @@ describe('RecyclingEncoder', () => {
   it('retries a crashed encode once on a fresh engine', async () => {
     const farm = new Farm(['crash', 'ok']);
     const enc = new RecyclingEncoder(farm.create, opts());
-    await expect(enc.encode(input(), 'eac3')).resolves.toEqual(new Uint8Array([4]));
+    await expect(enc.encode(input())).resolves.toEqual(new Uint8Array([4]));
     expect(enc.failures).toBe(1);
     expect(farm.engines).toHaveLength(2);
     expect(farm.engines[0].terminated).toBe(true);
@@ -83,7 +84,7 @@ describe('RecyclingEncoder', () => {
   it('treats a hung encode as failed: terminates the engine and retries on a fresh one', async () => {
     const farm = new Farm(['hang', 'ok']);
     const enc = new RecyclingEncoder(farm.create, opts({ encodeTimeoutMs: 30 }));
-    await expect(enc.encode(input(), 'eac3')).resolves.toEqual(new Uint8Array([4]));
+    await expect(enc.encode(input())).resolves.toEqual(new Uint8Array([4]));
     expect(enc.timeouts).toBe(1);
     expect(enc.failures).toBe(1);
     expect(farm.engines[0].terminated).toBe(true);
@@ -93,19 +94,19 @@ describe('RecyclingEncoder', () => {
   it('gives up with a clear error after two failures in a row, leaving no engine alive', async () => {
     const farm = new Farm(['hang', 'crash']);
     const enc = new RecyclingEncoder(farm.create, opts({ encodeTimeoutMs: 30 }));
-    const err = await enc.encode(input(), 'eac3').catch((e: unknown) => e);
+    const err = await enc.encode(input()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EncoderFailedError);
     expect((err as Error).message).toMatch(/failed twice in a row: An audio encode did not finish within 30 ms; then: memory access out of bounds/);
     expect(farm.live).toBe(0);
     // the next encode starts cleanly on a new engine
-    await expect(enc.encode(input(), 'eac3')).resolves.toBeDefined();
+    await expect(enc.encode(input())).resolves.toBeDefined();
     expect(farm.live).toBe(1);
   });
 
   it('stopping during an encode rejects it without starting another engine', async () => {
     const farm = new Farm(['hang']);
     const enc = new RecyclingEncoder(farm.create, opts());
-    const pending = enc.encode(input(), 'eac3');
+    const pending = enc.encode(input());
     await tick();
     enc.terminate();
     await expect(pending).rejects.toBeInstanceOf(EncoderStoppedError);
@@ -113,7 +114,7 @@ describe('RecyclingEncoder', () => {
     expect(farm.engines).toHaveLength(1);
     expect(farm.live).toBe(0);
     expect(enc.failures).toBe(0);
-    await expect(enc.encode(input(), 'eac3')).rejects.toBeInstanceOf(EncoderStoppedError);
+    await expect(enc.encode(input())).rejects.toBeInstanceOf(EncoderStoppedError);
     expect(farm.engines).toHaveLength(1);
   });
 

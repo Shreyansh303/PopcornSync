@@ -9,7 +9,7 @@ describe('fMP4 writer', () => {
   it('writes a video init segment with hvcC, colr, mdcv and clli', () => {
     const init = initSegment({
       kind: 'video', trackId: 1, timescale: 1000, width: 3840, height: 2160,
-      hvcC: new Uint8Array([1, 2, 3]),
+      entry: 'hvc1', config: { type: 'hvcC', data: new Uint8Array([1, 2, 3]) },
       colour: { primaries: 9, transfer: 16, matrix: 9, fullRange: false },
       mdcv: new Uint8Array(24), clli: new Uint8Array(4),
     });

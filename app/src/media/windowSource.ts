@@ -1,7 +1,7 @@
-// Window source: given a ByteSource (an MKV) and an audio encoder, produces everything an MSE sink
+// Window source: given a ByteSource (a movie file) and an audio encoder, produces everything an MSE sink
 // needs, with no DOM involved:
 //   - a window table (keyframe-aligned windows of about 4 s, in movie seconds),
-//   - the init segments (video hvc1 fMP4 init, audio AAC fMP4 init),
+//   - the init segments (video fMP4 init, audio AAC fMP4 init),
 //   - window N as fMP4 bytes: one video media segment (starts with a `moof` box) plus the AAC
 //     media segments of the audio chunks finished while producing it.
 //
@@ -54,7 +54,7 @@ export class WindowSource {
   constructor(src: ByteSource, plan: MoviePlan, encoder: AudioEncoder) {
     this.plan = plan;
     this.remuxer = new Remuxer(src, plan, encoder);
-    this.table = plan.windows.map((w) => ({ startSec: w.start / plan.ticksPerSec, durationSec: (w.end - w.start) / plan.ticksPerSec, sourceBytes: w.byteEnd - w.byteStart }));
+    this.table = plan.windows.map((w) => ({ startSec: Math.max(0, w.start / plan.ticksPerSec), durationSec: (w.end - (w.index ? w.start : Math.max(0, w.start))) / plan.ticksPerSec, sourceBytes: w.byteEnd - w.byteStart }));
     this.windows = plan.windows.map((w) => ({
       index: w.index,
       startSec: w.start / plan.ticksPerSec,
@@ -122,8 +122,8 @@ export class WindowSource {
       audioCodec: p.audioCodec,
       offsetSec: p.offsetSec,
       durationSec: p.durationSec,
-      width: v?.width || p.sps.width,
-      height: v?.height || p.sps.height,
+      width: v?.width || p.setup.width,
+      height: v?.height || p.setup.height,
       frameRate: 1000 / p.frameDurationMs,
       bitrate: Math.round((p.info.segmentEnd * 8) / Math.max(1, p.durationSec)),
       colour: p.colour ?? null,

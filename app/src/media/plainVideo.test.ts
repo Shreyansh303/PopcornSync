@@ -35,7 +35,7 @@ async function movie() {
 describe('the plain label', () => {
   it('changes what the SPS says of colour and nothing else', async () => {
     const { plan } = await movie();
-    const sps = plan.hvcC.arrays.find((a) => a.nalType === NAL.SPS)!.nalus[0];
+    const sps = plan.hvcC!.arrays.find((a) => a.nalType === NAL.SPS)!.nalus[0];
     const before = parseSps(sps);
     const after = parseSps(plainSps(sps));
     expect([before.colourPrimaries, before.transferCharacteristics, before.matrixCoeffs]).toEqual([9, 16, 9]);

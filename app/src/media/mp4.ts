@@ -1,4 +1,5 @@
 // Fragmented MP4 writer: one track per init segment, moof+mdat media segments.
+import type { VideoSetup } from './videoCodecs.ts';
 
 type Part = Uint8Array | number[];
 
@@ -46,8 +47,9 @@ export interface VideoTrackConfig {
   timescale: number;
   width: number;
   height: number;
-  /** HEVCDecoderConfigurationRecord bytes (the MKV CodecPrivate). */
-  hvcC: Uint8Array;
+  entry: VideoSetup['entry'];
+  /** The codec's own box: for HEVC and H.264 the MKV's CodecPrivate as it is. */
+  config: VideoSetup['config'];
   colour?: { primaries: number; transfer: number; matrix: number; fullRange: boolean };
   /** 24-byte mastering display payload (same layout as the HEVC SEI). */
   mdcv?: Uint8Array;
@@ -68,15 +70,15 @@ export interface AudioTrackConfig {
 
 export type TrackConfig = VideoTrackConfig | AudioTrackConfig;
 
-function hvc1Entry(t: VideoTrackConfig): Uint8Array {
-  const extra: Uint8Array[] = [box('hvcC', t.hvcC)];
+function videoEntry(t: VideoTrackConfig): Uint8Array {
+  const extra: Uint8Array[] = [box(t.config.type, t.config.data)];
   if (t.colour) {
     extra.push(box('colr', fourcc('nclx'), u16(t.colour.primaries), u16(t.colour.transfer), u16(t.colour.matrix), u8(t.colour.fullRange ? 0x80 : 0)));
   }
   if (t.mdcv) extra.push(box('mdcv', t.mdcv));
   if (t.clli) extra.push(box('clli', t.clli));
   return box(
-    'hvc1',
+    t.entry,
     zeros(6), u16(1), // reserved, data_reference_index
     zeros(16), // pre_defined, reserved, pre_defined[3]
     u16(t.width), u16(t.height),
@@ -123,7 +125,7 @@ export function initSegment(t: TrackConfig): Uint8Array<ArrayBuffer> {
   const hdlr = fullBox('hdlr', 0, 0, u32(0), fourcc(isVideo ? 'vide' : 'soun'), zeros(12), [...Array.from(isVideo ? 'VideoHandler' : 'SoundHandler', (c) => c.charCodeAt(0)), 0]);
   const mediaHeader = isVideo ? fullBox('vmhd', 0, 1, zeros(8)) : fullBox('smhd', 0, 0, zeros(4));
   const dinf = box('dinf', fullBox('dref', 0, 0, u32(1), fullBox('url ', 0, 1)));
-  const stsd = fullBox('stsd', 0, 0, u32(1), isVideo ? hvc1Entry(t) : mp4aEntry(t));
+  const stsd = fullBox('stsd', 0, 0, u32(1), isVideo ? videoEntry(t) : mp4aEntry(t));
   const stbl = box('stbl', stsd, fullBox('stts', 0, 0, u32(0)), fullBox('stsc', 0, 0, u32(0)), fullBox('stsz', 0, 0, u32(0), u32(0)), fullBox('stco', 0, 0, u32(0)));
   const trak = box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', mediaHeader, dinf, stbl)));
   const mvex = box('mvex', fullBox('trex', 0, 0, u32(t.trackId), u32(1), u32(0), u32(0), u32(0)));
@@ -206,7 +208,7 @@ export function listBoxes(buf: Uint8Array, start = 0, end = buf.length, depth = 
     out.push({ type, start: p, size, depth });
     if (CONTAINERS.has(type)) listBoxes(buf, p + 8, p + size, depth + 1, out);
     else if (type === 'stsd') listBoxes(buf, p + 16, p + size, depth + 1, out);
-    else if (type === 'hvc1') listBoxes(buf, p + 8 + 78, p + size, depth + 1, out);
+    else if (['hvc1', 'avc1', 'vp09', 'av01'].includes(type)) listBoxes(buf, p + 8 + 78, p + size, depth + 1, out);
     else if (type === 'mp4a') listBoxes(buf, p + 8 + 28, p + size, depth + 1, out);
     p += size;
   }

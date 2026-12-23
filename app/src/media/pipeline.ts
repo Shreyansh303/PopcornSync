@@ -1,21 +1,22 @@
-// DOM-free repackaging pipeline: MKV windows in, fMP4 init/media segments out.
-// Video: samples copied untouched into hvc1 fMP4. Audio: E-AC-3/AC-3 frames handed to an encoder
-// (ffmpeg.wasm in the browser, the same wasm core in Node tests) that returns AAC in ADTS.
-import { parseAdts } from './aac.ts';
+// DOM-free repackaging pipeline: windows of a movie file in, fMP4 init/media segments out.
+// Video: samples copied untouched. Audio: whatever the file has goes to an encoder (ffmpeg.wasm in the
+// browser, the same wasm core in Node tests) that returns stereo AAC in ADTS.
+import { AAC_SAMPLE_RATES, parseAdts } from './aac.ts';
+import { wrapAudio } from './audioWrap.ts';
 import type { ByteSource } from './byteSource.ts';
-import { readWindow } from './demux.ts';
+import { type Container, type MakeConverter, openContainer } from './container.ts';
 import { type HdrSei, type HvcC, NAL, type SpsInfo, hevcCodecString, parseHdrSei, parseHvcC, parseSps, splitLengthPrefixed, withoutRepeatedSets } from './hevc.ts';
-import { type MkvInfo, type MkvTrack, MkvError, readMkvInfo } from './mkv.ts';
+import { type MkvTrack, MkvError } from './mkv.ts';
 import { initSegment, mediaSegment } from './mp4.ts';
-import { type PlannedWindow, audioAlignStep, planWindows } from './planner.ts';
+import type { PlannedWindow } from './planner.ts';
 import { aacRun, videoRun } from './remux.ts';
+import { AAC_FRAME, type SoundClock, type SoundFrame, cutAfter, frameLength, outputRate, soundJob, trueHdStart } from './sound.ts';
+import { VIDEO_CODECS, type VideoSetup, av1Setup, avcSetup, vp9Setup } from './videoCodecs.ts';
 
 export const VIDEO_TRACK_ID = 1;
 export const AUDIO_TRACK_ID = 2;
 export const AUDIO_BITRATE = 192_000;
 export const WINDOW_TARGET_SEC = 4;
-/** Source frames before each window's audio fed to the encoder for priming, then trimmed by the append window. */
-export const AUDIO_PREROLL_FRAMES = 16;
 /** mfhd sequence numbers: window N's video segment is N * SEQ_PER_WINDOW + 1, its audio chunks follow. */
 const SEQ_PER_WINDOW = 512;
 /**
@@ -31,92 +32,139 @@ export const FFMPEG_LOAD_TIMEOUT_MS = 120_000;
 /** Refuse windows bigger than this, so one window can never blow the memory budget. */
 export const MAX_WINDOW_BYTES = 150e6;
 
-/** ffmpeg arguments for one audio chunk: decode, downmix to stereo, encode AAC-LC, write ADTS. */
-export function audioEncodeArgs(inPath: string, inputFormat: 'eac3' | 'ac3', outPath: string): string[] {
-  return ['-hide_banner', '-loglevel', 'error', '-f', inputFormat, '-i', inPath, '-ac', '2', '-c:a', 'aac', '-b:a', `${AUDIO_BITRATE / 1000}k`, '-f', 'adts', outPath];
+export interface AudioJob {
+  /** A little Matroska file with the sound (audioWrap.ts). */
+  input: Uint8Array<ArrayBuffer>;
+  rate: number;
+  /** Samples to leave out at the start, and how many to encode after them. Where there is no sound, silence. */
+  skip: number;
+  samples: number;
+  /** The decoder needs telling to leave DTS's lossless extension alone: it takes long and stereo AAC doesn't show it. */
+  dts?: boolean;
 }
 
-export interface AudioEncoder {
-  /** Encodes a raw elementary stream (E-AC-3 or AC-3 frames back to back) to stereo AAC-LC in ADTS. */
-  encode(input: Uint8Array<ArrayBuffer>, inputFormat: 'eac3' | 'ac3'): Promise<Uint8Array>;
+/** ffmpeg arguments for one window's sound: decode, place by time, downmix to stereo, encode AAC-LC, write ADTS. */
+export function audioEncodeArgs(inPath: string, job: Omit<AudioJob, 'input'>, outPath: string): string[] {
+  const place = `aresample=${job.rate}:async=1:min_hard_comp=0.02:first_pts=0,atrim=start_sample=${job.skip},asetpts=N/SR/TB,apad=whole_len=${job.samples},atrim=end_sample=${job.samples}`;
+  return ['-hide_banner', '-loglevel', 'error', '-copyts', ...(job.dts ? ['-core_only', '1'] : []), '-f', 'matroska', '-i', inPath, '-af', place, '-ac', '2', '-c:a', 'aac', '-b:a', `${AUDIO_BITRATE / 1000}k`, '-f', 'adts', outPath];
+}
+
+export interface AudioEncoder<Job = AudioJob> {
+  /** Encodes a window's sound to stereo AAC-LC in ADTS. */
+  encode(job: Job): Promise<Uint8Array>;
 }
 
 export interface MoviePlan {
-  info: MkvInfo;
+  container: Container;
+  info: Container['info'];
   video: MkvTrack;
-  audio: MkvTrack;
-  hvcC: HvcC;
-  sps: SpsInfo;
+  /** The first sound track marked as the default one, else the first. Null: a silent movie. */
+  audio: MkvTrack | null;
+  setup: VideoSetup;
+  /** HEVC only. */
+  hvcC?: HvcC;
+  sps?: SpsInfo;
   videoCodec: string;
   audioCodec: string;
-  audioInputFormat: 'eac3' | 'ac3';
   windows: PlannedWindow[];
   /** MSE timeline = movie time + offsetSec (keeps the first decode timestamps above zero). */
   offsetSec: number;
   durationSec: number;
   frameDurationMs: number;
-  /** Colour description used for the colr box (from the MKV Colour element, else the SPS VUI). */
+  /** How long before it is shown a frame may have to be decoded. */
+  reorderMs: number;
+  /** Colour description used for the colr box (from the file, else from the video itself). */
   colour?: { primaries: number; transfer: number; matrix: number; fullRange: boolean };
   ticksPerSec: number;
-  audioSamplesPerFrame: number;
+  /** Sample rate of the sound that comes out. */
+  audioRate: number;
 }
 
-export async function openMovie(src: ByteSource): Promise<MoviePlan> {
-  const info = await readMkvInfo(src);
-  const video = info.tracks.find((t) => t.type === 1);
-  const audio = info.tracks.find((t) => t.type === 2);
+/** Sound the encoder can read. */
+export const isKnownAudio = (id: string): boolean => /^A_(?:AAC|AC3|EAC3|DTS|TRUEHD|MLP|FLAC|OPUS|VORBIS|ALAC|MPEG\/L[123]|PCM\/(?:INT\/(?:LIT|BIG)|FLOAT\/IEEE)|MS\/ACM)(?:$|[/])/.test(id);
+
+export function chooseTracks(tracks: readonly MkvTrack[]): { video?: MkvTrack; audio?: MkvTrack } {
+  // A cover picture is stored as a video track, too.
+  const videos = tracks.filter((t) => t.type === 1);
+  const video = videos.find((t) => VIDEO_CODECS.includes(t.codecId)) ?? videos[0];
+  const sounds = tracks.filter((t) => t.type === 2);
+  const usable = sounds.filter((t) => isKnownAudio(t.codecId) && !t.hasContentEncoding && !t.encrypted);
+  return { video, audio: usable.find((t) => t.isDefault) ?? usable[0] ?? sounds[0] };
+}
+
+export async function openMovie(src: ByteSource, convert?: MakeConverter): Promise<MoviePlan> {
+  const container = await openContainer(src, convert);
+  const { ticksPerSec } = container;
+  const { video, audio = null } = chooseTracks(container.tracks);
   if (!video) throw new MkvError('No video track.');
-  if (video.codecId !== 'V_MPEGH/ISO/HEVC') throw new MkvError(`Video codec ${video.codecId} is not HEVC; this spike only handles HEVC.`);
-  if (!video.codecPrivate) throw new MkvError('HEVC track has no CodecPrivate (hvcC).');
-  if (video.hasContentEncoding) throw new MkvError('Video track uses MKV content encoding (header stripping); not supported.');
-  if (!audio) throw new MkvError('No audio track.');
-  const audioInputFormat = audio.codecId === 'A_EAC3' ? 'eac3' : audio.codecId === 'A_AC3' ? 'ac3' : null;
-  if (!audioInputFormat) throw new MkvError(`Audio codec ${audio.codecId} is not handled (only E-AC-3 / AC-3 in this spike).`);
-  if (audio.hasContentEncoding) throw new MkvError('Audio track uses MKV content encoding; not supported.');
+  if (!VIDEO_CODECS.includes(video.codecId)) throw new MkvError(`Chrome has no decoder for this video (${video.codecId}).`);
+  if (video.encrypted || audio?.encrypted) throw new MkvError('This file is copy protected.');
+  if (video.hasContentEncoding) throw new MkvError('Video track uses MKV content encoding; not supported.');
+  if (audio && !isKnownAudio(audio.codecId)) throw new MkvError(`Audio codec ${audio.codecId} is not known.`);
+  if (audio?.hasContentEncoding) throw new MkvError('Audio track uses MKV content encoding; not supported.');
 
-  const hvcC = parseHvcC(video.codecPrivate);
-  const spsNal = hvcC.arrays.find((a) => a.nalType === NAL.SPS)?.nalus[0];
-  if (!spsNal) throw new MkvError('hvcC has no SPS.');
-  const sps = parseSps(spsNal);
-  const ticksPerSec = 1e9 / info.timestampScaleNs;
-  const frameDurationMs = (video.defaultDurationNs ?? 41_708_333) / 1e6;
-  const reorderMs = Math.ceil(Math.max(sps.maxNumReorderPics, 1) * frameDurationMs) + 2;
-  const offsetSec = Math.ceil((reorderMs + 1) / 100) / 10;
-
-  const mkvColour = video.video?.colour;
-  let colour: MoviePlan['colour'];
-  const prim = mkvColour?.primaries ?? sps.colourPrimaries;
-  const trc = mkvColour?.transferCharacteristics ?? sps.transferCharacteristics;
-  const mat = mkvColour?.matrixCoefficients ?? sps.matrixCoeffs;
-  if (prim !== undefined && trc !== undefined && mat !== undefined) {
-    colour = { primaries: prim, transfer: trc, matrix: mat, fullRange: mkvColour?.range === 2 || (mkvColour?.range === undefined && !!sps.fullRange) };
-  }
-
-  const rate = audio.audio?.samplingFrequency ?? 48000;
-  const audioSamplesPerFrame = Math.round(((audio.defaultDurationNs ?? 32_000_000) / 1e9) * rate);
-  const windows = planWindows(info.cues, {
-    videoTrack: video.number,
-    duration: info.duration,
-    clustersEnd: info.clustersEnd,
-    targetTicks: WINDOW_TARGET_SEC * ticksPerSec,
-  });
+  const windows = container.windows(video, audio, WINDOW_TARGET_SEC);
+  if (!windows.length) throw new MkvError('No keyframes found.');
   for (const w of windows) {
     if (w.byteEnd - w.byteStart > MAX_WINDOW_BYTES) {
       throw new MkvError(`Window ${w.index} spans ${((w.byteEnd - w.byteStart) / 1e6).toFixed(0)} MB (GOP too large for the memory budget).`);
     }
   }
+
+  const frameDurationMs = (video.defaultDurationNs || 41_708_333) / 1e6;
+  const said = video.video?.colour;
+  const ofFile = said?.primaries !== undefined && said.transferCharacteristics !== undefined && said.matrixCoefficients !== undefined
+    ? { primaries: said.primaries, transfer: said.transferCharacteristics, matrix: said.matrixCoefficients, fullRange: said.range === 2 }
+    : undefined;
+  const size = { width: video.video?.width ?? 0, height: video.video?.height ?? 0 };
+  let setup: VideoSetup;
+  let hvcC: HvcC | undefined;
+  let sps: SpsInfo | undefined;
+  if (video.codecId === 'V_VP9') {
+    const first = await container.read(src, windows[0], video, null);
+    setup = vp9Setup(first.video[0].data, size, 1000 / frameDurationMs, ofFile);
+  } else {
+    if (!video.codecPrivate) throw new MkvError(`The video track (${video.codecId}) has no codec data.`);
+    if (video.codecId === 'V_MPEG4/ISO/AVC') setup = avcSetup(video.codecPrivate);
+    else if (video.codecId === 'V_AV1') setup = av1Setup(video.codecPrivate, size, ofFile);
+    else {
+      hvcC = parseHvcC(video.codecPrivate);
+      const spsNal = hvcC.arrays.find((a) => a.nalType === NAL.SPS)?.nalus[0];
+      if (!spsNal) throw new MkvError('hvcC has no SPS.');
+      sps = parseSps(spsNal);
+      const own = sps.colourPrimaries !== undefined && sps.transferCharacteristics !== undefined && sps.matrixCoeffs !== undefined
+        ? { primaries: sps.colourPrimaries, transfer: sps.transferCharacteristics, matrix: sps.matrixCoeffs, fullRange: !!sps.fullRange }
+        : undefined;
+      setup = { entry: 'hvc1', config: { type: 'hvcC', data: video.codecPrivate }, codec: hevcCodecString(hvcC, 'hvc1'), width: sps.width, height: sps.height, colour: own, reorder: sps.maxNumReorderPics };
+    }
+  }
+  // Each part from the file where it says it, else from the video itself.
+  const primaries = said?.primaries ?? setup.colour?.primaries;
+  const transfer = said?.transferCharacteristics ?? setup.colour?.transfer;
+  const matrix = said?.matrixCoefficients ?? setup.colour?.matrix;
+  const colour = primaries !== undefined && transfer !== undefined && matrix !== undefined
+    ? { primaries, transfer, matrix, fullRange: said?.range === 2 || (said?.range === undefined && !!setup.colour?.fullRange) }
+    : undefined;
+
+  const reorderMs = Math.max(frameDurationMs, container.reorderMs?.(video) ?? setup.reorder * frameDurationMs);
+  // A film cut without being encoded again starts before its own beginning, at the last keyframe.
+  const earlyMs = Math.max(0, (-windows[0].start / ticksPerSec) * 1000);
+  // Tenths of a second, so that the sound's grid starts on a whole sample.
+  const offsetSec = Math.ceil((Math.ceil(reorderMs) + 3 + earlyMs) / 100) / 10;
   return {
-    info, video, audio, hvcC, sps,
-    videoCodec: hevcCodecString(hvcC, 'hvc1'),
+    container,
+    info: container.info,
+    video, audio, setup, hvcC, sps,
+    videoCodec: setup.codec,
     audioCodec: 'mp4a.40.2',
-    audioInputFormat,
     windows,
     offsetSec,
-    durationSec: info.duration / ticksPerSec,
+    durationSec: container.duration / ticksPerSec,
     frameDurationMs,
+    reorderMs,
     colour,
     ticksPerSec,
-    audioSamplesPerFrame,
+    audioRate: outputRate(audio?.audio?.samplingFrequency ?? 48000),
   };
 }
 
@@ -146,20 +194,15 @@ export interface AudioChunkResult {
   inputBytes: number;
 }
 
-interface PendingAudio {
-  time: number;
-  data: Uint8Array<ArrayBuffer>;
-}
-
 export class Remuxer {
   readonly plan: MoviePlan;
   private readonly src: ByteSource;
   private readonly encoder: AudioEncoder;
   private readonly videoTimescale = 1000;
-  private readonly audioRate: number;
+  private readonly clock: SoundClock;
   private readonly delay: number; // video timescale units (raised for one window when it needs more)
   /** The audio frames of the window produced last: the next window primes from them without reading again. */
-  private lastAudio: { index: number; frames: PendingAudio[] } | null = null;
+  private lastAudio: { index: number; frames: SoundFrame[] } | null = null;
   private hdr: HdrSei = {};
   delayIncreases = 0;
   ctoViolations = 0;
@@ -170,18 +213,13 @@ export class Remuxer {
     this.src = src;
     this.plan = plan;
     this.encoder = encoder;
-    this.audioRate = plan.audio.audio?.samplingFrequency ?? 48000;
-    this.delay = Math.ceil(Math.max(plan.sps.maxNumReorderPics, 1) * plan.frameDurationMs) + 2;
+    this.clock = { ticksPerSec: plan.ticksPerSec, offsetSec: plan.offsetSec, rate: plan.audioRate, length: plan.audio ? frameLength(plan.audio) : undefined, startsWhere: plan.audio?.codecId === 'A_TRUEHD' ? trueHdStart : undefined };
+    this.delay = Math.ceil(plan.reorderMs) + 2;
   }
 
   /** Ticks -> video timescale units on the MSE timeline. */
   private videoTs(ticks: number): number {
     return Math.round((ticks / this.plan.ticksPerSec + this.plan.offsetSec) * this.videoTimescale);
-  }
-
-  /** Ticks -> audio samples on the MSE timeline. */
-  private audioTs(ticks: number): number {
-    return Math.round((ticks / this.plan.ticksPerSec + this.plan.offsetSec) * this.audioRate);
   }
 
   toMse(ticks: number): number {
@@ -194,14 +232,16 @@ export class Remuxer {
 
   /** Video init segment. Call after the first window so in-band HDR SEI (mdcv/clli) can be included. */
   videoInit(): Uint8Array<ArrayBuffer> {
-    const v = this.plan.video.video!;
+    const { setup } = this.plan;
+    const v = this.plan.video.video;
     return initSegment({
       kind: 'video',
       trackId: VIDEO_TRACK_ID,
       timescale: this.videoTimescale,
-      width: v.width || this.plan.sps.width,
-      height: v.height || this.plan.sps.height,
-      hvcC: this.plan.video.codecPrivate!,
+      width: v?.width || setup.width,
+      height: v?.height || setup.height,
+      entry: setup.entry,
+      config: setup.config,
       colour: this.plan.colour,
       mdcv: this.hdr.masteringDisplay,
       clli: this.hdr.contentLightLevel,
@@ -209,59 +249,33 @@ export class Remuxer {
   }
 
   audioInit(): Uint8Array<ArrayBuffer> {
-    const freqIndex = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(this.audioRate);
+    const rate = this.plan.audioRate;
+    const freqIndex = AAC_SAMPLE_RATES.indexOf(rate);
     const asc = new Uint8Array([(2 << 3) | (freqIndex >> 1), ((freqIndex & 1) << 7) | (2 << 3)]);
-    return initSegment({ kind: 'audio', trackId: AUDIO_TRACK_ID, timescale: this.audioRate, channels: 2, sampleRate: this.audioRate, asc, avgBitrate: AUDIO_BITRATE });
+    return initSegment({ kind: 'audio', trackId: AUDIO_TRACK_ID, timescale: rate, channels: 2, sampleRate: rate, asc, avgBitrate: AUDIO_BITRATE });
   }
 
   /** Kept for callers of the old API: a window's output no longer depends on what was produced before. */
   resetAudio(): void {}
 
-  private readOpts() {
-    return {
-      videoTrack: this.plan.video.number,
-      audioTrack: this.plan.audio.number,
-      laceDurations: new Map([[this.plan.audio.number, (this.plan.audio.defaultDurationNs ?? 32e6) / this.plan.info.timestampScaleNs]]),
-    };
-  }
-
-  private get frameTicks(): number {
-    return (this.plan.audioSamplesPerFrame / this.audioRate) * this.plan.ticksPerSec;
-  }
-
-  /**
-   * The trailing frames of a window that belong to the next one. AAC frames are 1024 samples and source
-   * frames 1536 (E-AC-3), so audio is cut only after every `step`-th frame of the movie's frame grid
-   * (frame number = time / frame duration): a window keeps the frames up to its last grid point and
-   * the rest go to the next window. Decided from the window's own frames, so it never depends on history.
-   */
-  private carriedOut(frames: PendingAudio[]): number {
-    const step = audioAlignStep(this.plan.audioSamplesPerFrame);
-    if (step <= 1 || !frames.length) return 0;
-    const g = (f: PendingAudio) => Math.round(f.time / this.frameTicks);
-    const last = g(frames[frames.length - 1]);
-    if (((last % step) + step) % step === step - 1) return 0;
-    const group = Math.floor(last / step);
-    let n = 0;
-    for (let i = frames.length - 1; i >= 0 && Math.floor(g(frames[i]) / step) === group && (i === frames.length - 1 || g(frames[i + 1]) - g(frames[i]) === 1); i--) n++;
-    return n;
+  private read(w: PlannedWindow) {
+    return this.plan.container.read(this.src, w, this.plan.video, this.plan.audio);
   }
 
   /**
    * Reads and remuxes one window. The output depends only on the file and the index, never on what
-   * was produced before (`continuous` is ignored): the window carries its own audio (see carriedOut),
+   * was produced before (`continuous` is ignored): the window carries its own audio (see sound.ts),
    * primed from the previous window's last audio frames, which are kept from the previous production
    * or read again after a jump.
    */
   async produceWindow(index: number, _continuous?: boolean): Promise<WindowResult> {
     const w = this.plan.windows[index];
-    const r = await readWindow(this.src, w, this.readOpts());
+    const r = await this.read(w);
     const t0 = performance.now();
-    if (!this.hdr.masteringDisplay && r.video[0]) parseHdrSei(splitLengthPrefixed(r.video[0].data, this.plan.hvcC.lengthSize), this.hdr);
-
-    const { arrays, lengthSize } = this.plan.hvcC;
-    const sets = arrays.flatMap((a) => a.nalus);
-    const frames = r.video.map((f) => ({ pts: this.videoTs(f.time), keyframe: f.keyframe, data: f.keyframe ? withoutRepeatedSets(f.data, sets, lengthSize) : f.data }));
+    const { hvcC } = this.plan;
+    if (hvcC && !this.hdr.masteringDisplay && r.video[0]) parseHdrSei(splitLengthPrefixed(r.video[0].data, hvcC.lengthSize), this.hdr);
+    const sets = hvcC?.arrays.flatMap((a) => a.nalus) ?? [];
+    const frames = r.video.map((f) => ({ pts: this.videoTs(f.time), keyframe: f.keyframe, data: hvcC && f.keyframe ? withoutRepeatedSets(f.data, sets, hvcC.lengthSize) : f.data }));
     const endPts = this.videoTs(w.end);
     const fallback = Math.round(this.plan.frameDurationMs);
     let run = videoRun(frames, endPts, this.delay, fallback);
@@ -275,24 +289,23 @@ export class Remuxer {
     const videoSegment = mediaSegment(VIDEO_TRACK_ID, seq, run.baseDts, run.samples, true);
     const muxMs = performance.now() - t0;
 
-    const own: PendingAudio[] = r.audio.map((a) => ({ time: a.time, data: a.data.slice() }));
-    let prev: PendingAudio[] = [];
+    const own: SoundFrame[] = r.audio.map((a) => ({ time: a.time, data: a.data.slice() }));
+    let prev: SoundFrame[] = [];
     if (index > 0) {
       if (this.lastAudio?.index === index - 1) prev = this.lastAudio.frames;
       else {
         this.prerollReads++;
-        const p = await readWindow(this.src, this.plan.windows[index - 1], this.readOpts());
+        const p = await this.read(this.plan.windows[index - 1]);
         prev = p.audio.map((a) => ({ time: a.time, data: a.data.slice() }));
       }
     }
     this.lastAudio = { index, frames: own };
     const last = index === this.plan.windows.length - 1;
-    const fromPrev = this.carriedOut(prev);
-    const keepPrev = prev.slice(0, prev.length - fromPrev);
-    const mine = [...prev.slice(prev.length - fromPrev), ...own.slice(0, own.length - (last ? 0 : this.carriedOut(own)))];
+    const from = index ? cutAfter(prev, this.plan.windows[index - 1].end, false, this.clock) : Math.floor(((w.start / this.plan.ticksPerSec + this.plan.offsetSec) * this.clock.rate) / AAC_FRAME);
+    const to = cutAfter(own, w.end, last, this.clock);
     let inFlightBytes = r.bytes + videoSegment.length;
     for (const f of [...prev, ...own]) inFlightBytes += f.data.length;
-    const audioChunks = await this.encodeAudio(mine, keepPrev, seq + 1);
+    const audioChunks = to > from ? [await this.encodeSound([...prev, ...own], from, to, seq + 1)] : [];
 
     return {
       index,
@@ -309,57 +322,29 @@ export class Remuxer {
     };
   }
 
-  /** One chunk per contiguous run of the window's audio; the first is primed with the frames before it. */
-  private async encodeAudio(mine: PendingAudio[], before: PendingAudio[], seq: number): Promise<AudioChunkResult[]> {
-    const out: AudioChunkResult[] = [];
-    const ft = this.frameTicks;
-    let start = 0;
-    let preroll = before;
-    for (let i = 1; i <= mine.length; i++) {
-      if (i < mine.length && Math.abs(mine[i].time - mine[i - 1].time - ft) <= 1) continue;
-      out.push(await this.encodeChunk(mine.slice(start, i), preroll, (seq + out.length) >>> 0));
-      preroll = mine.slice(start, i);
-      start = i;
-    }
-    return out;
-  }
-
-  private async encodeChunk(chunk: PendingAudio[], before: PendingAudio[], seq: number): Promise<AudioChunkResult> {
-    const spf = this.plan.audioSamplesPerFrame;
-    const frameTicks = this.frameTicks;
-    // Pre-roll: the last contiguous frames that end right where this chunk starts, a whole number of AAC frames long.
-    const step = audioAlignStep(spf);
-    let n = 0;
-    for (let i = before.length - 1; i >= 0 && n < AUDIO_PREROLL_FRAMES; i--, n++) {
-      const next = i === before.length - 1 ? chunk[0] : before[i + 1];
-      if (Math.abs(next.time - before[i].time - frameTicks) > 1) break;
-    }
-    n -= n % step;
-    const pre = before.slice(before.length - n);
-    const input = [...pre, ...chunk];
-    let size = 0;
-    for (const f of input) size += f.data.length;
-    const es = new Uint8Array(size);
-    let o = 0;
-    for (const f of input) {
-      es.set(f.data, o);
-      o += f.data.length;
-    }
+  /** The sound of the grid's frames [from, to), with a few before them that the append window cuts off. */
+  private async encodeSound(frames: SoundFrame[], from: number, to: number, seq: number): Promise<AudioChunkResult> {
+    const { audio } = this.plan;
+    const { rate } = this.clock;
+    const job = soundJob(frames, from, to, this.clock);
+    const format = audio && job.frames.length
+      ? { codecId: audio.codecId, codecPrivate: audio.codecPrivate, sampleRate: audio.audio?.samplingFrequency ?? 48000, channels: audio.audio?.channels ?? 2, bitDepth: audio.audio?.bitDepth }
+      : { codecId: 'A_PCM/INT/LIT', sampleRate: rate, channels: 1, bitDepth: 16 };
+    // No sound here: a moment of silence, and the encoder makes it as long as it has to be.
+    const input = wrapAudio(format, job.frames.length ? job.frames : [{ at: 0, data: new Uint8Array(256) }]);
     const t0 = performance.now();
-    const adts = await this.encoder.encode(es, this.plan.audioInputFormat);
+    const adts = await this.encoder.encode({ input, rate, skip: job.skip, samples: job.samples, dts: format.codecId.startsWith('A_DTS') });
     const encodeMs = performance.now() - t0;
     const aac = parseAdts(adts);
-    const run = aacRun(aac.frames, this.audioTs(input[0].time));
-    const segment = mediaSegment(AUDIO_TRACK_ID, seq, run.baseDts, run.samples, false);
-    const startTicks = chunk[0].time;
-    const endTicks = chunk[chunk.length - 1].time + frameTicks;
+    // The encoder's first frame is its own run-up, and what it adds at the end is past the window.
+    const run = aacRun(aac.frames.slice(0, to - job.firstFrame + 1), job.firstFrame * AAC_FRAME);
     return {
-      segment,
-      appendStart: this.toMse(startTicks),
-      appendEnd: this.toMse(endTicks),
-      mediaSec: (endTicks - startTicks) / this.plan.ticksPerSec,
+      segment: mediaSegment(AUDIO_TRACK_ID, seq >>> 0, run.baseDts, run.samples, false),
+      appendStart: (from * AAC_FRAME) / rate,
+      appendEnd: (to * AAC_FRAME) / rate,
+      mediaSec: ((to - from) * AAC_FRAME) / rate,
       encodeMs,
-      inputBytes: size,
+      inputBytes: input.length,
     };
   }
 }

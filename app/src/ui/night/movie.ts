@@ -1,8 +1,10 @@
 // What a file name and a file say about a movie: the title to show, whether this app can play it (and
 // if not, why, in the design's terms), and the words for its facts.
 import type { ByteSource } from '../../media/byteSource.ts';
-import { readMkvInfo, type MkvInfo } from '../../media/mkv.ts';
-import { openMovie } from '../../media/pipeline.ts';
+import { type Container, fileKind, openContainer } from '../../media/container.ts';
+import { HEAD_BYTES, NotConvertibleError, TooSlowError } from '../../media/convert.ts';
+import { chooseTracks, isKnownAudio, openMovie } from '../../media/pipeline.ts';
+import { VIDEO_CODECS } from '../../media/videoCodecs.ts';
 import { MAX_TITLE } from './messages.ts';
 
 const QUALITY_RE = /^(480p|720p|1080p|1440p|2160p|4k|uhd|hdr|hdr10|dv|bluray|bdrip|brrip|web|webrip|web-dl|dvdrip|remux|x264|x265|h264|h265|hevc|av1|proper|repack)$/i;
@@ -26,7 +28,7 @@ export function cleanTitle(fileName: string): string {
 }
 
 /** 'cant': the file is fine but this laptop's Chrome can't play it. */
-export type FailureReason = 'dv' | 'format' | 'unreadable' | 'audio' | 'cant';
+export type FailureReason = 'heavy' | 'protected' | 'dv' | 'format' | 'unreadable' | 'audio' | 'cant';
 
 export interface FileFacts {
   durationSec: number | null;
@@ -45,40 +47,40 @@ export type Probe = { ok: true; hdr: boolean; channels: number } | ({ ok: false;
 
 const NOTHING: FileFacts = { durationSec: null, width: null, height: null, channels: null };
 
-/** Reads the file's headers and says whether the engine can play it (MKV, HEVC, E-AC-3 or AC-3). */
+/** Reads the file's headers and says whether the engine can play it (container.ts, pipeline.ts). */
 export async function probe(src: ByteSource, fileName: string): Promise<Probe> {
   const fail = (reason: FailureReason, facts: FileFacts = NOTHING): Probe => ({ ok: false, reason, ...facts });
   let head: Uint8Array;
   try {
-    head = await src.read(0, Math.min(4, src.size));
+    head = await src.read(0, Math.min(HEAD_BYTES, src.size));
   } catch {
     return fail('unreadable');
   }
-  const matroska = head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3;
-  if (!matroska) return fail(/\.mkv$/i.test(fileName) ? 'unreadable' : 'format');
-  let info: MkvInfo;
+  if (!fileKind(head)) return fail(/\.(mkv|webm|mp4|m4v|mov)$/i.test(fileName) ? 'unreadable' : 'format');
+  let file: Container;
   try {
-    info = await readMkvInfo(src);
-  } catch {
-    return fail('unreadable');
+    file = await openContainer(src);
+  } catch (e) {
+    return fail(e instanceof TooSlowError ? 'heavy' : e instanceof NotConvertibleError ? 'format' : 'unreadable');
   }
-  const video = info.tracks.find((t) => t.type === 1);
-  const audio = info.tracks.find((t) => t.type === 2);
+  const { video, audio } = chooseTracks(file.tracks);
   const facts: FileFacts = {
-    durationSec: info.duration ? (info.duration * info.timestampScaleNs) / 1e9 : null,
+    durationSec: file.duration ? file.duration / file.ticksPerSec : null,
     width: video?.video?.width || null,
     height: video?.video?.height || null,
     channels: audio?.audio?.channels || null,
   };
-  if (!video || video.codecId !== 'V_MPEGH/ISO/HEVC') return fail('format', facts);
+  if (video?.encrypted || audio?.encrypted) return fail('protected', facts);
+  if (!video || !VIDEO_CODECS.includes(video.codecId)) return fail('format', facts);
   const dv = video.dolbyVision;
   if (dv && (dv.profile === 5 || dv.compatibility === 0)) return fail('dv', facts);
-  if (!audio || (audio.codecId !== 'A_EAC3' && audio.codecId !== 'A_AC3')) return fail('audio', facts);
+  if (audio && !isKnownAudio(audio.codecId)) return fail('audio', facts);
   try {
     const plan = await openMovie(src);
     const transfer = plan.colour?.transfer;
-    return { ok: true, hdr: transfer === 16 || transfer === 18, channels: audio.audio?.channels || 2 };
+    return { ok: true, hdr: transfer === 16 || transfer === 18, channels: audio?.audio?.channels || 2 };
   } catch {
+    file.dispose?.();
     return fail('unreadable', facts);
   }
 }

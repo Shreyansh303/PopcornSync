@@ -23,9 +23,10 @@ describe('what a file is checked for', () => {
   });
 
   it('names what else is wrong', async () => {
-    expect(await run(buildSyntheticMkv(3, { videoCodec: 'V_MPEG4/ISO/AVC' }))).toMatchObject({ ok: false, reason: 'format' });
-    expect(await run(buildSyntheticMkv(3, { audioCodec: 'A_DTS' }))).toMatchObject({ ok: false, reason: 'audio' });
-    expect(await run(new TextEncoder().encode('ftypisom'), 'film.mp4')).toMatchObject({ ok: false, reason: 'format' });
+    expect(await run(buildSyntheticMkv(3, { videoCodec: 'V_MPEG4/ISO/ASP' }))).toMatchObject({ ok: false, reason: 'format' });
+    expect(await run(buildSyntheticMkv(3, { audioCodec: 'A_REAL/COOK' }))).toMatchObject({ ok: false, reason: 'audio' });
+    expect(await run(new TextEncoder().encode('0000ftypisom'), 'film.mp4')).toMatchObject({ ok: false, reason: 'unreadable' });
+    expect(await run(new TextEncoder().encode('CD001, a disc'), 'film.iso')).toMatchObject({ ok: false, reason: 'format' });
     expect(await run(new TextEncoder().encode('zeros'), 'film.mkv')).toMatchObject({ ok: false, reason: 'unreadable' });
     expect(await run(buildSyntheticMkv().subarray(0, 100))).toMatchObject({ ok: false, reason: 'unreadable' });
     expect(await probe({ size: 10, read: () => Promise.reject(new Error('gone')) }, 'film.mkv')).toMatchObject({ ok: false, reason: 'unreadable' });

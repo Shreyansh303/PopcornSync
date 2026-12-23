@@ -124,13 +124,13 @@ export class ProviderPlayer {
     }
     this.checkAlive();
     this.header = header;
-    this.setState('loading', 'Checking HEVC / HDR support…');
+    this.setState('loading', 'Checking video and HDR support…');
     this.support = await checkSupport(header);
     this.checkAlive();
     const s = this.support;
-    if (!s.hevcOk) throw this.fail(new PlayerError('hevc', 'This browser cannot decode the HEVC video through Media Source Extensions.'));
+    if (!s.hevcOk) throw this.fail(new PlayerError('hevc', 'This browser cannot decode the video through Media Source Extensions.'));
     if (!s.audioOk) throw this.fail(new PlayerError('audio', `This browser cannot play AAC audio in MSE (${s.audioType}).`));
-    if (!s.hdrOk && !this.opts.ignoreHdr) throw this.fail(new PlayerError('hdr', 'HEVC decodes, but the browser reports the HDR10 configuration as unsupported.'));
+    if (!s.hdrOk && !this.opts.ignoreHdr) throw this.fail(new PlayerError('hdr', 'The video decodes, but the browser reports the HDR10 configuration as unsupported.'));
 
     this.sink = new MseSink(this.video, header, {
       startedAt: this.opts.startedAt,

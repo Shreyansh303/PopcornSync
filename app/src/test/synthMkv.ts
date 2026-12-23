@@ -2,7 +2,7 @@
 // hvcC, frames of a few placeholder bytes) and E-AC-3 audio (placeholder blocks), one 4 s cluster
 // per keyframe, Cues at the end. It is structurally valid for our reader; nothing decodes it.
 import type { ByteSource } from '../media/byteSource.ts';
-import type { AudioEncoder } from '../media/pipeline.ts';
+import type { AudioEncoder, AudioJob } from '../media/pipeline.ts';
 
 const hex = (s: string) => new Uint8Array(s.match(/../g)!.map((b) => parseInt(b, 16)));
 
@@ -118,12 +118,12 @@ export class MemorySource implements ByteSource {
   }
 }
 
-/** Stands in for ffmpeg.wasm: returns ADTS AAC-LC stereo 48 kHz frames, 3 per 2 input E-AC-3 blocks (1536 vs 1024 samples). */
+/** Stands in for ffmpeg.wasm: returns ADTS AAC-LC stereo frames, as many as asked for and the encoder's own first one. */
 export class FakeAacEncoder implements AudioEncoder {
   calls = 0;
-  async encode(input: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+  async encode(job: AudioJob): Promise<Uint8Array> {
     this.calls++;
-    const frames = Math.round(((input.length / SYNTH.audioBlockBytes) * 3) / 2);
+    const frames = job.samples / 1024 + 1;
     const payload = 20;
     const len = 7 + payload;
     const out = new Uint8Array(frames * len);

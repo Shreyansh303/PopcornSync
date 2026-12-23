@@ -58,9 +58,24 @@ MOVIE_PATH="/path/to/movie.mkv" npm run preview   # open http://localhost:4173/?
 With `SUBS_PATH` set, or an `.srt` of the same name beside the movie, the same servers serve that file at
 `/__subs`, and **Play test movie** loads it as the file found beside the movie.
 
+## What files play
+
+`media/container.ts` opens a file by its first bytes, not its name, and everything after it sees the same thing: tracks, windows of about 4 s, frames with times.
+
+| File | How |
+| --- | --- |
+| MKV, WebM | `mkv.ts`, `demux.ts`: windows from the seek index. Without one (recordings), one walk through the whole file finds the keyframes. |
+| MP4, M4V, MOV, also in fragments | `mp4Read.ts`: the list of every frame. |
+| AVI, WMV, MPG, VOB, TS, M2TS, FLV, OGV, and a file above with a picture Chrome has no decoder for (Xvid, MPEG-2, VC-1, VP8) | `convert.ts`, `ffmpegConvert.ts`: converted to H.264 while it plays. |
+
+- **Picture**: HEVC, H.264, VP9 and AV1 go through untouched (`videoCodecs.ts` finds what Chrome has to be told). Whether a laptop can decode it is asked on both sides.
+- **Sound**: AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, MP3, MP2, PCM, or none. The track marked as the default one, else the first; there is no choosing yet.
+- **Converting**: up to 4 ffmpeg workers (a third of the processor's threads) with the file mounted, each making one window; the next ones are begun while one is taken. The cut is made on the film's own clock after decoding, because ffmpeg's `-ss` moves an AVI's sound by up to 12 ms, differently each time. Measured in Node, one worker: 1.8 times the speed of the film for 720p Xvid, 1.25 for 1080p H.264, 0.8 for 1080p MPEG-2. A film that would convert at under 1.5 times its speed with all workers is refused (`fail.heavy`). WMV keeps time in whole milliseconds, so its sound may shift by up to 0.2 ms where two windows meet.
+- `media/formats.test.ts` makes a small film of each kind and compares its sound with the film decoded in one go, also where windows meet. `scripts/formats-check.mjs` plays them in Chrome.
+
 ## The stream header and the order of calls
 
-The host (the side that has the MKV) and the viewer (the side that plays) only share a **stream header**
+The host (the side that has the file) and the viewer (the side that plays) only share a **stream header**
 and then window bytes. `StreamHeader` (`media/streamHeader.ts`) holds: `version`, `videoCodec` and
 `audioCodec` (e.g. `hvc1.2.4.L150.90`, `mp4a.40.2`), `offsetSec` (MSE timeline = movie time + offset),
 `durationSec`, `width`, `height`, `frameRate`, `bitrate`, `colour` (primaries, transfer, matrix, range; or
@@ -76,15 +91,14 @@ state.
 
 **A window's bytes depend only on the file and its index**, never on what was produced before or in
 which order, so any produced window can be cached and handed to anyone:
-- **Audio**: each window carries its own audio, one AAC chunk per contiguous run (normally one, about 4 s),
-  so consecutive windows' append windows join exactly. AAC frames are 1024 samples and E-AC-3 frames
-  1536, so audio is cut only on every second frame of the movie's frame grid (frame number = time /
-  frame duration). A window whose last frame falls mid-pair leaves it to the next window. This is
-  decided from each window's own frames.
-- **Priming**: the encoder is primed with up to 16 source frames before the chunk (`AUDIO_PREROLL_FRAMES`,
-  trimmed off by the append window). They come from the previous window, kept in memory from the previous
-  production, or read again after a jump (`prerollReads` counts these: one extra window read per jump,
-  no extra encode).
+- **Audio** (`media/sound.ts`): every kind of sound comes out as stereo AAC, whose frames are 1024 samples,
+  so all windows share one grid of them. A window's own frames say on which grid line it ends; the next one
+  starts there, so consecutive windows' append windows join exactly. MKV times are rounded to a millisecond;
+  the exact ones come back from the lengths of the frames. `media/audioWrap.ts` hands ffmpeg the frames in a
+  small Matroska file with microsecond times, and gaps in the sound become silence.
+- **Priming**: decoder and encoder get a run-up before the first sample that counts, trimmed off by the
+  append window. It comes from the previous window, kept in memory from the previous production, or read
+  again after a jump (`prerollReads` counts these: one extra window read per jump, no extra encode).
 - **Sequence numbers**: moof sequence numbers come from the index.
 - **DTS delay**: the video DTS delay is the SPS one, raised for one window only when that window needs
   deeper reordering (`delayIncreases`).
@@ -148,7 +162,7 @@ The invite never says the other person is here: asking would mean joining, which
 - **Shared state** (`messages.ts`, `share.ts`): the `night` message, four registers with a counter and an author's id each, the newer one winning: the show (who hosts, the movie's cleaned title and facts, never a path), the stage (lobby, starting, watching, ended) and each person's side (ready, can play, position, connection test). A new choice has a new id, which is what clears readiness.
 - **Engine** (`engine.ts`): one `Night` per joined room, outside React. It owns voice, chat, subtitles, the player or viewer, the streamer and `WatchTogether`, and disposes them on leaving, a new room and another tab taking over. Its browser parts are passed in (`browser.ts`), so the tests use fake ones.
 - **Reloads.** A viewer comes straight back to the movie. A host loses the file and is asked for it again; both carry on where the viewer was. In the lobby a host's reload clears the movie. If both reload at once, both are in the lobby.
-- **Files**: MKV with HEVC video and AC-3 or E-AC-3 audio. Dolby Vision without an HDR10 base layer is refused.
+- **Files**: see [What files play](#what-files-play). Dolby Vision without an HDR10 base layer and copy-protected files are refused, each with its own words (`night/movie.ts`).
 - **HDR on an ordinary screen.** Chrome shows HDR10 exactly by the numbers (203 nits is white), and a night scene mastered for a TV in a dark room comes out black: in one of a real movie half the picture is under 0.05 nits, 0 or 1 of 255. So the page converts it itself, on both laptops:
   - `media/plainVideo.ts` gives the init segment an ordinary colour label (`colr` and the SPS in `hvcC`), so Chrome leaves the numbers alone; `withoutRepeatedSets` (`hevc.ts`) takes the parameter sets out of the keyframes, whose label would win. Nothing of the picture is encoded again.
   - `media/hdrPicture.ts` draws each new frame (`requestVideoFrameCallback`) with WebGL 2 on a canvas over the `<video>`; `media/tone.ts` is the curve, the one VLC uses (Hable's filmic curve with 100 nits as 1, gamma 2.2): the same frame in VLC differs by 1 of 255 on average. Under 1 ms a frame.
@@ -227,6 +241,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
 - `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. With `cut`: the line goes dead for each of `CUTS` seconds. `DIST=<folder>` runs another build, for before and after.
 - `MOVIE_PATH=... node scripts/picture-check.mjs [seconds ...]` (port 4215): the HDR picture, about 20 seconds; `OUT=<folder>` saves Chrome's and the page's picture of each moment.
+- `node scripts/formats-check.mjs` (port 4218): films in 13 kinds of files, made on the spot, chosen, played and jumped in by two people, about a minute and a half; a name runs only the films with it in theirs, `FILMS='a.avi;b.ts'` plays your own instead, `MOVIE_PATH` adds HEVC in MP4 and MKV.
 - `node scripts/link-check.mjs`: how much gets through over the pretend lines, with the lanes or without (`LANES=0`).
 
 All but the last are headless, use the real signaling relays and decide for themselves what Chrome says about HEVC.
@@ -238,7 +253,12 @@ All but the last are headless, use the real signaling relays and decide for them
 | Path | Role |
 | --- | --- |
 | `media/byteSource.ts` | `ByteSource` (read a byte range): `BlobByteSource` for a File, `HttpByteSource` for the test hook. |
+| `media/container.ts` | `openContainer`: one face for all kinds of files (see [What files play](#what-files-play)). |
 | `media/ebml.ts`, `mkv.ts`, `demux.ts` | EBML and Matroska parsing: header, Tracks, Cues, clusters read by byte range. |
+| `media/mp4Read.ts` | MP4 and MOV parsing: sample tables, edit lists, fragments. |
+| `media/convert.ts`, `ffmpegConvert.ts` | Files that have to be converted while they play, and the workers that do it. |
+| `media/videoCodecs.ts` | H.264, VP9 and AV1: codec strings and configuration records. |
+| `media/sound.ts`, `audioWrap.ts` | Which sound belongs to a window, and how ffmpeg gets it. |
 | `media/hevc.ts`, `aac.ts`, `mp4.ts`, `remux.ts` | hvcC, SPS and HDR SEI, ADTS, fMP4 boxes and sample runs. |
 | `media/tone.ts`, `plainVideo.ts`, `hdrPicture.ts` | HDR on an ordinary screen: the curve, the plain label, the canvas over the video. |
 | `media/planner.ts` | Keyframe-aligned windows (about 4 s) and the buffer ahead/behind math. Pure. |
