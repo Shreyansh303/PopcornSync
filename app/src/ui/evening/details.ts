@@ -17,7 +17,7 @@ const FAMILIES = ['IPv4', 'IPv6', 'mDNS', 'unknown'] as const;
 const NIGHT: Rule = {
   seat: ['maker', 'joiner'], role: ROLES, stage: ['lobby', 'countdown', 'watching', 'ended'], linked: 'bool', synced: 'bool',
   startedBy: ['you', 'them'], checking: 'bool', ready: { you: 'bool', them: 'bool' }, canPlay: { you: 'bool', them: 'bool' },
-  notice: ['noMovie', 'wrongFile'], needPress: 'bool', mic: MIC, muted: 'bool',
+  notice: ['noMovie', 'wrongFile'], needPress: 'bool', mic: MIC, muted: 'bool', deaf: 'bool', theirDeaf: 'bool',
   movie: { durationSec: 'num', width: 'num', height: 'num', frameRate: 'num', bitrate: 'num', hdr: 'bool', channels: 'num', videoCodec: 'codec', audioCodec: 'codec' },
   speed: { testing: 'bool', measured: 'num', need: 'num', slow: 'bool' },
   full: { need: 'num', free: 'num' }, theirFull: 'bool', deleted: 'bool',
@@ -59,8 +59,8 @@ const PLAYER: Rule = {
 };
 
 const VOICE: Rule = {
-  mic: MIC, micFallback: 'bool', muted: 'bool', linked: 'bool', sending: 'bool', receiving: 'bool', rttMs: 'num', attaches: 'num',
-  peer: { mic: MIC, muted: 'bool' },
+  mic: MIC, micFallback: 'bool', muted: 'bool', deaf: 'bool', linked: 'bool', sending: 'bool', receiving: 'bool', rttMs: 'num', attaches: 'num',
+  peer: { mic: MIC, muted: 'bool', deaf: 'bool' },
   inbound: { lossPct: 'num', concealPct: 'num', jitterMs: 'num', jitterBufferMs: 'num', bps: 'num', packetsReceived: 'num' },
   outbound: { bps: 'num', packetsSent: 'num' },
   health: { state: ['unknown', 'good', 'fair', 'poor'], ceilingBps: 'num', floorBps: 'num', effectiveBps: 'num' },
@@ -75,11 +75,11 @@ const LOG_TYPES = [
   'error', 'gave-way', 'hello-slow', 'joined', 'left', 'link-closed', 'link-lost', 'listener-error', 'peer-arrived', 'peer-connected',
   'peer-error', 'peer-left', 'peer-left-signaling', 'relay-list', 'relay-wake', 'relays', 'relays-back', 'relays-ignored', 'retrying',
   'room-full', 'room-full-retry', 'seat-kept', 'send-error', 'signaling-error', 'status', 'taken-over', 'use-this-tab', 'version-mismatch',
-  'voice-attach', 'voice-error', 'voice-mic', 'voice-mute', 'voice-priority', 'voice-remote', 'voice-send',
+  'voice-attach', 'voice-deaf', 'voice-error', 'voice-mic', 'voice-mute', 'voice-priority', 'voice-remote', 'voice-send',
 ];
 const LOG_DATA: Readonly<Record<string, Rule>> = {
   n: 'num', count: 'num', attempt: 'num', inMs: 'num', afterMs: 'num', ms: 'num', open: 'num', total: 'num', ours: 'num', theirs: 'num',
-  relayed: 'bool', restored: 'bool', muted: 'bool', track: 'bool', fallback: 'bool',
+  relayed: 'bool', restored: 'bool', muted: 'bool', deaf: 'bool', track: 'bool', fallback: 'bool',
   role: ROLES, phase: PHASES, family: FAMILIES, side: ['rejected-us', 'rejected-other'],
   state: [...MIC, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'],
   code: ['peer-connect-failed', 'join-error', 'password-mismatch', 'relay-error', 'unknown'],

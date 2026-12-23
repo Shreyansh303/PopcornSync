@@ -90,6 +90,58 @@ describe('VoiceSession', () => {
     viewer.session.dispose();
   });
 
+  it('deafen: both voices off on this side, the movie as it was, and back as it was before', async () => {
+    const { clock, host, viewer, pair, flowing } = await setup();
+    await clock.until(flowing, 5000);
+    const n = pair().negotiations;
+    const movie = { volume: 1 };
+    host.session.setMovieElement(movie);
+    host.session.setMovieVolume(0.7);
+    host.session.setDeaf(true);
+    await clock.run(500);
+    expect(host.mic.track!.enabled).toBe(false);
+    expect(host.output.muted).toBe(true);
+    expect(movie.volume).toBe(0.7);
+    expect(host.session.stats()).toMatchObject({ deaf: true, muted: true });
+    expect(viewer.session.stats().peer).toMatchObject({ deaf: true, muted: true });
+    expect(viewer.output.muted).toBe(false); // only on the side that asked
+    host.session.setOutputMuted(false);
+    expect(host.output.muted).toBe(true);
+    host.session.toggleDeaf();
+    await clock.run(500);
+    expect(host.mic.track!.enabled).toBe(true);
+    expect(host.output.muted).toBe(false);
+    expect(viewer.session.stats().peer).toMatchObject({ deaf: false, muted: false });
+
+    // Muted before: still muted after.
+    host.session.setMuted(true);
+    host.session.setDeaf(true);
+    host.session.setDeaf(false);
+    expect(host.session.stats()).toMatchObject({ deaf: false, muted: true });
+    expect(host.output.muted).toBe(false);
+
+    // Unmuting while deafened ends both.
+    host.session.setDeaf(true);
+    host.session.toggleMute();
+    expect(host.session.stats()).toMatchObject({ deaf: false, muted: false });
+    expect(host.output.muted).toBe(false);
+    expect(host.mic.track!.enabled).toBe(true);
+    expect(pair().negotiations).toBe(n);
+    host.session.dispose();
+    viewer.session.dispose();
+  });
+
+  it('a microphone switched while deafened stays silent', async () => {
+    const { clock, host, viewer, flowing } = await setup();
+    await clock.until(flowing, 5000);
+    host.session.setDeaf(true);
+    await host.session.chooseMic('usb');
+    await clock.run(500);
+    expect(host.mic.track!.enabled).toBe(false);
+    host.session.dispose();
+    viewer.session.dispose();
+  });
+
   it('switching the microphone replaces the track without renegotiating', async () => {
     const { clock, host, viewer, pair, flowing } = await setup();
     await clock.until(flowing, 5000);

@@ -138,6 +138,7 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 | ← / → | Back or ahead 10 s | Yes |
 | ↑ / ↓ | Movie volume ±10% | No |
 | M | Mute or unmute your voice | No (Alex sees your chip change) |
+| D | Deafen or undeafen: your microphone and Alex's voice off on your side, the movie's sound as it was. M ends it too. Afterwards you are muted only if you were before. | No (Alex sees your chip change) |
 | C | Subtitles on or off | No |
 | [ / ] | Subtitles 0.1 s earlier or later | Yes |
 | T, Enter | Open the chat box | No |
@@ -154,6 +155,7 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 | Enter | The focused button, which is Start when both are ready |
 | R | I'm ready / Not ready (viewer) |
 | M | Mute or unmute your voice (also a button in the top bar, here and on the end screen) |
+| D | Deafen or undeafen (the button beside it) |
 | T, Enter | Chat box |
 | S, H, ? | Settings, chat history, shortcuts |
 

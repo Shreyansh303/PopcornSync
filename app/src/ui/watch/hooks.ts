@@ -101,6 +101,8 @@ export interface VoiceNow {
   mic: MicState | null;
   muted: boolean;
   peerMuted: boolean;
+  deaf: boolean;
+  peerDeaf: boolean;
   speaking: { self: boolean; peer: boolean };
   volume: number;
 }
@@ -108,7 +110,7 @@ export interface VoiceNow {
 export function useVoice(voice: VoiceSession | null): VoiceNow {
   const read = (): VoiceNow => {
     const s = voice?.stats();
-    return { mic: s?.mic ?? null, muted: s?.muted ?? false, peerMuted: s?.peer.muted ?? false, speaking: s?.speaking ?? { self: false, peer: false }, volume: s?.volumes.movie ?? 1 };
+    return { mic: s?.mic ?? null, muted: s?.muted ?? false, peerMuted: s?.peer.muted ?? false, deaf: s?.deaf ?? false, peerDeaf: s?.peer.deaf ?? false, speaking: s?.speaking ?? { self: false, peer: false }, volume: s?.volumes.movie ?? 1 };
   };
   const [now, setNow] = useState(read);
   useEffect(() => {
@@ -150,6 +152,9 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
     const offs = [
       subs.events.on('note', (n) => board.add(n)),
       voice?.events.on('muted', (muted) => slot.current?.show({ ...split('voice', t(muted ? 'note.muted' : 'note.unmuted'), who.current), icon: muted ? 'micOff' : 'mic' })),
+      voice?.events.on('deaf', ({ deaf, muted }) => slot.current?.show({
+        ...split('voice', t(deaf ? 'note.deaf' : muted ? 'note.undeafMuted' : 'note.undeaf', { name: who.current.name }), who.current), icon: deaf ? 'headphonesOff' : 'headphones',
+      })),
       chat?.events.on('cleared', ({ byPeer }) => {
         if (byPeer) slot.current?.show(split('chat', t('note.chatDeleted', { name: who.current.name }), who.current));
       }),

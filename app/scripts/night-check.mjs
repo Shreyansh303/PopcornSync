@@ -157,6 +157,13 @@ async function readiness() {
   await ann.evaluate(() => document.activeElement?.blur());
   await ann.keyboard.press('m');
   check('M unmutes', (await until(() => button(ann, 'Mute (M)').isVisible(), 3000)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
+  const deaf = (on) => until(() => bo.evaluate((d) => window.popcornVoice.stats().peer.deaf === d, on), 5000);
+  await button(ann, 'Deafen (D)').click();
+  check('deafened in the lobby: both sides say so', (await deaf(true)) && (await says(ann, 'You’re deafened', 3000)) && (await says(bo, 'Ann is deafened', 3000)));
+  if (process.env.SHOTS) await ann.screenshot({ path: `${process.env.SHOTS}/lobby-deafened.png` });
+  await ann.evaluate(() => document.activeElement?.blur());
+  await ann.keyboard.press('d');
+  check('D ends it', (await deaf(false)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
   await ann.keyboard.press('t');
   await ann.keyboard.type('mmm');
   check('M in the chat box is a letter', (await until(() => button(ann, 'Mute (M)').isVisible(), 1000)) && (await ann.locator('.lobby-chat input').inputValue()) === 'mmm');

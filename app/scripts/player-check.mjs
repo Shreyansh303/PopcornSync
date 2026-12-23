@@ -286,6 +286,26 @@ async function keyboard() {
   await ann.keyboard.press('m');
   check('M again unmutes', await note(ann, 'talking again'));
 
+  // Deafen: Ann's side only, and never the movie.
+  const sound = (page) => page.evaluate(() => {
+    const v = document.querySelector('.player__video > *');
+    const { muted, deaf, peer } = window.popcornVoice.stats();
+    return { muted, deaf, peer, movie: [v.muted, v.volume] };
+  });
+  const loud = await sound(ann);
+  await ann.keyboard.press('d');
+  check('D deafens: muted, and a note', (await until(async () => ((x) => x.deaf && x.muted)(await sound(ann)), 3000)) && (await note(ann, 'Voices are off')), await text(ann));
+  const deaf = await sound(ann);
+  check('the movie sounds as before', JSON.stringify(deaf.movie) === JSON.stringify(loud.movie), [loud, deaf]);
+  check('the other laptop sees it, and is not deafened itself', await until(async () => ((x) => x.peer.deaf && !x.deaf)(await sound(bo)) && (await bo.locator('.presence__chip--a .sr-only').innerText({ timeout: 200 })) === 'Ann is deafened', 5000), await sound(bo));
+  await ann.mouse.move(300, 300);
+  await ann.mouse.move(340, 320);
+  await shot(ann, 'D11-deafened');
+  await shot(bo, 'D11-deafened-other');
+  await ann.getByRole('button', { name: /^Undeafen/ }).click({ timeout: 3000 }).catch(() => {});
+  check('the button brings both voices back', (await until(async () => ((x) => !x.deaf && !x.muted)(await sound(ann)), 3000)) && (await note(ann, 'again, and')), await text(ann));
+  await ann.evaluate(() => document.querySelector('.player').focus());
+
   // Subtitles.
   check('the subtitles are on the picture', (await bo.locator('.subtitle').count()) === 1);
   await bo.keyboard.press('c');

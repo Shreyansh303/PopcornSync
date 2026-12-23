@@ -154,6 +154,9 @@ export interface NightSnapshot {
   needPress: boolean;
   mic: MicState | null;
   muted: boolean;
+  /** Deafened: neither voice, the movie as usual. */
+  deaf: boolean;
+  theirDeaf: boolean;
   subs: SubsView;
   /** At the end: what may be said about the evening; null when unknown. */
   summary: Summary | null;
@@ -1072,6 +1075,8 @@ export class Night {
       theirFull: host && Boolean(theirs?.full),
       mic: voice?.mic ?? null,
       muted: voice?.muted ?? false,
+      deaf: voice?.deaf ?? false,
+      theirDeaf: voice?.peer.deaf ?? false,
       subs: this.subs.view(),
       parts: this.partsVersion,
     };
@@ -1113,6 +1118,8 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   theirFull: false,
   mic: null,
   muted: false,
+  deaf: false,
+  theirDeaf: false,
   subs: { file: null, offsetMs: 0, problem: null },
   parts: 0,
 });

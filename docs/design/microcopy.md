@@ -175,6 +175,10 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.muted | You’re muted. {name} can’t hear you until you press M. |
 | lobby.mute | Mute (M) |
 | lobby.unmute | Unmute (M) |
+| lobby.deafen | Deafen (D) |
+| lobby.undeafen | Undeafen (D) |
+| lobby.deaf | You’re deafened. You and {name} can’t hear each other until you press D. |
+| lobby.theirDeaf | {name} is deafened and can’t hear you right now. |
 | lobby.viewerHint | When you’re both ready, either of you can start. You can talk now. |
 | lobby.countdown | Starting in {n} |
 | lobby.startedBy | {name} started the movie (note, on the other laptop) |
@@ -307,6 +311,8 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | exit.ok | Exit for both |
 | ctl.mute | Mute your voice (M) |
 | ctl.unmute | Unmute your voice (M) |
+| ctl.deafen | Deafen: both voices off, the movie stays on (D) |
+| ctl.undeafen | Undeafen: voices back on (D) |
 | ctl.micBlocked | Microphone blocked. Show how to fix it |
 | ctl.subs | Subtitles and their timing |
 | ctl.timingLabel | Subtitles, and their timing for {name} and you |
@@ -319,6 +325,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | ctl.presence | Who is watching |
 | presence.talking | {name} is talking |
 | presence.muted | {name} is muted |
+| presence.deaf | {name} is deafened |
 | presence.reconnecting | {name} reconnecting |
 | presence.left | {name} left |
 | presence.asleep | {name} asleep |
@@ -378,6 +385,9 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | note.justAfter | {who} paused, just after you pressed play (and every pairing of play, pause and jump) |
 | note.muted | You muted. Press M to talk. |
 | note.unmuted | You’re talking again |
+| note.deaf | You deafened. Voices are off, the movie stays on. Press D to undo. |
+| note.undeaf | You hear {name} again, and {name} hears you |
+| note.undeafMuted | You hear {name} again. You’re still muted. |
 | note.back | {name} is back |
 | note.backMissed | {name} is back. They missed {duration}, so they’ve jumped to you. |
 | note.joined | {name} joined |
@@ -460,6 +470,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | help.seek | Back or ahead 10 s |
 | help.volume | Movie volume |
 | help.mute | Mute or unmute your voice |
+| help.deafen | Both voices off or on, movie stays on |
 | help.subs | Subtitles on or off |
 | help.timing | Subtitles earlier or later, for both |
 | help.chat | Chat |

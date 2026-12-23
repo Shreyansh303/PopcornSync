@@ -5,7 +5,7 @@ import { chatKeyAction, isTextField, type KeyLike } from '../../chat/keys.ts';
 import { subsKeyAction } from '../../subs/keys.ts';
 
 export type WatchKey =
-  | { do: 'play' | 'mute' | 'subs' | 'chat' | 'fullscreen' | 'help' }
+  | { do: 'play' | 'mute' | 'deafen' | 'subs' | 'chat' | 'fullscreen' | 'help' }
   | { do: 'seek'; delta: number }
   | { do: 'to'; where: 'start' | 'end' }
   | { do: 'volume'; delta: number }
@@ -57,6 +57,7 @@ export function watchKey(e: WatchKeyPress, at: KeyContext = {}): WatchKey | null
   if (seekBar && (k === 'PageUp' || k === 'PageDown')) return { do: 'seek', delta: k === 'PageDown' ? -PAGE_SEC : PAGE_SEC };
   if (seekBar && (k === 'Home' || k === 'End')) return e.repeat ? null : { do: 'to', where: k === 'Home' ? 'start' : 'end' };
   if (k === 'm') return e.repeat ? null : { do: 'mute' };
+  if (k === 'd') return e.repeat ? null : { do: 'deafen' };
   if (k === 'f') return e.repeat ? null : { do: 'fullscreen' };
 
   const subs = subsKeyAction(bracket ? { key: e.key, repeat: e.repeat, target: e.target } : e);

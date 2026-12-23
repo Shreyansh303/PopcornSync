@@ -283,6 +283,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     if (action.do === 'fullscreen') return toggleFull();
     if (action.do === 'volume') return setVolume((night.voice?.stats().volumes.movie ?? video?.volume ?? 1) + Math.sign(action.delta) * VOLUME_STEP);
     if (action.do === 'mute') return toggleMic();
+    if (action.do === 'deafen') return night.voice?.toggleDeaf();
     if (action.do === 'subs') return setPrefs({ on: !prefs.on });
     if (!controls) return;
     if (action.do === 'play') session()?.togglePlay();
@@ -346,8 +347,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const visible = shown && controls;
   const away: Chip['away'] = s.stage !== 'watching' ? undefined : now.solo || now.trouble === 'lost' ? 'left' : !s.linked || now.trouble === 'friend' ? 'reconnecting' : undefined;
   const chips: Chip[] = [
-    { seat: seats.me, name: seats.you, muted: voice.muted, speaking: voice.speaking.self, blocked: voice.mic === 'blocked' },
-    { seat: seats.them, name, muted: voice.peerMuted, speaking: voice.speaking.peer, away },
+    { seat: seats.me, name: seats.you, muted: voice.muted, deaf: voice.deaf, speaking: voice.speaking.self, blocked: voice.mic === 'blocked' },
+    { seat: seats.them, name, muted: voice.peerMuted, deaf: voice.peerDeaf, speaking: voice.speaking.peer, away },
   ];
   const control: Control = {
     playing: now.playing,
@@ -369,6 +370,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
       } else setVolume(loud.current || 1);
     },
     toggleMic,
+    deaf: voice.deaf,
+    toggleDeaf: () => night.voice?.toggleDeaf(),
     toggleSubs: () => setPrefs({ on: !prefs.on }),
     connection: () => night.connection(),
     openTiming,

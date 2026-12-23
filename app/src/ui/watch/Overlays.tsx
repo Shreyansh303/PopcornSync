@@ -51,6 +51,7 @@ export interface Chip {
   seat: 'a' | 'b';
   name: string;
   muted: boolean;
+  deaf: boolean;
   speaking: boolean;
   blocked?: boolean;
   /** They are not here: said instead of the rest. */
@@ -70,6 +71,7 @@ export function TopBar({ title, chips, onExit }: { title: string; chips: Chip[];
           <li key={c.seat} className={`presence__chip presence__chip--${c.seat}${c.speaking && !c.muted ? ' is-speaking' : ''}`}>
             <span className="presence__name">{c.name}</span>
             {c.blocked ? <><Icon name="warning" /><span className="sr-only">{t('ctl.micBlocked')}</span></>
+              : c.deaf ? <><Icon name="headphonesOff" /><span className="sr-only">{t('presence.deaf', { name: c.name })}</span></>
               : c.muted ? <><Icon name="micOff" /><span className="sr-only">{t('presence.muted', { name: c.name })}</span></>
               : c.speaking && <><Icon name="mic" /><span className="sr-only">{t('presence.talking', { name: c.name })}</span></>}
           </li>
@@ -124,8 +126,9 @@ const SHORTCUTS: [StringKey, string[]][] = [
   ['help.seek', ['←', '→']], ['help.history', ['H']],
   ['help.volume', ['↑', '↓']], ['help.fullscreen', ['F']],
   ['help.mute', ['M']], ['help.settings', ['S']],
-  ['help.subs', ['C']], ['help.list', ['?']],
-  ['help.timing', ['[', ']']], ['help.esc', ['Esc']],
+  ['help.deafen', ['D']], ['help.list', ['?']],
+  ['help.subs', ['C']], ['help.esc', ['Esc']],
+  ['help.timing', ['[', ']']],
 ];
 
 export function Help({ onClose }: { onClose: () => void }) {

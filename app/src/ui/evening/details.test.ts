@@ -26,7 +26,7 @@ function loaded(depth = 0): unknown {
 /** The same, answering with strings at the first level: every listed field holds a secret. */
 const strings = () => new Proxy({}, { get: (_t, p) => (typeof p === 'string' ? secret() : undefined) });
 
-const LOG_KEYS = ['n', 'count', 'attempt', 'inMs', 'open', 'total', 'relayed', 'muted', 'role', 'phase', 'family', 'side', 'state', 'code', 'where', 'reason', 'how',
+const LOG_KEYS = ['n', 'count', 'attempt', 'inMs', 'open', 'total', 'relayed', 'muted', 'deaf', 'role', 'phase', 'family', 'side', 'state', 'code', 'where', 'reason', 'how',
   'urls', 'room', 'peerId', 'message', 'text', 'chosen', 'error', 'event', 'type', 'priority', 'network', 'appId', '__proto__', 'constructor'];
 
 function everything(source: () => unknown): DetailsInput {

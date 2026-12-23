@@ -6,6 +6,8 @@
 //   the host, so the two offers do not cross.
 // - Mute sets track.enabled (silence is sent, nothing is renegotiated) and tells the other side with a
 //   `voice` state message.
+// - Deafen is mute and the other side's voice silenced here, in one; the movie is untouched. Ending it
+//   leaves this side muted only if it was before. Unmuting while deafened ends it too.
 // - The other side's track plays through its own output (an <audio> element in the browser), apart
 //   from the movie: voice volume and movie volume are separate, and the output device applies to both.
 // - The audio sender asks for high priority (bitrate share and DSCP) where the browser allows.
@@ -83,8 +85,10 @@ export interface VoiceStats {
   micFallback: boolean;
   /** What the browser applied to the microphone track. */
   processing: { echoCancellation: unknown; noiseSuppression: unknown; autoGainControl: unknown; echoModes: string[] } | null;
+  /** Nothing of this side's voice goes out: muted, or deafened. */
   muted: boolean;
-  peer: { mic: MicState | null; muted: boolean | null };
+  deaf: boolean;
+  peer: { mic: MicState | null; muted: boolean | null; deaf: boolean };
   speaking: { self: boolean; peer: boolean };
   levels: { self: number; peer: number };
   linked: boolean;
@@ -112,6 +116,8 @@ export interface VoiceEvents {
   change: void;
   /** This side muted or unmuted (for the note). */
   muted: boolean;
+  /** This side deafened itself or ended it (for the note). `muted`: still muted now. */
+  deaf: { deaf: boolean; muted: boolean };
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1);
@@ -120,6 +126,11 @@ export class VoiceSession {
   readonly events = new Emitter<VoiceEvents>();
   readonly monitor: VoiceHealthMonitor;
   muted = false;
+  deaf = false;
+  /** Muted when it was deafened: stays muted afterwards. */
+  private mutedBefore = false;
+  private outputMuted = false;
+  private peerDeaf = false;
   private peerMic: MicState | null = null;
   private peerMuted: boolean | null = null;
   private peerHealth: { msg: VoiceHealthMsg; at: number } | null = null;
@@ -219,17 +230,43 @@ export class VoiceSession {
   }
 
   setMuted(muted: boolean): void {
+    if (this.deaf) {
+      this.mutedBefore = muted;
+      if (!muted) this.setDeaf(false);
+      return;
+    }
     if (this.muted === muted) return;
+    this.applyMuted(muted);
+    this.room.log.push('voice-mute', { muted });
+    this.sendState();
+    this.events.emit('muted', muted);
+    this.changed();
+  }
+
+  /** Both voices off on this side, or back as they were. The movie's sound is not touched. */
+  setDeaf(deaf: boolean): void {
+    if (this.deaf === deaf) return;
+    if (deaf) this.mutedBefore = this.muted;
+    this.deaf = deaf;
+    this.applyMuted(deaf || this.mutedBefore);
+    this.output.setMuted(deaf || this.outputMuted);
+    this.room.log.push('voice-deaf', { deaf, muted: this.muted });
+    this.sendState();
+    this.events.emit('deaf', { deaf, muted: this.muted });
+    this.changed();
+  }
+
+  toggleDeaf(): void {
+    this.setDeaf(!this.deaf);
+  }
+
+  private applyMuted(muted: boolean): void {
     this.muted = muted;
     if (this.mic.track) this.mic.track.enabled = !muted;
     if (muted) {
       this.selfTalk.reset();
       this.levelSelf = 0;
     }
-    this.room.log.push('voice-mute', { muted });
-    this.sendState();
-    this.events.emit('muted', muted);
-    this.changed();
   }
 
   toggleMute(): void {
@@ -275,7 +312,8 @@ export class VoiceSession {
 
   /** Silences the other person's voice here (for checks), without touching the volume. */
   setOutputMuted(m: boolean): void {
-    this.output.setMuted(m);
+    this.outputMuted = m;
+    this.output.setMuted(m || this.deaf);
   }
 
   get devices(): DeviceInfo[] {
@@ -297,7 +335,8 @@ export class VoiceSession {
         ? { echoCancellation: this.mic.echoMode ?? settings.echoCancellation, noiseSuppression: settings.noiseSuppression, autoGainControl: settings.autoGainControl, echoModes: [...this.mic.echoModes] }
         : null,
       muted: this.muted,
-      peer: { mic: this.peerMic, muted: this.peerMuted },
+      deaf: this.deaf,
+      peer: { mic: this.peerMic, muted: this.peerMuted, deaf: this.peerDeaf },
       speaking: { self: this.selfTalk.speaking, peer: this.peerTalk.speaking },
       levels: { self: this.levelSelf, peer: this.levelPeer },
       linked: this.room.linked,
@@ -462,7 +501,7 @@ export class VoiceSession {
 
   private sendState(): void {
     if (this.disposed) return;
-    this.room.send({ t: VOICE_TYPE, k: 'state', muted: this.muted, mic: this.mic.state });
+    this.room.send({ t: VOICE_TYPE, k: 'state', muted: this.muted, mic: this.mic.state, deaf: this.deaf });
   }
 
   private onMessage(m: { t: string }): void {
@@ -470,7 +509,8 @@ export class VoiceSession {
     const msg = parseVoiceMessage(m);
     if (!msg) return;
     if (msg.k === 'state') {
-      const changed = msg.muted !== this.peerMuted || msg.mic !== this.peerMic;
+      const changed = msg.muted !== this.peerMuted || msg.mic !== this.peerMic || (msg.deaf ?? false) !== this.peerDeaf;
+      this.peerDeaf = msg.deaf ?? false;
       this.peerMuted = msg.muted;
       this.peerMic = msg.mic;
       if (msg.muted) this.peerTalk.reset();

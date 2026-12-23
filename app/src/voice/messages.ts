@@ -1,5 +1,6 @@
 // The `voice` extension message (control channel, JSON):
-//   state:  this side's microphone state and whether it is muted. Sent on every change, on every
+//   state:  this side's microphone state, whether it is muted, and whether it is deafened (muted and hearing no voice;
+//           left out by older versions of the page). Sent on every change, on every
 //           (re)connect and every few seconds; the latest one counts (the control channel is ordered,
 //           and a new link only carries messages sent after it came up). The other side shows "{name} is muted" from it, and
 //           never shows them talking while muted.
@@ -21,6 +22,7 @@ export interface VoiceStateMsg {
   k: 'state';
   muted: boolean;
   mic: MicState;
+  deaf?: boolean;
 }
 
 export interface VoiceHealthMsg {
@@ -51,7 +53,10 @@ export function parseVoiceMessage(m: unknown): VoiceMessage | null {
   if (r.k === 'state') {
     if (typeof r.muted !== 'boolean') return null;
     if (typeof r.mic !== 'string' || !MIC_STATES.includes(r.mic as MicState)) return null;
-    return { v: 1, t: VOICE_TYPE, k: 'state', muted: r.muted, mic: r.mic as MicState };
+    if (r.deaf !== undefined && typeof r.deaf !== 'boolean') return null;
+    const msg: VoiceStateMsg = { v: 1, t: VOICE_TYPE, k: 'state', muted: r.muted, mic: r.mic as MicState };
+    if (r.deaf !== undefined) msg.deaf = r.deaf;
+    return msg;
   }
   if (r.k === 'health') {
     if (!numOrNull(r.loss, 100) || !numOrNull(r.conceal, 100) || !numOrNull(r.jitter, 1e6) || !numOrNull(r.jb, 1e6)) return null;

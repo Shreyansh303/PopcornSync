@@ -9,7 +9,7 @@ import { PanelIcon } from '../panels/icons.tsx';
 import { Big, Brand, TicketName } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
-import { MicButton, pressMic } from '../screens/MicButton.tsx';
+import { DeafButton, MicButton, pressMic } from '../screens/MicButton.tsx';
 import { lengthText } from '../screens/Marquee.tsx';
 import { PanelButtons, SidePanel, usePanels } from '../screens/Panels.tsx';
 import type { SessionState } from '../session.ts';
@@ -53,6 +53,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
       const onControl = (e.target as Element).closest?.('button, a, input, select');
       if (e.key.toLowerCase() === 't' || (e.key === 'Enter' && !onControl)) keys.current();
       else if (e.key.toLowerCase() === 'm') pressMic(night);
+      else if (e.key.toLowerCase() === 'd') night.voice?.toggleDeaf();
       else return;
       e.preventDefault();
     };
@@ -93,6 +94,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
             {status}
           </span>
           <MicButton night={night} mic={s.mic} muted={s.muted} />
+          <DeafButton night={night} deaf={s.deaf} />
           {night.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={openChat}><Icon name="chat" /></button>}
           <PanelButtons />
         </header>

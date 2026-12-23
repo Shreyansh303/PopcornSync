@@ -14,7 +14,7 @@ import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
 import { keyErrorText } from './FirstRun.tsx';
 import { LobbyChat } from './LobbyChat.tsx';
-import { MicButton, pressMic } from './MicButton.tsx';
+import { DeafButton, MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
 import { PanelButtons, RoomsButton, usePanels } from './Panels.tsx';
@@ -106,7 +106,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   // A link being repaired is not someone who isn't online.
   const here = present || session.phase === 'reconnecting';
 
-  // M: mute or unmute. R: ready or not. Enter: Start once both are ready, else the chat box, like T. S, H, ?: the panels.
+  // M: mute or unmute. D: deafen or not. R: ready or not. Enter: Start once both are ready, else the chat box, like T. S, H, ?: the panels.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTextField(e.target)) return;
@@ -116,6 +116,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       if (key === 'Enter' && (e.target as Element).closest?.('button, a, input, select')) return;
       if (key === 'Enter' && night?.getSnapshot().start.allowed) start(night); // as the line under Start says, wherever the focus is
       else if (key === 'm') pressMic(night);
+      else if (key === 'd') night?.voice?.toggleDeaf();
       else if (key === 'r') setReady(night, !night?.getSnapshot().ready.you);
       else if (key === 't' || key === 'Enter') {
         // With the history open, its box is the chat box (T23).
@@ -175,6 +176,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           </span>
         )}
         <MicButton night={night} mic={s.mic} muted={s.muted} />
+        <DeafButton night={night} deaf={s.deaf} />
         {night?.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" /></button>}
         <PanelButtons />
       </header>
@@ -298,6 +300,12 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
   const readyButton = useRef<HTMLButtonElement>(null);
   const allowed = s.start.allowed;
   const getReady = s.role === 'viewer' && !s.ready.you;
+  /** Who can't be heard, when someone can't. */
+  const voices = !present ? null
+    : s.deaf ? t('lobby.deaf', { name })
+    : s.theirDeaf ? t('lobby.theirDeaf', { name })
+    : s.mic === 'on' && s.muted ? t('lobby.muted', { name })
+    : null;
 
   // C3: both ready, Start has the focus.
   useLayoutEffect(() => {
@@ -317,7 +325,7 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
     const can = s.synced && s.movie !== null && s.canPlay.you !== false;
     return (
       <div className="lobby-actions">
-        <p className="why">{present && s.mic === 'on' && s.muted ? t('lobby.muted', { name }) : t('lobby.viewerHint')}</p>
+        <p className="why">{voices ?? t('lobby.viewerHint')}</p>
         <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => setReady(night, true)}>
           <Icon name="check" /><Big>{t('lobby.ready')}</Big>
         </button>
@@ -326,7 +334,7 @@ function Actions({ night, snapshot: s, name, present }: { night: Night | null; s
       </div>
     );
   }
-  const why = present && s.mic === 'on' && s.muted ? t('lobby.muted', { name })
+  const why = voices !== null ? voices
     : allowed ? t(s.resume === null ? 'lobby.startHint' : 'lobby.carryHint', { name })
     : present && s.mic === 'on' && s.role === 'host' ? t('lobby.talkNow', { name })
     : s.role === 'viewer' ? t('lobby.viewerHint')

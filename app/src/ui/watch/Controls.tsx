@@ -97,6 +97,8 @@ export interface Control {
   setVolume(v: number): void;
   toggleVolume(): void;
   toggleMic(): void;
+  deaf: boolean;
+  toggleDeaf(): void;
   toggleSubs(): void;
   connection(): ConnectionNow;
   openTiming(keyboard: boolean): void;
@@ -151,6 +153,7 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
             // Given back after a drag, or the arrows would turn the volume instead of seeking.
             onPointerUp={(e) => (e.currentTarget.closest('.player') as HTMLElement | null)?.focus()} />
           {icon(micLabel, c.mic === 'on' ? 'mic' : 'micOff', c.toggleMic, { pressed: c.mic === 'muted', alert: c.mic === 'blocked' })}
+          {icon(t(c.deaf ? 'ctl.undeafen' : 'ctl.deafen'), c.deaf ? 'headphonesOff' : 'headphones', c.toggleDeaf, { pressed: c.deaf })}
           <div className="controls__spacer" />
           <button type="button" className={c.subsOn ? 'icon-btn' : 'icon-btn is-off'} data-timing="open" aria-expanded={false} aria-label={t('ctl.subs')} title={t('ctl.subs')}
             onClick={(e) => c.openTiming(e.detail === 0)}><Icon name="cc" /></button>
