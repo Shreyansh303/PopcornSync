@@ -383,6 +383,7 @@ async function links() {
   await page.evaluate(() => localStorage.setItem('popcornsync.room', '{"v":1,"key":"nope"}'));
   await page.reload();
   check('with a broken saved record the list still has the room', (await shows(page, 'your rooms')) && (await page.locator('.door').count()) === 2);
+  await page.locator('.door__go').first().focus();
   await page.getByRole('button', { name: /^Remove the room/ }).click();
   await page.getByRole('button', { name: 'Remove it' }).click();
   check('with the last room removed it starts anew', await shows(page, 'a room for two'));
