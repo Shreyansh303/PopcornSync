@@ -13,7 +13,8 @@ export function noteText(n: SubsNote, peerName: string): string {
   if (n.kind === 'reset') return `${who} reset the subtitle timing`;
   if (n.kind === 'added') {
     const language = languageName(n.language);
-    return language ? `${who} added subtitles: ${language}` : `${who} added subtitles`;
+    const did = n.instead ? 'changed' : 'added';
+    return language ? `${who} ${did} subtitles: ${language}` : `${who} ${did} ${n.instead ? 'the ' : ''}subtitles`;
   }
   return `${who} moved subtitles ${(Math.abs(n.ms) / 1000).toFixed(1)} s ${n.ms < 0 ? 'earlier' : 'later'}`;
 }

@@ -171,7 +171,7 @@ async function sharing() {
   });
   await panel(bo).locator('input[type=file]').setInputFiles({ name: 'Film.fr.srt', mimeType: 'text/plain', buffer: Buffer.from(TWO) });
   check('the viewer changes the file for both', (await shows(ann, 2, 'Bonjour')) && (await shows(bo, 2, 'Bonjour')), await state(ann));
-  check('with a note over there', await until(async () => ann.evaluate(() => window.__notes.includes('Bo added subtitles: French'))), await ann.evaluate(() => [...new Set(window.__notes)]));
+  check('with a note over there', await until(async () => ann.evaluate(() => window.__notes.includes('Bo changed subtitles: French'))), await ann.evaluate(() => [...new Set(window.__notes)]));
 
   // Timing from both sides; keys.
   await sleep(2600);

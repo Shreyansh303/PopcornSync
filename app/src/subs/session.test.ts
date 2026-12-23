@@ -42,7 +42,7 @@ describe('sharing', () => {
     await clock.run(2000);
     same(host, viewer);
     expect(text(host, 2)).toBe('Bonjour');
-    expect(host.notes.at(-1)).toEqual({ who: 'peer', kind: 'added', language: 'fr' });
+    expect(host.notes.at(-1)).toEqual({ who: 'peer', kind: 'added', language: 'fr', instead: true });
   });
 
   it('timing and removal apply to both; positive is later', async () => {

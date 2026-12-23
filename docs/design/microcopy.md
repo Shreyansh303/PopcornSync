@@ -424,7 +424,12 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 |---|---|
 | timing.title | Subtitles |
 | timing.show | Show subtitles on this laptop (C) |
-| timing.none | No subtitles yet. Add a file in Settings (S). |
+| timing.none | No subtitles yet |
+| subs.files | Subtitles for {name} and you |
+| subs.add | Add subtitles (.srt) |
+| subs.another | Add another (.srt) |
+| subs.use | Use |
+| subs.dropHere | Drop subtitles to use them |
 | timing.label | Timing |
 | timing.back | Back to the controls |
 | timing.earlier | Show subtitles earlier, [ |
@@ -452,6 +457,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | note.subsTiming | {who} moved subtitles {n} s later / earlier |
 | note.subsReset | {who} reset the subtitle timing |
 | note.subsAdded | {who} added subtitles: {language} |
+| note.subsChanged | {who} changed subtitles: {language} |
 | note.subsRemoved | {who} removed the subtitles |
 | note.justAfter | {who} paused, just after you pressed play (and every pairing of play, pause and jump) |
 | note.muted | You muted. Press M to talk. |
@@ -592,7 +598,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.subsFile | Subtitles file, shared with {name} |
 | settings.subsAddedBy | Added by {who}. {other}’s laptop got a copy. |
 | settings.subsAdd | Add a subtitles file (.srt) |
-| settings.subsChange | Change |
+| settings.subsUse | Use {file} |
 | settings.subsRemove | Remove |
 | settings.subsTiming | Timing, shared with {name} |
 | settings.subsTimingHint | Showing {n} s later than the file says. [ and ] change it during the movie. |

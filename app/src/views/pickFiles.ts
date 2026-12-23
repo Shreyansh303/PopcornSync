@@ -12,7 +12,7 @@ export const fromFileList = (list: Iterable<File>): Picked[] =>
  * A .srt's bytes; one byte past the limit is enough to be told it is too big. A file that cannot be read
  * (moved, not allowed) comes back empty, so it is refused as unreadable.
  */
-export const srtBytes = (file: File): Promise<Uint8Array<ArrayBuffer>> =>
+export const srtBytes = (file: Blob): Promise<Uint8Array<ArrayBuffer>> =>
   file.slice(0, MAX_SRT_BYTES + 1).arrayBuffer().then((b) => new Uint8Array(b), () => new Uint8Array());
 
 export const canPickFolder = (): boolean => typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';

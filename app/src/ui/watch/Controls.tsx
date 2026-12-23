@@ -1,12 +1,13 @@
 // The control bar (D1) and the subtitles bar it turns into (D10), with the seek bar.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { STEP_MS } from '../../subs/keys.ts';
-import type { SubsSession } from '../../subs/session.ts';
+import type { SubsSession, SubsView } from '../../subs/session.ts';
 import { formatTime } from '../../sync/notes.ts';
 import { Icon } from '../icons.tsx';
 import { PanelButtons } from '../screens/Panels.tsx';
 import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
+import { SubsFiles } from './SubsFiles.tsx';
 import { Connection } from './Connection.tsx';
 import { mergeRanges, type ConnectionNow } from './model.ts';
 
@@ -93,6 +94,9 @@ export interface Control {
   helpOpen: boolean;
   full: boolean;
   timing: boolean;
+  subs: SubsView;
+  useSubs(id: string): void;
+  addSubs(): void;
   play(): void;
   setVolume(v: number): void;
   toggleVolume(): void;
@@ -137,12 +141,13 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
   return (
     <>
       <SeekBar source={seek} duration={duration} />
+      {c.timing && <SubsFiles subs={c.subs} name={name} onUse={c.useSubs} onAdd={c.addSubs} />}
       {c.timing ? (
         <div className="controls__row timing-row" role="group" aria-label={t('ctl.timingLabel', { name })}>
           <button type="button" className="icon-btn" data-timing="back" aria-label={t('timing.back')} title={t('timing.back')} onClick={(e) => c.closeTiming(e.detail === 0)}><Icon name="back" /></button>
           <span className="timing-row__label mq">{t('timing.title')}</span>
           <button type="button" className="switch" role="switch" aria-checked={c.subsOn} aria-label={t('timing.show')} title={t('timing.show')} onClick={c.toggleSubs} />
-          {c.offsetMs === null ? <span className="timing-row__none">{t('timing.none')}</span> : (
+          {c.offsetMs === null ? (!c.subs.file && <span className="timing-row__none">{t('timing.none')}</span>) : (
             <>
               <span className="timing-row__of">{t('timing.label')}</span>
               {icon(t('timing.earlier'), 'minus', () => subs.nudge(-STEP_MS))}

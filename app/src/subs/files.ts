@@ -10,10 +10,13 @@ export interface Picked<F = File> {
 
 const MOVIE_RE = /\.(mkv|mp4|m4v|mov|webm|avi|divx|wmv|asf|mpg|mpeg|vob|ts|m2ts|mts|flv|ogv|3gp)$/i;
 const SRT_RE = /\.srt$/i;
+/** Subtitles, .srt or not: never looked into as a movie. */
+const SUBS_RE = /\.(srt|vtt|ass|ssa|sub|idx|sup|smi|ttml)$/i;
 const SUBS_DIR_RE = /^(subs|subtitles)$/i;
 
 export const isMovieName = (name: string): boolean => MOVIE_RE.test(name);
 export const isSrtName = (name: string): boolean => SRT_RE.test(name);
+export const isSubsName = (name: string): boolean => SUBS_RE.test(name);
 export const isSubsDir = (name: string): boolean => SUBS_DIR_RE.test(name);
 
 export const moviesIn = <F>(files: Picked<F>[]): Picked<F>[] => files.filter((f) => isMovieName(f.name)).sort((a, b) => a.name.localeCompare(b.name));
@@ -59,6 +62,16 @@ export function findSubtitle<F>(movie: Picked<F>, files: Picked<F>[], language =
   return srts.length === 1 && moviesIn(files.filter((f) => f.dir === movie.dir)).length <= 1 ? srts[0]! : null;
 }
 
+/** Of files chosen together for a movie already open: the language in use, then this person's, English, the first. */
+export function bestOf<T extends { language: string | null }>(files: T[], inUse: string | null, language: string): T | null {
+  const wanted = [inUse, language, 'en'].filter((l) => l !== null).map((l) => l.slice(0, 2).toLowerCase());
+  for (const w of wanted) {
+    const hit = files.find((f) => f.language?.slice(0, 2) === w);
+    if (hit) return hit;
+  }
+  return files[0] ?? null;
+}
+
 const THREE_LETTER: Record<string, string> = {
   eng: 'en', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh',
   hin: 'hi', ara: 'ar', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl', tur: 'tr', gre: 'el', ell: 'el', heb: 'he',
@@ -79,6 +92,18 @@ export function languageName(code: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+const NAME_LETTERS = 26;
+/** What to call each file in a list: its language, or the end of its name when that says nothing or is not the only one. */
+export function fileLabels(files: { name: string; language: string | null }[]): string[] {
+  const languages = files.map((f) => languageName(f.language));
+  return files.map((f, i) => {
+    const language = languages[i]!;
+    if (language && languages.indexOf(language) === languages.lastIndexOf(language)) return language;
+    const letters = [...f.name.replace(SRT_RE, '')];
+    return letters.length > NAME_LETTERS ? `…${letters.slice(1 - NAME_LETTERS).join('').replace(/^[\s._-]+/, '')}` : letters.join('');
+  });
 }
 
 /** "en", "eng", "english", "pt-br" -> the code; null when unknown. */

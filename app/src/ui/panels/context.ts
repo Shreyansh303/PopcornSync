@@ -24,6 +24,8 @@ export interface PanelData {
   /** A new room in the place of this one, for the person of this name: the old link stops working. */
   onRenewLink: (name: string) => void;
   onRename: (name: string) => void;
+  /** Opens the file window for subtitles. */
+  pickSubs: () => void;
 }
 
 export interface PanelStore {

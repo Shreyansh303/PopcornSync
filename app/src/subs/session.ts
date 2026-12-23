@@ -2,6 +2,9 @@
 // across in acknowledged pages. Everything is in memory: nothing about subtitles is stored.
 // See app/README.md, "Subtitles".
 //
+// Each laptop keeps the last few files of this movie with their timing, so that switching back needs no
+// choosing and, when both have the file, no sending. Which one is in use is shared; the list is not.
+//
 // Order of changes: each register (file, timing) carries a counter and its author's id. A change by hand
 // counts max(previous + 1, now in ms), so it beats everything seen before and, between changes made
 // apart, the later one wins. A file found beside the movie counts from 1, so it never beats a change by
@@ -9,7 +12,7 @@
 import { Emitter, every, randomId, realClock, type Clock } from '../net/channel.ts';
 import { sha256Hex, type Role } from '../net/protocol.ts';
 import type { RoomEvents } from '../net/room.ts';
-import { languageOf } from './files.ts';
+import { bestOf, isSrtName, languageOf } from './files.ts';
 import {
   fromBase64,
   MAX_FILE_NAME,
@@ -35,6 +38,9 @@ export const SEND_AFTER_MS = 400;
 export const MAX_ATTEMPTS = 3;
 /** Counters below this are files found beside the movie. */
 const FOUND_REVS = 1000;
+/** Files kept for this movie, the one in use included. */
+export const MAX_KEPT = 5;
+export const NOT_SRT = 'Only .srt files work as subtitles.';
 export const LOST = 'Neither laptop has the subtitles file any more. Add the file again.';
 export const ARRIVED_BROKEN = 'The subtitles didn’t arrive intact. Add the file again.';
 
@@ -52,7 +58,8 @@ export interface SubsSessionOptions {
 }
 
 export type SubsNote =
-  | { who: 'you' | 'peer'; kind: 'added'; language: string | null }
+  /** `instead`: there were others before. */
+  | { who: 'you' | 'peer'; kind: 'added'; language: string | null; instead?: boolean }
   | { who: 'you' | 'peer'; kind: 'removed' }
   | { who: 'you' | 'peer'; kind: 'reset' }
   | { who: 'you' | 'peer'; kind: 'timing'; ms: number };
@@ -72,6 +79,8 @@ export interface SubsView {
     size: number;
   } | null;
   offsetMs: number;
+  /** The files of this movie kept on this laptop, the last added first. */
+  files: { id: string; name: string; language: string | null; inUse: boolean }[];
   problem: string | null;
 }
 
@@ -89,6 +98,8 @@ interface Content {
   cues: CueIndex;
   name: string;
   language: string | null;
+  /** Its timing when it was last in use. */
+  offsetMs: number;
 }
 
 export class SubsSession {
@@ -105,6 +116,9 @@ export class SubsSession {
   private content: Content | null = null;
   /** The file found beside this laptop's movie: kept, so it can be sent after a reload of either side. */
   private foundContent: Content | null = null;
+  private kept: Content[] = [];
+  /** Shown while the bytes of the ones chosen instead are still coming. */
+  private until: { content: Content; offsetMs: number } | null = null;
   private problem: string | null = null;
   // Against the other side.
   private peerHeard = false;
@@ -173,8 +187,9 @@ export class SubsSession {
 
   private reset(): void {
     this.state = { movie: null, file: null, time: null };
-    this.content = null;
+    this.content = this.until = null;
     this.foundContent = null;
+    this.kept = [];
     this.partial = null;
     this.problem = null;
     this.ownMovie = null;
@@ -194,7 +209,8 @@ export class SubsSession {
     if (before !== null) {
       this.cancelSend();
       this.state.file = this.state.time = null;
-      this.content = this.partial = null;
+      this.content = this.partial = this.until = null;
+      this.kept = [];
       this.problem = null;
     }
     this.sendState(false);
@@ -204,6 +220,93 @@ export class SubsSession {
   /** A file chosen by hand. Resolves to false (and says why in view().problem) when it cannot be used. */
   add(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
     return this.take(name, bytes, false);
+  }
+
+  /** Several at once: all are kept, and the one that fits best is used (the language in use, then this person's). */
+  async addAll(files: { name: string; bytes: Uint8Array<ArrayBuffer> }[], language = 'en'): Promise<boolean> {
+    const pick = ++this.picks;
+    const movie = this.ownMovie;
+    const good: Content[] = [];
+    let problem: string | null = null;
+    for (const f of files.slice(0, MAX_KEPT * 4)) {
+      const read = await this.read(f.name, f.bytes);
+      if (typeof read === 'string') problem ??= read;
+      else if (!good.some((c) => c.id === read.id)) good.push(read);
+    }
+    if (pick !== this.picks || movie !== this.ownMovie) return false;
+    const best = bestOf(good, this.state.file?.id ? this.state.file.language : null, language);
+    // The best one last: it is the last to be forgotten.
+    for (const c of good) if (c !== best) this.keep(c);
+    this.problem = best ? null : problem;
+    if (best) this.use(this.keep(best));
+    else this.changed();
+    return best !== null;
+  }
+
+  /** One of view().files, for both. */
+  choose(id: string): void {
+    const content = this.kept.find((c) => c.id === id);
+    if (!content || this.state.file?.id === id) return;
+    this.picks++;
+    this.problem = null;
+    this.use(content);
+  }
+
+  /** Files that are no .srt were chosen or dropped. */
+  refuse(): void {
+    this.problem = NOT_SRT;
+    this.changed();
+  }
+
+  /** What went wrong has been read. */
+  clearProblem(): void {
+    if (this.problem === null || this.problem === ARRIVED_BROKEN) return;
+    this.problem = null;
+    this.changed();
+  }
+
+  /** Reads a file; a string says what is wrong with it. */
+  private async read(rawName: string, bytes: Uint8Array<ArrayBuffer>): Promise<Content | string> {
+    if (!isSrtName(rawName)) return NOT_SRT;
+    const parsed = readSrt(bytes);
+    if (!parsed.ok) return SRT_PROBLEMS[parsed.problem];
+    const name = rawName.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(-MAX_FILE_NAME);
+    return { id: await sha256Hex(bytes), bytes, cues: new CueIndex(parsed.cues), name, language: languageOf(name), offsetMs: 0 };
+  }
+
+  /** On top of the list. The same file again is the one already there, under its new name. */
+  private keep(content: Content): Content {
+    const same = this.kept.find((c) => c.id === content.id);
+    const one = same ? Object.assign(same, { name: content.name, language: content.language }) : content;
+    this.kept = [one, ...this.kept.filter((c) => c !== one)];
+    while (this.kept.length > MAX_KEPT) {
+      const at = this.kept.findLastIndex((c) => c !== one && c.id !== this.state.file?.id);
+      this.kept.splice(at, 1);
+    }
+    return one;
+  }
+
+  /** Remembers the timing of the one in use, before another takes its place. */
+  private leave(): void {
+    const id = this.state.file?.id;
+    const old = this.kept.find((c) => c.id === id);
+    if (old) old.offsetMs = this.offsetMs;
+  }
+
+  /** Makes a kept file the shared one, with the timing it had. */
+  private use(content: Content): void {
+    const current = this.state.file;
+    this.leave();
+    this.cancelSend();
+    const { id, name, language, bytes, offsetMs } = content;
+    const instead = Boolean(current?.id) && current!.id !== id;
+    this.state.file = { rev: this.nextRev(current), by: this.self, id, name, language, size: bytes.length, from: this.role };
+    if (this.offsetMs !== offsetMs) this.state.time = { rev: this.nextRev(this.state.time), by: this.self, ms: offsetMs, of: id, reset: false, from: this.role };
+    this.content = content;
+    this.partial = this.until = null;
+    this.events.emit('note', { who: 'you', kind: 'added', language, ...(instead ? { instead } : {}) });
+    this.sendState(false);
+    this.changed();
   }
 
   /**
@@ -217,28 +320,28 @@ export class SubsSession {
   private async take(rawName: string, bytes: Uint8Array<ArrayBuffer>, found: boolean): Promise<boolean> {
     const pick = ++this.picks;
     const movie = this.ownMovie;
-    const parsed = readSrt(bytes);
-    if (!parsed.ok) {
-      this.problem = SRT_PROBLEMS[parsed.problem];
+    const read = await this.read(rawName, bytes);
+    if (pick !== this.picks || movie !== this.ownMovie) return false;
+    if (typeof read === 'string') {
+      this.problem = read;
       this.changed();
       return false;
     }
-    const id = await sha256Hex(bytes);
-    if (pick !== this.picks || movie !== this.ownMovie) return false;
-    const name = rawName.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(-MAX_FILE_NAME);
-    const language = languageOf(name);
-    const content = { id, bytes, cues: new CueIndex(parsed.cues), name, language };
     this.problem = null;
-    if (found) this.foundContent = content;
+    const content = this.keep(read);
+    if (!found) {
+      this.use(content);
+      return true;
+    }
+    const { id, name, language } = content;
+    this.foundContent = content;
     const current = this.state.file;
-    if (!found || !current || current.rev < FOUND_REVS) {
-      if (found && current?.id === id) this.content = content;
+    if (!current || current.rev < FOUND_REVS) {
+      if (current?.id === id) this.content = content;
       else {
-        const rev = found ? (current?.rev ?? 0) + 1 : this.nextRev(current);
-        this.state.file = { rev, by: this.self, id, name, language, size: bytes.length, from: this.role };
+        this.state.file = { rev: (current?.rev ?? 0) + 1, by: this.self, id, name, language, size: bytes.length, from: this.role };
         this.content = content;
-        this.partial = null;
-        if (!found) this.events.emit('note', { who: 'you', kind: 'added', language });
+        this.partial = this.until = null;
       }
     } else if (current.id === id) this.content = content;
     // The shared file was lost on both laptops (both reloaded mid-way): this one takes over.
@@ -252,9 +355,10 @@ export class SubsSession {
     const current = this.state.file;
     if (!current?.id) return;
     this.picks++;
+    this.leave();
     this.cancelSend();
     this.state.file = { rev: this.nextRev(current), by: this.self, id: null, name: '', language: null, size: 0, from: this.role };
-    this.content = this.partial = null;
+    this.content = this.partial = this.until = null;
     this.problem = null;
     this.events.emit('note', { who: 'you', kind: 'removed' });
     this.sendState(false);
@@ -331,9 +435,11 @@ export class SubsSession {
 
   /** The cues to show at a movie time, in seconds, with the shared timing applied. */
   cuesAt(movieSec: number): Cue[] {
-    const c = this.held();
+    const held = this.held();
+    const c = held ?? this.until?.content;
+    const offset = held ? this.offsetMs : (this.until?.offsetMs ?? 0);
     // Rounded to the millisecond, so a cue boundary is not missed by a float's last digit.
-    return c ? c.cues.at(Math.round(movieSec * 1000 - this.offsetMs) / 1000) : [];
+    return c ? c.cues.at(Math.round(movieSec * 1000 - offset) / 1000) : [];
   }
 
   private held(): Content | null {
@@ -363,6 +469,7 @@ export class SubsSession {
           }
         : null,
       offsetMs: this.offsetMs,
+      files: this.kept.map((c) => ({ id: c.id, name: c.name, language: c.language, inUse: c.id === f?.id })),
       problem: this.problem ?? (f?.id && !held && this.room?.linked && this.peerHeard && this.peerHolds !== f.id ? LOST : null),
     };
   }
@@ -426,13 +533,15 @@ export class SubsSession {
       this.sendState(false); // the host's movie counts: they take this
       return;
     }
-    const before = { id: mine.file?.id ?? null, ms: this.offsetMs };
+    const before = { id: mine.file?.id ?? null, ms: this.offsetMs, content: this.held() };
+    this.leave();
     let fileNews: FileReg | null = null;
     let timeNews: TimeReg | null = null;
     if (otherMovie) {
       this.cancelSend();
       this.state = { movie: w.movie, file: w.file, time: w.time };
-      this.content = this.partial = null;
+      this.content = this.partial = this.until = null;
+      this.kept = [];
       this.problem = null;
     } else {
       mine.movie ??= w.movie;
@@ -445,12 +554,15 @@ export class SubsSession {
       this.asked = null;
       this.attempts = 0;
       this.problem = null;
-      if (this.content?.id !== id) this.content = id !== null && this.foundContent?.id === id ? this.foundContent : null;
+      if (this.content?.id !== id) this.content = id === null ? null : ([...this.kept, this.foundContent].find((c) => c?.id === id) ?? null);
+      // Theirs take a moment to come over: the ones from before stay until then.
+      if (id === null || this.content || otherMovie) this.until = null;
+      else if (before.content) this.until = { content: before.content, offsetMs: before.ms };
       if (this.partial?.id !== id) this.partial = null;
     }
     if (!first && fileNews && id !== before.id) {
       const who = fileNews.from === this.role ? 'you' : 'peer';
-      this.events.emit('note', id === null ? { who, kind: 'removed' } : { who, kind: 'added', language: fileNews.language });
+      this.events.emit('note', id === null ? { who, kind: 'removed' } : { who, kind: 'added', language: fileNews.language, ...(before.id !== null ? { instead: true } : {}) });
     } else if (!first && timeNews && id === before.id && this.offsetMs !== before.ms) {
       const who = timeNews.from === this.role ? 'you' : 'peer';
       this.events.emit('note', timeNews.reset ? { who, kind: 'reset' } : { who, kind: 'timing', ms: this.offsetMs - before.ms });
@@ -468,10 +580,10 @@ export class SubsSession {
   private useFound(): void {
     const found = this.foundContent;
     if (this.role !== 'host' || !found || !this.state.file) return;
-    const { id, name, language, bytes } = found;
+    const { id, name, language, bytes } = this.keep(found);
     this.state.file = { rev: this.nextRev(this.state.file), by: this.self, id, name, language, size: bytes.length, from: this.role };
     this.content = found;
-    this.partial = null;
+    this.partial = this.until = null;
     this.sendState(false);
   }
 
@@ -487,7 +599,7 @@ export class SubsSession {
   }
 
   private onGet(id: string, from: number): void {
-    const c = this.held()?.id === id ? this.held() : this.foundContent?.id === id ? this.foundContent : null;
+    const c = this.kept.find((k) => k.id === id) ?? (this.foundContent?.id === id ? this.foundContent : null);
     if (!c || from >= c.bytes.length) {
       this.wire({ k: 'none', id });
       return;
@@ -520,8 +632,8 @@ export class SubsSession {
     const parsed = hash === id ? readSrt(p.bytes) : null;
     if (!parsed?.ok) return this.broken();
     const reg = this.state.file!;
-    this.content = { id, bytes: p.bytes, cues: new CueIndex(parsed.cues), name: reg.name, language: reg.language };
-    this.partial = null;
+    this.content = this.keep({ id, bytes: p.bytes, cues: new CueIndex(parsed.cues), name: reg.name, language: reg.language, offsetMs: this.offsetMs });
+    this.partial = this.until = null;
     this.sendState(false); // the bytes can now be had here too
     this.changed();
   }

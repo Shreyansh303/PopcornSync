@@ -113,7 +113,7 @@ const watchErrors = (page, who) => {
 };
 
 /** Ann makes a room and chooses the movie, Bo joins and is ready, Ann starts: both watching. */
-async function watching({ names = ['Ann', 'Bo'], boInit, ...options } = {}) {
+async function watching({ names = ['Ann', 'Bo'], boInit, bare = false, ...options } = {}) {
   const browser = await chrome();
   const ann = await laptop(browser, 'Ann', options);
   const bo = await laptop(browser, 'Bo', options);
@@ -129,8 +129,8 @@ async function watching({ names = ['Ann', 'Bo'], boInit, ...options } = {}) {
   await until(async () => (await night(ann))?.synced, 40_000);
   if (!(await ann.locator('.lobby').count())) await ann.goto(app);
   if (!(await is(ann, (s) => s.synced, 40_000)) || !(await is(bo, (s) => s.synced, 40_000))) throw new Error('the two never linked');
-  await ann.locator('.movie-input').setInputFiles([films.one, films.subs]);
-  await is(bo, (s) => s.canPlay.you === true && s.subs.file?.ready);
+  await ann.locator('.movie-input').setInputFiles(bare ? [films.one] : [films.one, films.subs]);
+  await is(bo, (s) => s.canPlay.you === true && (bare || s.subs.file?.ready));
   await bo.keyboard.press('r');
   await is(ann, (s) => s.start.allowed);
   await ann.evaluate(() => document.activeElement?.blur());
@@ -962,11 +962,146 @@ async function chatting() {
   check('and can be read', (await chatPlace(bo)).lines === 1 && (await chatPlace(bo)).onPicture.length === 0, await chatPlace(bo));
 }
 
+/** Subtitles while the movie plays: adding, adding others, switching back, bad files, a drop. */
+async function subtitles() {
+  const { ann, bo } = await watching({ bare: true });
+  const cues = (words) => `1\n00:00:00,000 --> 00:20:00,000\n${words}\n`;
+  const srt = (name, words = name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(cues(words)) });
+  const line = (p) => p.locator('.subtitle').innerText({ timeout: 200 }).catch(() => '');
+  const shows = (p, words, ms = 8000) => until(async () => (await line(p)) === words, ms);
+  const open = (p) => p.locator('[data-timing="open"]').evaluate((b) => b.click());
+  const names = (p) => p.locator('.subs-file').allInnerTexts();
+  const inUse = (p) => p.locator('.subs-file[aria-pressed="true"]').allInnerTexts();
+  /** Presses the button that opens the file window, and answers it. */
+  const add = async (p, files, { press = (b) => b.click(), meanwhile } = {}) => {
+    const chooser = p.waitForEvent('filechooser');
+    await press(p.locator('.subs-files__add'));
+    const window_ = await chooser;
+    await meanwhile?.();
+    await window_.setFiles(files);
+  };
+  const drop = (p, files) => p.evaluate((list) => {
+    const data = new DataTransfer();
+    for (const [name, words] of list) data.items.add(new File([words], name));
+    const at = (type) => document.querySelector('.player').dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+    at('dragover');
+    return new Promise((done) => setTimeout(() => {
+      const said = document.querySelector('.player .drop-over')?.textContent ?? '';
+      at('drop');
+      done(said);
+    }, 200));
+  }, files);
+
+  check('no subtitles: nothing on the picture', (await line(ann)) === '');
+  await ann.keyboard.press('c'); // off on this laptop
+  await bo.keyboard.press('c');
+  await ann.locator('[data-timing="open"]').focus();
+  await ann.keyboard.press('Enter');
+  check('without subtitles the bar offers to add some', (await ann.locator('.timing-row').innerText()).includes('No subtitles yet') && (await ann.locator('.subs-files__add').innerText()) === 'Add subtitles (.srt)');
+  await shot(ann, 'S1-none');
+
+  // Full screen: Chrome leaves it for the file window, then it comes back.
+  await ann.evaluate(() => document.querySelector('.player').requestFullscreen().catch(() => {}));
+  await until(() => full(ann), 3000);
+  await ann.locator('.subs-files__add').focus();
+  await add(ann, [srt('The.Quiet.Orchard.2019.en.srt', 'We should have left')], {
+    press: () => ann.keyboard.press('Enter'),
+    meanwhile: async () => {
+      check('the movie goes on while a file is chosen', (await moving(ann, true, 1000)) && (await moving(bo, true, 1000)));
+      await sleep(3500);
+      check('and the bar stays', await controlsShown(ann));
+      await ann.evaluate(() => document.exitFullscreen());
+      await until(async () => !(await full(ann)), 2000);
+    },
+  });
+  check('added during the movie: at once here, turned on', await shows(ann, 'We should have left'), await line(ann));
+  check('full screen again', await until(() => full(ann), 3000));
+  check('the focus still on the button', (await focusIs(ann, 'Add another (.srt)')) === true, await focus(ann));
+  check('the other’s own switch stays off', (await is(bo, (s) => s.subs.file?.ready, 8000)) && (await line(bo)) === '');
+  await bo.keyboard.press('c');
+  check('and turned on there, the same line', await shows(bo, 'We should have left'));
+  check('the other hears who added them', await until(async () => (await night(bo)).subs.file.from === 'peer', 2000));
+
+  // Another one from the other laptop, while paused.
+  await ann.keyboard.press(']');
+  await is(bo, (s) => s.subs.offsetMs === 100, 4000);
+  await bo.evaluate(() => window.popcornSync && document.querySelector('.player').focus());
+  await bo.keyboard.press(' ');
+  await plays(ann, false);
+  await open(bo);
+  await add(bo, [srt('The.Quiet.Orchard.2019.hi.srt', 'Hume nikal jaana tha')]);
+  check('changed by the other, while paused: both see the new line at once', (await shows(bo, 'Hume nikal jaana tha')) && (await shows(ann, 'Hume nikal jaana tha')), [await line(ann), await line(bo)]);
+  check('with a note', await note(ann, 'Bo changed subtitles: Hindi'), await ann.locator('.layer-notes').innerText());
+  check('both list both, the one in use marked', (await until(async () => (await names(ann)).join() === 'Hindi,English', 3000)) && (await names(bo)).join() === 'Hindi,English' && (await inUse(ann)).join() === 'Hindi' && (await ann.locator('.subs-file[aria-pressed="true"] .icon').count()) === 1, [await names(ann), await names(bo)]);
+  check('its timing starts at zero', (await night(ann)).subs.offsetMs === 0);
+  await ann.locator('.subs-file', { hasText: 'English' }).click();
+  check('one press goes back, for both, with the timing it had', (await shows(ann, 'We should have left')) && (await shows(bo, 'We should have left')) && (await is(bo, (s) => s.subs.offsetMs === 100, 3000)));
+
+  // What cannot be used is said, and changes nothing.
+  for (const [files, words, what] of [
+    [[{ name: 'x.srt', mimeType: 'text/plain', buffer: Buffer.alloc(0) }], null, 'an empty file'],
+    [[srt('x.vtt')], 'Only .srt files work as subtitles.', 'another kind'],
+    [[{ name: 'x.srt', mimeType: 'text/plain', buffer: Buffer.alloc(6 * 1024 * 1024, 65) }], null, 'a file far too big'],
+  ]) {
+    await add(ann, files);
+    const said = await until(async () => { const s = await ann.locator('.subs-files [role=alert]').innerText({ timeout: 200 }); return words ? s === words : s.length > 10; }, 4000);
+    check(`${what}: said in the bar, and the ones in use stay`, said && (await line(ann)) === 'We should have left' && (await line(bo)) === 'We should have left', await ann.locator('.subs-files').innerText());
+  }
+  await shot(ann, 'S3-bad');
+  await ann.locator('[data-timing="back"]').click();
+  check('gone when the bar closes', (await night(ann)).subs.problem === null && (await ann.locator('.timing-row').count()) === 0);
+
+  // Dropped on the movie.
+  const said = await drop(ann, [['x.fr.srt', cues('Il fallait partir')], ['x.en.srt', cues('We had to leave')], ['x.txt', 'no']]);
+  check('dragged over the movie it says what a drop does', said.toLowerCase() === 'drop subtitles to use them', said);
+  check('several dropped: the one in the language of before', (await shows(ann, 'We had to leave')) && (await shows(bo, 'We had to leave')), await line(ann));
+  await drop(ann, [['holiday.mkv', 'junk']]);
+  check('a movie dropped on the movie: a line, and nothing changes', (await says(ann, 'Only .srt files work as subtitles.', 3000)) && (await line(ann)) === 'We had to leave' && (await ann.locator('.state-card').count()) === 0);
+  check('and the line goes', await until(async () => !(await text(ann)).includes('only .srt files'), 10_000));
+
+  // The bar with all of them, in windows of all sizes.
+  await open(ann);
+  await add(ann, [srt('The.Quiet.Orchard.2019.2160p.WEB-DL.Forced.Commentary.srt', 'Forced')]);
+  await shows(ann, 'Forced');
+  await add(ann, [srt('The.Quiet.Orchard.2019.2160p.WEB-DL.Directors.Notes.srt', 'We should have left before the frost came down over the whole orchard,\nand I kept the lantern lit for you')]);
+  check('five at most', await until(async () => (await names(ann)).length === 5, 4000), await names(ann));
+  await sleep(500);
+  await shot(ann, 'S2-five');
+  if (await full(ann)) await ann.evaluate(() => document.exitFullscreen());
+  for (const [w, h] of [[1536, 680], [1100, 620], [1024, 640], [760, 480], [2560, 1080]]) {
+    await ann.setViewportSize({ width: w, height: h });
+    await sleep(500);
+    const wrong = await ann.evaluate(() => {
+      const bar = document.querySelector('.controls').getBoundingClientRect();
+      const lines = document.querySelector('.subtitle').getBoundingClientRect();
+      const out = [...document.querySelectorAll('.subs-files button, .timing-row button')].map((b) => [b.textContent || b.getAttribute('aria-label'), b.getBoundingClientRect()])
+        .filter(([, r]) => r.width > 0 && (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.width < 30)).map(([n]) => n);
+      if (lines.bottom > bar.top) out.push(`subtitles ${Math.round(lines.bottom - bar.top)} px under the bar`);
+      return out;
+    });
+    check(`the whole bar in reach at ${w}x${h}, clear of the subtitles`, wrong.length === 0, wrong);
+    if (shots) await ann.screenshot({ path: path.join(shots, `S2-five-${w}x${h}.png`) });
+  }
+  await ann.setViewportSize({ width: 1280, height: 720 });
+
+  // Settings have the same list; removed there, they are still a press away.
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('s');
+  await ann.getByRole('tab', { name: 'Subtitles' }).click();
+  check('Settings list them too', (await ann.locator('.panel .file-row').count()) === 5);
+  await sleep(500);
+  if (shots) await ann.screenshot({ path: path.join(shots, 'S4-settings.png') });
+  await ann.locator('.panel').getByRole('button', { name: 'Remove' }).click();
+  check('removed for both', (await shows(ann, '')) && (await shows(bo, '')));
+  await ann.locator('.panel').getByRole('button', { name: /^Use .*\.hi\.srt$/ }).click();
+  check('and one of the others used', (await shows(ann, 'Hume nikal jaana tha')) && (await shows(bo, 'Hume nikal jaana tha')));
+}
+
 async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const all = { keyboard, zones, exits, chatting, drops };
+  const all = { keyboard, zones, exits, chatting, drops, subtitles };
   const parts = await Promise.allSettled((only ? [all[only]] : Object.values(all)).map((f) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 4).join(' | '));
   check('no page errors', errors.length === 0, errors.slice(0, 5));

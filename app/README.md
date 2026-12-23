@@ -183,7 +183,7 @@ The invite never says the other person is here: asking would mean joining, which
 | `needFile`, `waitingForFile`, `playerError`, `needPress` | why there is no picture, or why it waits for a press |
 | `mic`, `muted`, `subs`, `parts` | voice, subtitles, and a number that goes up when `parts()` changes |
 
-Actions: `chooseFiles(files, language)`, `chooseMovie(index)`, `addSubtitles(name, bytes)`, `setReady(on)`, `start()`, `backToLobby()`, `streamAnyway()`, `askMic()`, `pressed()`.
+Actions: `chooseFiles(files, language)`, `chooseMovie(index)`, `addSubtitles(files, language)`, `setReady(on)`, `start()`, `backToLobby()`, `streamAnyway()`, `askMic()`, `pressed()`.
 
 Objects: `night.voice`, `night.chat`, `night.subs`, and `night.parts()` (`together` for play, pause, seek and notes; `video`, to read only; `viewer`; `position()`).
 
@@ -200,7 +200,7 @@ Where to plug in:
 - **Trouble between the two** gets no card for 5 s, so that a reload (about 3 s) shows none. After that: reconnecting (D13), dropped out (D14), or, with the room linked and the other player not there, "Waiting for {name}". The voice chip says "reconnecting" at once.
 - **Full screen** starts in the lobby (`screens/Lobby.tsx`): Chrome allows it only on a press, so Start and "I'm ready" both take the whole page there, and the player fills it when the movie starts. After Esc or a reload the page tries again, and if Chrome says no, the next press does it.
 - **The globe** (`watch/Connection.tsx`, `Night.connection()`): what is loaded ahead, the speed now (5 s average) and what the movie needs on average. On the laptop with the file the first is about the other laptop, which tells it with its position once a second.
-- **Subtitles** have one button: it turns the control bar into the subtitles bar, with the switch and the timing.
+- **Subtitles** have one button: it turns the control bar into the subtitles bar, with the files (`SubsFiles.tsx`), the switch and the timing. The files are a line of the bar, not a list over the picture, so they never cover the subtitles.
 - **A press** that was needed for full screen, or to start the movie after Chrome refused, does not also pause or seek for both. `Night.pressed()` starts the picture only while the movie is running for both.
 - **Differences from the design:** no "Send the rest ahead" (not built yet), so the catching-up card gives "Back to the lobby" after 10 s; "Back in 2" says "Pause to stay paused" (Space only starts at once); AltGr counts for `[` and `]`, which many keyboards type that way; the controls stay while the keyboard's focus is on one. Added strings are marked in `strings.ts`.
 - **Not claimed:** "their laptop went to sleep" (D15). Sleep, a crash and lost Wi-Fi all just go silent, so D13 and D14 stand for all of them.
@@ -1919,6 +1919,15 @@ language, who) and a timing register (ms, and the file it belongs to). Positive 
 - The file goes in pages of 9,000 bytes: `get` (which acknowledges the page before), `page`. One page is
   on its way at a time, so sync, voice state and chat are not held up. A transfer resumes after a drop.
   A file whose hash does not match is thrown away and asked for again, three times per link.
+- Each laptop keeps the last five files of this movie, each with the timing it had (`view().files`). Which one
+  is in use is shared, the list is not. `choose(id)` goes back to one, for both, and sends nothing if both have it.
+  Added again, the same file (by its hash) is not listed twice. The list goes with the movie, or with the page.
+- Added by hand: `add()` for one, `addAll()` for several (all are kept; used is the one in the language in use,
+  then this browser's, then English, then the first). While new ones are on their way to the other laptop, the
+  old ones stay on its screen. Who adds subtitles gets them turned on; the other's switch stays theirs.
+- What can't be used is said in the subtitles bar (or over the picture for 8 s, after a drop), and what is in use
+  stays. During the movie a drop only ever adds subtitles.
+- Chrome leaves full screen for the file window. The page goes back in after it, or with the next press.
 - Nothing is stored. Only on/off, size and box are kept, in `localStorage`
   (`popcornsync-subs-settings`). A viewer that leaves the room forgets the file.
 

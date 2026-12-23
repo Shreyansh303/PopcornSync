@@ -1,11 +1,13 @@
 // The room's screens once it is made or joined: the lobby, or the movie. Choosing files (by picker or
 // by dropping them anywhere) lives here, above both.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
+import { isSubsName, moviesIn, type Picked } from '../../subs/files.ts';
 import { fromDrop, fromFileList, pickFolder } from '../../views/pickFiles.ts';
 import { idleSnapshot, type Night } from '../night/engine.ts';
 import { t } from '../strings.ts';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
+import { subsPrefs } from '../panels/prefs.ts';
 import { PanelsContext, SidePanel, usePanelStore, type PanelData } from './Panels.tsx';
 import { ScreenWatch } from './ScreenWatch.tsx';
 import { WatchScreen } from './Watch.tsx';
@@ -21,6 +23,9 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   const idle = useMemo(() => idleSnapshot(seat), [seat]);
   const snapshot = useSyncExternalStore(night?.subscribe ?? nothing, night ? night.getSnapshot : () => idle);
   const input = useRef<HTMLInputElement>(null);
+  const subsInput = useRef<HTMLInputElement>(null);
+  /** The file window for subtitles is open. Chrome leaves full screen for it. */
+  const picking = useRef(false);
   const [dragging, setDragging] = useState(false);
   const name = lobby.session.peerName || lobby.record.them;
 
@@ -28,12 +33,39 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
     files: () => input.current?.click(),
     folder: () => void pickFolder().then((files) => files && night?.chooseFiles(files, navigator.language), () => night?.chooseFiles([])),
     movie: (i) => void night?.chooseMovie(i, navigator.language),
+    subs: () => {
+      const input = subsInput.current!;
+      const was = document.fullscreenElement;
+      const done = () => {
+        input.removeEventListener('change', done);
+        input.removeEventListener('cancel', done);
+        // Back to how it was. If Chrome wants a press for that, the watching screen asks for one.
+        const leave = () => { picking.current = false; };
+        if (was?.isConnected && !document.fullscreenElement) was.requestFullscreen().then(leave, leave);
+        else leave();
+      };
+      picking.current = true;
+      input.addEventListener('change', done);
+      input.addEventListener('cancel', done);
+      input.click();
+    },
   }), [night]);
+
+  /** Who adds subtitles wants to see them: they are turned on here. The other's switch stays theirs. */
+  const addSubs = (files: { name: string; file: File }[]) => void night?.addSubtitles(files, navigator.language).then((ok) => ok && subsPrefs.set({ on: true }));
+  const give = (files: Picked[]) => {
+    const now = night?.getSnapshot();
+    const movieRuns = now?.stage === 'watching' && !now.needFile;
+    if (files.length && (movieRuns || (files.some((f) => isSubsName(f.name)) && !moviesIn(files).length))) addSubs(files);
+    else void night?.chooseFiles(files, navigator.language);
+  };
+  const latest = useRef(give);
+  latest.current = give;
 
   const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const files = fromFileList(e.target.files ?? []);
     e.target.value = ''; // so the same choice can be made again
-    if (files.length) void night?.chooseFiles(files, navigator.language);
+    if (files.length) give(files);
   };
 
   // A file or folder dropped anywhere. Also keeps Chrome from opening it and leaving the page.
@@ -51,7 +83,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
       if (!files(e)) return;
       e.preventDefault();
       setDragging(false);
-      void fromDrop(e.dataTransfer!).then((picked) => night?.chooseFiles(picked, navigator.language), () => night?.chooseFiles([]));
+      void fromDrop(e.dataTransfer!).then((picked) => latest.current(picked), () => night?.chooseFiles([]));
     };
     window.addEventListener('dragover', over);
     window.addEventListener('dragleave', leave);
@@ -88,7 +120,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   const panels = usePanelStore();
   // ---- Warnings and the screen kept awake (T24) ----
   const care = useCare(night, snapshot, name);
-  const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, rooms, linkOf, onOpenRoom, onRemoveRoom, onNewRoom, onRenewLink, onRename };
+  const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, rooms, linkOf, onOpenRoom, onRemoveRoom, onNewRoom, onRenewLink, onRename, pickSubs: choose.subs };
   // The list of rooms is the lobby's: nobody leaves a movie by it.
   const { open, close } = panels;
   const inLobby = snapshot.stage === 'lobby' && snapshot.screen?.role !== 'watching';
@@ -98,7 +130,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   return (
     <PanelsContext.Provider value={{ ...panels, ...data }}>
       {night && snapshot.stage === 'ended' && !snapshot.needFile ? <EndScreen night={night} snapshot={snapshot} name={name} record={lobby.record} session={lobby.session} />
-        : watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} care={care} />
+        : watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} care={care} picking={picking} dropping={dragging && !snapshot.needFile} />
         : night && snapshot.screen?.role === 'watching' ? <ScreenWatch night={night} snapshot={snapshot} name={name} />
         : (
           <div className={panels.open ? 'beside has-panel' : 'beside'}>
@@ -107,6 +139,11 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
           </div>
         )}
       <input ref={input} className="movie-input" type="file" multiple hidden onChange={onFiles} />
+      <input ref={subsInput} className="subs-input" type="file" accept=".srt" multiple hidden onChange={(e) => {
+        const files = [...(e.target.files ?? [])].map((file) => ({ name: file.name, file }));
+        e.target.value = '';
+        if (files.length) addSubs(files);
+      }} />
       {dragging && ((snapshot.stage === 'lobby' && !snapshot.screen?.role) || snapshot.needFile) && <div className="drop-over"><p className="mq">{t('lobby.dropHere')}</p></div>}
     </PanelsContext.Provider>
   );

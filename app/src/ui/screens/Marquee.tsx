@@ -13,6 +13,8 @@ import { ShareRow } from './Sharing.tsx';
 export interface Choose {
   files: () => void;
   folder: () => void;
+  /** Subtitles alone, for both. */
+  subs: () => void;
   movie: (index: number) => void;
 }
 

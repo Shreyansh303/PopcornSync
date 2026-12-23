@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSubtitle, languageName, languageOf, movieKey, moviesIn, type Picked } from './files.ts';
+import { bestOf, fileLabels, findSubtitle, languageName, languageOf, movieKey, moviesIn, type Picked } from './files.ts';
 
 const f = (path: string): Picked<null> => ({ name: path.split('/').at(-1)!, dir: path.split('/').slice(0, -1).join('/'), file: null });
 const find = (paths: string[], language = 'en') => {
@@ -55,5 +55,23 @@ describe('the language in a file name', () => {
     expect(movieKey('a.mkv', 5)).toMatch(/^[0-9a-f]{32}$/);
     expect(movieKey('a.mkv', 5)).toBe(movieKey('a.mkv', 5));
     expect(new Set([movieKey('a.mkv', 5), movieKey('a.mkv', 6), movieKey('b.mkv', 5)]).size).toBe(3);
+  });
+});
+
+describe('several files', () => {
+  it('are called by their language, or by the end of their name where that says nothing or is not the only one', () => {
+    const of = (...names: string[]) => fileLabels(names.map((name) => ({ name, language: languageOf(name) })));
+    expect(of('Film.en.srt', 'Film.hi.srt')).toEqual(['English', 'Hindi']);
+    expect(of('Film.en.srt', 'Film.en.sdh.srt', 'Film.fr.srt')).toEqual(['Film.en', 'Film.en.sdh', 'French']);
+    expect(of('The.Quiet.Orchard.2019.2160p.WEB-DL.Forced.Commentary.srt')).toEqual(['…WEB-DL.Forced.Commentary']);
+  });
+
+  it('the best of them: the language in use, then this person’s, then English, then the first', () => {
+    const files = [{ language: null }, { language: 'en' }, { language: 'pt-BR' }, { language: 'hi' }];
+    expect(bestOf(files, 'hi', 'pt-PT')).toBe(files[3]);
+    expect(bestOf(files, null, 'pt-PT')).toBe(files[2]);
+    expect(bestOf(files, 'fr', 'de')).toBe(files[1]);
+    expect(bestOf([files[0]!], 'fr', 'de')).toBe(files[0]);
+    expect(bestOf([], null, 'en')).toBeNull();
   });
 });

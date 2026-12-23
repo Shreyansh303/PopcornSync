@@ -1,6 +1,6 @@
 // E3 to E6: the settings, in four tabs. Changes apply at once. Without sending movies ahead.
 import { useEffect, useRef, useState } from 'react';
-import { srtBytes } from '../../views/pickFiles.ts';
+import { getting, listed } from '../watch/SubsFiles.tsx';
 import { STEP_MS } from '../../subs/keys.ts';
 import type { SubsSize } from '../../subs/settings.ts';
 import type { VoiceSession } from '../../voice/session.ts';
@@ -165,33 +165,26 @@ const SIZES: SubsSize[] = ['s', 'm', 'l', 'xl'];
 const seconds = (ms: number) => (Math.abs(ms) / 1000).toFixed(1);
 
 function Subtitles() {
-  const { night, name, snapshot: s } = usePanels();
+  const { night, name, snapshot: s, pickSubs } = usePanels();
   const [prefs, setPrefs] = useSubsPrefs();
-  const input = useRef<HTMLInputElement>(null);
+  const percent = getting(s.subs);
   const file = s.subs.file;
   const offset = s.subs.offsetMs;
   return (
     <>
       <div className="setting">
         <span className="setting__title">{t('settings.subsFile', { name })}</span>
-        {file ? (
-          <div className="file-row">
-            <PanelIcon name="cc" size="sm" />
-            <span className="file-row__name">{file.name}</span>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => input.current?.click()}>{t('settings.subsChange')}</button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => night?.subs.remove()}>{t('settings.subsRemove')}</button>
+        {listed(s.subs).map((f) => (
+          <div key={f.id} className={f.inUse ? 'file-row' : 'file-row file-row--other'}>
+            {f.inUse && <PanelIcon name="cc" size="sm" />}
+            <span className="file-row__name">{f.name}</span>
+            {f.inUse ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => night?.subs.remove()}>{t('settings.subsRemove')}</button>
+              : <button type="button" className="btn btn--ghost btn--sm" aria-label={t('settings.subsUse', { file: f.name })} onClick={() => { night?.subs.choose(f.id); setPrefs({ on: true }); }}>{t('subs.use')}</button>}
           </div>
-        ) : (
-          <div><button type="button" className="btn btn--secondary btn--sm" disabled={!night} onClick={() => input.current?.click()}>{t('settings.subsAdd')}</button></div>
-        )}
-        <input ref={input} id="set-subs-file" type="file" accept=".srt" hidden
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            e.target.value = ''; // so the same file can be chosen again
-            if (picked) void srtBytes(picked).then((bytes) => night?.addSubtitles(picked.name, bytes));
-          }} />
+        ))}
+        <div><button type="button" className="btn btn--secondary btn--sm" disabled={!night} onClick={pickSubs}>{t(file ? 'subs.another' : 'settings.subsAdd')}</button></div>
         {s.subs.problem && <p className="setting__desc" role="alert"><strong>{s.subs.problem}</strong></p>}
-        {file && !file.ready && !s.subs.problem && <p className="setting__desc">{t('settings.subsGetting', { percent: Math.floor((100 * file.received) / Math.max(1, file.size)) })}</p>}
+        {percent !== null && <p className="setting__desc">{t('settings.subsGetting', { percent })}</p>}
         {file?.ready && s.linked && (
           <p className="setting__desc">{t(file.from === 'you' ? 'settings.subsAddedByYou' : 'settings.subsAddedByThem', { name })}</p>
         )}

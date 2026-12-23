@@ -8,8 +8,9 @@ import type { ChatSession } from '../../chat/session.ts';
 import { BlobByteSource, type ByteSource } from '../../media/byteSource.ts';
 import { every, randomId, realClock, type Clock } from '../../net/channel.ts';
 import type { Role } from '../../net/protocol.ts';
-import { findSubtitle, isSrtName, moviesIn, movieKey, type Picked } from '../../subs/files.ts';
+import { findSubtitle, isSrtName, isSubsName, moviesIn, movieKey, type Picked } from '../../subs/files.ts';
 import { SubsSession, type SubsView } from '../../subs/session.ts';
+import { srtBytes } from '../../views/pickFiles.ts';
 import { initialState, isRunning } from '../../sync/state.ts';
 import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
@@ -330,11 +331,11 @@ export class Night {
     if (this.disposed) return;
     const srts = files.filter((f) => isSrtName(f.name));
     // One file on its own is looked into, whatever its name says.
-    const movies = files.length === 1 && !srts.length ? files : moviesIn(files);
+    const movies = files.length === 1 && !isSubsName(files[0]!.name) ? files : moviesIn(files);
     this.choices = null;
     this.notice = null;
     if (!movies.length) {
-      if (srts.length === 1) await this.addSubtitles(srts[0]!.name, new Uint8Array(await srts[0]!.file.arrayBuffer()));
+      if (srts.length || files.some((f) => isSubsName(f.name))) await this.addSubtitles(files, language);
       else if (files.length) this.notice = 'noMovie';
       return this.publish();
     }
@@ -417,9 +418,16 @@ export class Night {
     if (srt) await this.subs.found(srt.name, srt.bytes, key);
   }
 
-  async addSubtitles(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
-    await this.subs.add(name, bytes);
-    this.publish();
+  /** Subtitles chosen by hand, at any time, for both. With several, all are kept and the best match is used. False: none could be. */
+  async addSubtitles(files: { name: string; file: Blob }[], language = 'en'): Promise<boolean> {
+    const srts = files.filter((f) => isSrtName(f.name));
+    if (this.disposed || !files.length) return false;
+    if (!srts.length) {
+      this.subs.refuse();
+      return false;
+    }
+    const read = await Promise.all(srts.map(async (f) => ({ name: f.name, bytes: await srtBytes(f.file) })));
+    return this.disposed ? false : read.length === 1 ? this.subs.add(read[0]!.name, read[0]!.bytes) : this.subs.addAll(read, language);
   }
 
   setReady(ready: boolean): void {
@@ -1135,6 +1143,6 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   deaf: false,
   theirDeaf: false,
   screen: null,
-  subs: { file: null, offsetMs: 0, problem: null },
+  subs: { file: null, offsetMs: 0, files: [], problem: null },
   parts: 0,
 });

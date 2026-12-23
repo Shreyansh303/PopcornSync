@@ -309,6 +309,19 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .icon-btn.is-off { position: relative; color: var(--color-text-muted); }
 .icon-btn.is-off::after { content: ""; position: absolute; width: 26px; height: 2px; background: currentColor; box-shadow: 0 0 0 1px rgba(0,0,0,.6); transform: rotate(-38deg); }
 .timing-row .switch { margin-right: var(--space-3); }
+/* The subtitle files, above their timing: one line, however long the names. */
+.subs-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 6px; }
+.subs-file { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 56px; max-width: 260px; height: 34px; padding: 0 12px; font: inherit; font-size: var(--text-sm); color: var(--color-white); background: rgba(0,0,0,.45); border: 1px solid var(--color-line-strong); border-radius: var(--radius-s); cursor: pointer; }
+.subs-file:hover { background: rgba(255,255,255,.14); }
+.subs-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subs-file .icon { flex: none; }
+.subs-file[aria-pressed="true"] { color: var(--color-black); background: var(--color-white); border-color: var(--color-white); font-weight: 600; }
+.subs-files__add { flex: none; }
+.subs-files__say { font-size: var(--text-sm); color: var(--color-text-muted); }
+.subs-files__say--problem { color: var(--color-white); }
+/* Too narrow for all of it: the hint goes, and Done stays on the line. */
+@container stage (max-width: 1240px) { .timing-row__shared { display: none; } }
+.file-row--other .file-row__name { color: var(--color-text-muted); }
 .timing-row__of, .timing-row__none { font-size: var(--text-sm); color: var(--color-text-muted); }
 /* The globe's card, over the end of the seek bar: at the right, where no subtitles are. */
 .conn { position: relative; display: inline-flex; }

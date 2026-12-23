@@ -1,10 +1,11 @@
 // The watching screen (docs/design/screens.md, 4): the picture in the one full-screen container, never
 // the bare video, and over it the controls, the note, chat, subtitles, the voice chips and the state
 // cards. H and S belong to the panels; everything else on the keyboard is handled here.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { isTextField } from '../../chat/keys.ts';
 import { realClock } from '../../net/channel.ts';
 import { Holder, STEP_MS } from '../../subs/keys.ts';
+import { ARRIVED_BROKEN, LOST } from '../../subs/session.ts';
 import { formatTime } from '../../sync/notes.ts';
 import { Confirm } from '../panels/Confirm.tsx';
 import { usePanels } from '../panels/context.ts';
@@ -27,10 +28,18 @@ import { LobbyChat } from './LobbyChat.tsx';
 import type { Choose } from './Marquee.tsx';
 import { SidePanel } from './Panels.tsx';
 
+/** How long a line about a file that could not be used stays, with the subtitle bar closed. */
+const PROBLEM_MS = 8000;
 /** Keys that never stand for "go on". */
 const NOT_A_PRESS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
-export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }: { night: Night; snapshot: NightSnapshot; name: string; choose: Choose; care: Care }) {
+export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, picking, dropping }: {
+  night: Night; snapshot: NightSnapshot; name: string; choose: Choose; care: Care;
+  /** The file window for subtitles is open. */
+  picking: RefObject<boolean>;
+  /** Files are being dragged over the page. */
+  dropping: boolean;
+}) {
   const name = peerName || t('invite.stubTitle');
   const player = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -97,13 +106,15 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     const onChange = () => {
       setFull(Boolean(document.fullscreenElement));
       if (document.fullscreenElement) setWanted(false);
+      // Chrome left it for the file window: back with the next press, unless it goes back by itself.
+      else if (picking.current) setWanted(true);
     };
     document.addEventListener('fullscreenchange', onChange);
     return () => {
       document.removeEventListener('fullscreenchange', onChange);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     };
-  }, [night]);
+  }, [night, picking]);
 
   // ---- the controls and the pointer ----
 
@@ -221,7 +232,15 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
   const closeTiming = (keyboard: boolean) => {
     toTimingButton.current = keyboard;
     setTiming(false);
+    night.subs.clearProblem();
   };
+  // Something dropped on the movie that is no use as subtitles: said over the picture for a moment.
+  const problem = s.subs.problem !== LOST && s.subs.problem !== ARRIVED_BROKEN && !timing && panels.open !== 'settings' ? s.subs.problem : null;
+  useEffect(() => {
+    if (problem === null) return;
+    const timer = setTimeout(() => night.subs.clearProblem(), PROBLEM_MS);
+    return () => clearTimeout(timer);
+  }, [problem, night]);
   useLayoutEffect(() => {
     if (timing || !toTimingButton.current) return;
     toTimingButton.current = false;
@@ -241,7 +260,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
    * one thing only, and their buttons may need it (the file window would not open).
    */
   const press = (target: EventTarget | null) => {
-    if ((target as Element | null)?.closest?.('.state-card, .panel, .player-exit, dialog')) return false;
+    if ((target as Element | null)?.closest?.('.state-card, .panel, .player-exit, .subs-files, dialog')) return false;
     let used = s.needPress && night.pressed();
     // Asked for again on the next press if Chrome says no.
     if (wanted) {
@@ -376,6 +395,12 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
     connection: () => night.connection(),
     openTiming,
     closeTiming,
+    subs: s.subs,
+    useSubs: (id) => {
+      night.subs.choose(id);
+      setPrefs({ on: true });
+    },
+    addSubs: choose.subs,
     toggleChat: () => (chatOpen ? closeChat() : openChat()),
     toggleHelp,
     toggleFull,
@@ -401,6 +426,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
           {s.needPress ? <p className="player__line">{t('watch.pressToPlay')}</p>
             : wanted && !full && !s.needFile && <p className="player__line">{t('watch.fullscreenHint')}</p>}
           {s.startedBy === 'them' && wanted && !full && <p className="player__line">{t('lobby.startedBy', { name })}</p>}
+          {problem && <p className="player__line" role="alert">{problem}</p>}
           {now.loading === 'them' && <p className="player__line">{t('jump.them', { name, time: formatTime(now.at) })}</p>}
           {/* Battery and hidden tab (T24). */}
           <CareNote care={care} name={name} />
@@ -432,6 +458,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care }
             onLater={() => { setMicHelp(false); player.current?.focus(); }}
             onRetry={() => { askedMic.current = true; night.askMic(); }} />
         )}
+        {dropping && <div className="drop-over"><p className="mq">{t('subs.dropHere')}</p></div>}
         {help && <Help onClose={() => setHelp(false)} />}
         {exitAt !== null && (
           <Confirm title={t('exit.title')} body={worthKeeping(exitAt, s.movie?.durationSec ?? 0) ? t('exit.body', { name, time: formatTime(exitAt) }) : t('exit.bodyPlain', { name })} keep={t('exit.keep')} ok={t('exit.ok')}
