@@ -31,8 +31,6 @@
 .hall__floor { height: 3px; background: #2a2a2a; margin: 0 -100px; }
 .door.is-on .door__sign { color: #fff; box-shadow: 0 0 44px rgba(232,160,166,.55), 0 0 0 2px #fff; }
 .door.is-on .door__pair { background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); }
-.door.is-on .leaf:first-of-type { transform-origin: left; transform: rotateY(-54deg); }
-.door.is-on .leaf:last-of-type { transform-origin: right; transform: rotateY(54deg); }
 .door.is-on .leaf::before { background: #fff3e2; }
 .door.is-on::after { content: ""; position: absolute; left: -26px; right: -26px; top: 470px; height: 205px; background: linear-gradient(180deg, rgba(255,240,222,.34), transparent 85%); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); z-index: 0; }
 .door.is-on > * { position: relative; z-index: 1; }
@@ -57,7 +55,7 @@
 
 <!-- H1 -->
 <section class="mock" id="H1">
-  <div class="mock__caption"><span class="mock__id">H1</span><h2 class="mock__title">The corridor</h2><p class="mock__note">Each room is a pair of padded cinema doors under a lit sign. The one you point at opens, and light falls out on the floor. The last room used is open from the start, so Enter goes straight in. From the fourth room on the doors are smaller, six in a row.</p></div>
+  <div class="mock__caption"><span class="mock__id">H1</span><h2 class="mock__title">The corridor</h2><p class="mock__note">Each room is a pair of padded cinema doors under a lit sign. All are shut and dark. The one you point at gets its light; a click swings it open and you are in. From the fourth room on the doors are smaller, six in a row.</p></div>
   <div class="frame-wrap"><div class="frame"><div class="screen">
     <header class="topbar"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><span class="topbar__spacer"></span><button class="btn btn--ghost btn--sm">Join with a link</button></header>
     <main class="screen__main"><div class="home hall">

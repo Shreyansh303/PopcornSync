@@ -159,11 +159,14 @@ async function together() {
   check('Ann sees Robert go', await status(ann, 'Robert isn’t here yet'));
   const bo2 = await open(bosLaptop);
   check('the site without the link starts with the rooms', (await shows(bo2, 'your rooms')) && (await bo2.locator('.door').count()) === 2);
-  check('the last one used stands open and has the focus', (await until(async () => (await bo2.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Go into the room with Ann', 3000)) && (await bo2.locator('.door[data-on]').getAttribute('data-room')) === key);
+  check('every door is shut and dark at first', (await bo2.locator('.door[data-on], .door[data-opening]').count()) === 0);
+  for (let i = 0; i < 3 && !(await bo2.evaluate(() => document.activeElement?.classList.contains('door__go'))); i++) await bo2.keyboard.press('Tab');
+  check('the keyboard lights a door, still shut', (await until(async () => (await bo2.locator('.door[data-on]').count()) === 1, 3000)) && (await bo2.locator('.door[data-on]').getAttribute('data-room')) === key && (await bo2.locator('.door[data-opening]').count()) === 0);
   await sleep(1500);
   check('looking at the rooms does not show up over there', await status(ann, 'Robert isn’t here yet', 500));
   await bo2.keyboard.press('Enter');
-  check('Enter goes in', await status(bo2, 'Connected to Ann'));
+  check('Enter swings it open', await until(async () => (await bo2.locator('.door[data-opening]').count()) === 1, 500));
+  check('and goes in', await status(bo2, 'Connected to Ann'));
   await bo2.goto(link);
   check('the link to the saved room goes to the lobby', (await status(bo2, 'Connected to Ann')) && (await address(bo2)) === app);
 
@@ -291,13 +294,13 @@ async function several() {
   // The first screen, with two rooms in the list.
   const hall = await open(bosLaptop);
   await shows(hall, 'your rooms');
-  const isOpen = () => hall.locator('.door[data-on]').getAttribute('data-room');
-  check('both rooms are there, the last one used first', same(await hall.locator('.door').evaluateAll((all) => all.map((d) => d.dataset.room)), [thirdKey, newKey, 'new']) && (await isOpen()) === thirdKey);
+  const lit = () => hall.evaluate(() => document.querySelector('.door[data-on]')?.dataset.room ?? null);
+  check('both rooms are there, the last one used first', same(await hall.locator('.door').evaluateAll((all) => all.map((d) => d.dataset.room)), [thirdKey, newKey, 'new']) && (await lit()) === null);
   await hall.mouse.move(5, 5);
   await hall.getByRole('button', { name: 'Go into the room with Ann', exact: true }).hover();
-  check('the door pointed at opens, only that one', (await until(async () => (await isOpen()) === newKey, 2000)) && (await hall.locator('.door[data-on]').count()) === 1);
+  check('the door pointed at lights up, only that one', (await until(async () => (await lit()) === newKey, 2000)) && (await hall.locator('.door[data-on]').count()) === 1);
   await hall.mouse.move(5, 5);
-  check('and closes again', await until(async () => (await isOpen()) === thirdKey, 2000));
+  check('and goes dark again', await until(async () => (await lit()) === null, 2000));
   await hall.getByRole('button', { name: 'Join with a link' }).click();
   await hall.locator('#home-link').fill('nonsense');
   await hall.keyboard.press('Enter');

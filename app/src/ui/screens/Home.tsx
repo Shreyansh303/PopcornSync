@@ -1,5 +1,5 @@
-// The first screen on a laptop that has rooms: a corridor, every room a pair of doors under its sign. The one
-// pointed at (or focused) stands open; at first that is the last one used, so Enter goes straight in.
+// The first screen on a laptop that has rooms: a corridor, every room a pair of doors under its sign. All
+// are shut and dark. The one pointed at (or focused) lights up; a click swings it open, and that is the way in.
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../../sync/notes.ts';
 import { Icon } from '../icons.tsx';
@@ -17,13 +17,15 @@ import { keyErrorText } from './FirstRun.tsx';
 import type { NewRoom } from './Setup.tsx';
 
 const NEW = 'new';
+/** How long a door swings before the room comes (ui.css: the leaves take 520 ms). */
+const SWING_MS = 600;
 
-function Door({ room, on, onOpen, onRemove, linkOf }: { room: KnownRoom; on: boolean; onOpen: () => void; onRemove: () => void; linkOf: (room: RoomRecord) => string }) {
+function Door({ room, on, opening, onOpen, onRemove, linkOf }: { room: KnownRoom; on: boolean; opening: boolean; onOpen: () => void; onRemove: () => void; linkOf: (room: RoomRecord) => string }) {
   const { copied, failed, copy } = useCopy();
   const name = t('rooms.name', { name: room.them });
   const spot = spotsOf(pageStore(), room.key)[0];
   return (
-    <li className="door" data-room={room.key} data-on={on || undefined}>
+    <li className="door" data-room={room.key} data-on={on || undefined} data-opening={opening || undefined}>
       <button type="button" className="door__go" aria-label={t('home.enter', { name })} aria-describedby={`door-${room.key}`} onClick={onOpen}>
         <span className="door__sign" title={name}><TicketName name={name} className="door__name" /></span>
         <span className="door__pair" aria-hidden="true"><i className="leaf" /><i className="leaf" /></span>
@@ -74,12 +76,25 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
   const [asking, setAsking] = useState<KnownRoom | 'new' | 'join' | null>(null);
   /** Pointed at or focused, whichever came last: a mouse left lying on a door doesn't hold up the keyboard. */
   const [chosen, setChosen] = useState<string | null>(null);
+  /** Clicked: its door is swinging open. */
+  const [opening, setOpening] = useState<KnownRoom | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  const count = useRef(rooms.length);
+  const enter = useRef(onOpen);
+  enter.current = onOpen;
   const removing = asking !== null && typeof asking === 'object' ? asking : null;
-  const on = removing?.key ?? chosen ?? rooms[0]?.key;
+  const on = opening?.key ?? removing?.key ?? chosen;
 
-  // At the start, and when the room that had the focus was removed.
   useEffect(() => {
+    if (!opening) return;
+    const timer = window.setTimeout(() => enter.current(opening), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SWING_MS);
+    return () => window.clearTimeout(timer);
+  }, [opening]);
+
+  // When the room that had the focus was removed. Not at the start: no door is chosen before anyone chose.
+  useEffect(() => {
+    if (count.current === rooms.length) return;
+    count.current = rooms.length;
     if (document.activeElement === document.body) list.current?.querySelector<HTMLElement>('.door__go')?.focus();
   }, [rooms.length]);
 
@@ -93,11 +108,11 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
       </header>
       <main className="screen__main hall">
         <h1 className="sr-only">{t('rooms.title')}</h1>
-        <ul ref={list} className="hall__doors" data-many={rooms.length > 3 || undefined}
+        <ul ref={list} className="hall__doors" data-many={rooms.length > 3 || undefined} data-opening={opening !== null || undefined}
           // Only a mouse that really moved: Chrome also sends these when something moves under a still one.
           onPointerMove={(e) => { if (e.movementX || e.movementY) setChosen(doorOf(e.target)); }} onPointerLeave={() => setChosen(doorOf(document.activeElement!))}
           onFocus={(e) => setChosen(doorOf(e.target))}>
-          {rooms.map((r) => <Door key={r.key} room={r} on={r.key === on} linkOf={linkOf} onOpen={() => onOpen(r)} onRemove={() => setAsking(r)} />)}
+          {rooms.map((r) => <Door key={r.key} room={r} on={r.key === on} opening={r === opening} linkOf={linkOf} onOpen={() => setOpening((now) => now ?? r)} onRemove={() => setAsking(r)} />)}
           <li className="door door--new" data-room={NEW} data-on={on === NEW || undefined}>
             <button type="button" className="door__go" aria-label={t('settings.newRoomBtn')} onClick={() => setAsking('new')}>
               <span className="door__sign"><span className="door__name mq">{t('home.new')}</span></span>

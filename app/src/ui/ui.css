@@ -291,10 +291,10 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .door__name { flex: 1; min-width: 0; font-size: 40px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .door__pair { position: relative; display: flex; gap: 4px; height: var(--door-height); padding: 8px 8px 0; border-radius: 4px 4px 0 0; background: #1a1a1a; perspective: 900px; }
 /* The light behind the doors, and on the floor in front of them */
-.door__pair::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); opacity: 0; transition: opacity 300ms; }
+.door__pair::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #fff 0%, #fff6ea 60%, #ffe9cf 100%); box-shadow: 0 0 90px rgba(255,240,222,.34); opacity: 0; transition: opacity 300ms, box-shadow 520ms; }
 .door__pair::after { content: ""; position: absolute; left: -26px; right: -26px; top: calc(100% + 6px); height: 190px; background: linear-gradient(180deg, rgba(255,240,222,.34), transparent 85%); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); opacity: 0; transition: opacity 300ms; pointer-events: none; }
 .leaf {
-  position: relative; z-index: 1; flex: 1; background-color: #4a0000; box-shadow: inset 0 0 0 3px #2a0000; transition: transform 420ms cubic-bezier(.3,.7,.3,1);
+  position: relative; z-index: 1; flex: 1; background-color: #4a0000; box-shadow: inset 0 0 0 3px #2a0000; transition: transform 520ms cubic-bezier(.3,.7,.3,1);
   background-image: radial-gradient(circle, #1d0000 0 2.5px, transparent 3px), linear-gradient(135deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%), linear-gradient(45deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%);
   background-size: 32px 32px;
 }
@@ -312,12 +312,20 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .door__failed { position: relative; z-index: 1; font-size: 13px; text-align: center; color: var(--color-rose); }
 .door[data-on] { z-index: 1; }
 .door[data-on] .door__sign { color: var(--color-white); box-shadow: 0 0 44px rgba(232,160,166,.55), 0 0 0 2px var(--color-white); }
-.door[data-on] .door__pair::before, .door[data-on] .door__pair::after { opacity: 1; }
-.door[data-on] .leaf:first-of-type { transform: rotateY(-54deg); }
-.door[data-on] .leaf:last-of-type { transform: rotateY(54deg); }
+/* Chosen: the light goes on behind it, seen round the edges, between the leaves and in the portholes. */
+.door[data-on] .door__pair::before { opacity: 1; }
+.door[data-on] .door__pair::after { opacity: .45; }
+/* Clicked: it swings open, the light falls out, and the rest of the corridor goes dark. */
+.door[data-opening] .leaf:first-of-type { transform: rotateY(-72deg); }
+.door[data-opening] .leaf:last-of-type { transform: rotateY(72deg); }
+.door[data-opening] .door__pair::before { box-shadow: 0 0 130px rgba(255,240,222,.6); }
+.door[data-opening] .door__pair::after { opacity: 1; }
+.door { transition: opacity 300ms; }
+.hall__doors[data-opening] .door:not([data-opening]) { opacity: .25; }
+.hall__doors[data-opening] { pointer-events: none; }
 .door[data-on] .leaf::before { background: #fff3e2; }
 .door[data-on] .door__when { color: #d8d0c8; }
-.door[data-on] .door__tools { visibility: visible; }
+.door[data-on]:not([data-opening]) .door__tools { visibility: visible; }
 .door--new .door__sign { background: none; box-shadow: inset 0 0 0 2px var(--color-line-strong); color: var(--color-white); }
 .door--new .door__pair { align-items: center; justify-content: center; padding: 0; border: 2px dashed var(--color-line-strong); border-bottom: 0; background: none; }
 .door--new .door__pair::before, .door--new .door__pair::after { content: none; }
@@ -347,4 +355,4 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 @media (max-width: 900px) { [data-many] .door { width: min(180px, calc((100% - 2 * var(--door-gap)) / 3)); } }
 @media (max-width: 900px) { .door { width: min(280px, calc((100% - var(--door-gap)) / 2)); } }
 @media (max-width: 480px) { .door { width: min(280px, 100%); } }
-@media (prefers-reduced-motion: reduce) { .leaf, .leaf::before, .door__sign, .door__pair::before, .door__pair::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .door, .leaf, .leaf::before, .door__sign, .door__pair::before, .door__pair::after { transition: none; } }

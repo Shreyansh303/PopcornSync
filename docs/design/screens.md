@@ -25,7 +25,7 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 
 | State | Frame | Notes |
 |---|---|---|
-| Several rooms | H1 | The first screen when the site is opened without a link. Every room is a pair of doors under the other person's name, with the movie that was left unfinished. The one pointed at or focused opens and shows Copy link and Remove; at first that is the last one used, so Enter goes in. From the fourth room on the doors are smaller, six beside each other, so that eleven rooms and "New room" are on the screen at once; past that it scrolls. |
+| Several rooms | H1 | The first screen when the site is opened without a link. Every room is a pair of doors under the other person's name, with the movie that was left unfinished. All are shut and dark at first. The one pointed at or focused lights up (sign, portholes, round the edges) and shows Copy link and Remove; a click or Enter swings it open in half a second, the rest goes dark, and you are in. From the fourth room on the doors are smaller, six beside each other, so that eleven rooms and "New room" are on the screen at once; past that it scrolls. |
 | One room | H2 | |
 
 A link goes to its own room, never here. A reload stays in the room the tab is in. "Join with a link" asks for the link, "New room" opens E7.
