@@ -446,6 +446,12 @@ export class Room {
     return m && m.link.linked ? (m.channels.media ?? null) : null;
   }
 
+  /** For another connection to the same person, or null when not linked (or a fake). */
+  configuration(): RTCConfiguration | null {
+    const m = this.main;
+    return m && m.link.linked ? (m.channels.configuration?.() ?? null) : null;
+  }
+
   stats(): RoomStats {
     const peer = this.main?.link.peer ?? this.lastPeer;
     return {

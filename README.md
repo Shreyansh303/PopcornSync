@@ -15,3 +15,7 @@ Each spike is a standalone Vite project with its own README.
 
 - Chrome or Edge, current version, on Windows or macOS.
 - Node.js 20 or later to build locally.
+
+## Copyright
+
+© 2026 Shreyansh Jain

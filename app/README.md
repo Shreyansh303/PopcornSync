@@ -122,7 +122,7 @@ Viewer: `decodeStreamHeader` -> `checkSupport(header)` -> `new MseSink(video, he
 
 ## Designed UI
 
-The designed app (`docs/design`) is what the page shows. `?dev=1` shows the dev panels described above instead; every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs`, `ending-check.mjs` and `night-movie.mjs` drives those. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) is the default. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
+The designed app (`docs/design`) is what the page shows. `?dev=1` shows the dev panels described above instead; every check but `ui-check.mjs`, `night-check.mjs`, `panels-check.mjs`, `player-check.mjs`, `ending-check.mjs`, `screen-check.mjs` and `night-movie.mjs` drives those. `DESIGNED_UI_DEFAULT` (`src/ui/flag.ts`) is the default. `main.tsx` loads one or the other as its own chunk, so neither gets the other's stylesheet.
 
 It goes as far as watching the movie together: making a room (B1, B2), the invite and what can stand in its way (A1 to A5; on a phone, "Open this on your laptop"), another tab (F6), a new room (E7), the old-link hint (F5) the movie night below (C1 to C6, C9, C10, F3, F4), the watching screen (D1 to D14, D16 to D19) and the end and error screens (F1, F2, F7).
 
@@ -258,6 +258,7 @@ All but the last are headless, use the real signaling relays and decide for them
 | `viewer/` | The viewer, below: `RemoteProvider`, `ViewerCache`, `CachedSource`, `Prefetcher`, `ViewerSession`, the storage check. |
 | `browserCheck.ts`, `SafariNote.tsx` | Pure Safari detection (unit tested) and the note. |
 | `voice/` | Voice, below: the microphone, `VoiceSession` (the track on the peer connection, mute, volumes, output device, speaking, the stats), the voice-health monitor that lowers the movie's send ceiling, the `voice` message, the `window.popcornVoice` hook. |
+| `screen/` | Sharing a screen, below: the `screen` message, the quality choices, `ScreenSession`, the browser's part. |
 | `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel`, `ViewerDevPanel` and `VoicePanel`. |
 | `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder, `HeldSource` (reads that can be held or made to fail) and `memoryOpfs` (an in-memory OPFS that can run out of space or be cut mid-write). |
 
@@ -1625,6 +1626,26 @@ Output muted (`--mute-audio`, `popcornVoice.setOutputMuted(true)`). Host page on
   (`mic.ask` before the browser's) is phase 7.
 - Speaking thresholds are tuned for the test signal and normal speech with auto gain; a very quiet
   microphone may need a lower `onLevel`.
+
+## Sharing a screen
+
+Instead of a movie file, either person can show a tab, a window or the entire screen, live (`src/screen/`, frames J1 to J5 in `docs/design/mockups/sharing.html`). It starts from the lobby, and when it stops both are back there.
+
+- **`session.ts`** decides who shares (at the same moment, who made the room), makes and replaces the connection, and follows the other side. Its own `RTCPeerConnection`, so the voices and the messages keep theirs; it is set up over the control channel with the `screen` message (`messages.ts`), as the movie's lanes are. The first words on a new link can go missing: each side repeats its state until it has heard the other, and only then is the picture's connection made. An older page never answers and nothing happens.
+- **`quality.ts`**: 720p, 1080p or 1440p at 30 or 60 fps, kept in localStorage, changeable while it is on without a new connection. A 16:10 screen keeps its width (1920x1200 counts as 1080p). 60 fps gives up size first when the line is slow, 30 fps gives up movement first.
+- **`browser.ts`**: Chrome's window, H.264 first (in the graphics chip), and the sound as music: stereo, 256 kbit/s, no echo or noise treatment. `restrictOwnAudio` asks Chrome to leave this page's own sound, the other person's voice, out of what an entire screen shares. `x-google-start-bitrate` in the answer: without it Chrome starts at 0.3 Mbps and shrinks the picture for half a minute.
+
+Measured with two headless pages on one laptop (Intel Arc), a picture that moves all the time (`node scripts/screen-check.mjs numbers 1440 60`):
+
+| Asked | Arrived | Pictures a second | After 20 s | Behind |
+| --- | --- | --- | --- | --- |
+| 1440p, 60 fps | 2560x1440 | 56 | 18 Mbps | 0.11 s |
+| 1080p, 60 fps | 1920x1080 | 57 | 12 Mbps | 0.08 s |
+| 720p, 30 fps | 1280x720 | 30 | 4 Mbps | 0.06 s |
+
+Not measured: over a real line, on another laptop, and whether `restrictOwnAudio` really keeps the voice out. Known limits: sites with copy protection (Netflix and the like) come out black; one app's window may have no sound; a Mac has to allow Chrome to record the screen.
+
+`npm run build`, then `node scripts/screen-check.mjs`: headless Chrome, a tab shared both ways, under a minute.
 
 ## Checks
 

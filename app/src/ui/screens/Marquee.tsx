@@ -2,12 +2,13 @@
 import type { ReactNode } from 'react';
 import { languageName } from '../../subs/files.ts';
 import { formatTime } from '../../sync/notes.ts';
-import type { NightSnapshot } from '../night/engine.ts';
+import type { Night, NightSnapshot } from '../night/engine.ts';
 import { is4k, lengthWords, mbps, type Failure } from '../night/movie.ts';
 import { canPickFolder } from '../../views/pickFiles.ts';
 import { Icon } from '../icons.tsx';
 import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
+import { ShareRow } from './Sharing.tsx';
 
 export interface Choose {
   files: () => void;
@@ -63,6 +64,7 @@ function Buttons({ choose, label, primary }: { choose: Choose; label: string; pr
 
 export interface MarqueeProps {
   night: NightSnapshot;
+  engine: Night | null;
   name: string;
   /** The other person is linked. */
   present: boolean;
@@ -71,7 +73,7 @@ export interface MarqueeProps {
   choose: Choose;
 }
 
-export function Marquee({ night: s, name, present, waited, choose }: MarqueeProps) {
+export function Marquee({ night: s, engine, name, present, waited, choose }: MarqueeProps) {
   if (s.stage === 'countdown' && s.movie) {
     return (
       <Board eyebrow={t('lobby.tonight')}>
@@ -121,6 +123,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
           : <ul className="chips">{chips(s, name).map((c) => <li key={c} className="chip">{c}</li>)}</ul>}
         {s.resume !== null && <p className="marquee__text">{t('lobby.left', { time: formatTime(s.resume) })}</p>}
         {s.role === 'viewer' && <ChooseYourself choose={choose} />}
+        <ShareRow night={engine} snapshot={s} name={name} small />
         {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
         {s.subs.problem && <p className="marquee__text" role="alert">{s.subs.problem}</p>}
       </Board>
@@ -133,6 +136,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
         <p className="marquee__text">{t('lobby.choosingBody', { name })}</p>
         <Last last={s.last} />
         <ChooseYourself choose={choose} />
+        <ShareRow night={engine} snapshot={s} name={name} />
         {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
       </Board>
     );
@@ -146,6 +150,7 @@ export function Marquee({ night: s, name, present, waited, choose }: MarqueeProp
         <p className="drop__text"><strong>{t('lobby.chooseTitle')}</strong>{t('lobby.chooseBody')}</p>
         <Buttons choose={choose} label={t('lobby.choose')} primary />
       </div>
+      <ShareRow night={engine} snapshot={s} name={name} />
       {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
     </Board>
   );

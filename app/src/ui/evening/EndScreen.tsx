@@ -6,7 +6,7 @@ import { Icon } from '../icons.tsx';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { PanelIcon } from '../panels/icons.tsx';
-import { Big, Brand, TicketName } from '../parts.tsx';
+import { Big, Brand, Owner, TicketName } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import { LobbyChat } from '../screens/LobbyChat.tsx';
 import { DeafButton, MicButton, pressMic } from '../screens/MicButton.tsx';
@@ -127,6 +127,7 @@ export function EndScreen({ night, snapshot: s, name, record, session }: { night
             </div>
           </div>
         </main>
+        <Owner />
         {night.chat && panel !== 'history' && <LobbyChat chat={night.chat} seat={s.seat} name={them} open={chatOpen} onClose={() => setChatOpen(false)} />}
       </div>
       <SidePanel />

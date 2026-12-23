@@ -15,6 +15,7 @@ import type { MicState } from '../../voice/messages.ts';
 import type { VoiceSession } from '../../voice/session.ts';
 import { MediaPort, type MediaLike, type MediaTarget } from '../../watch/mediaPort.ts';
 import type { LogEntry } from '../../net/log.ts';
+import type { ScreenSession, ScreenView } from '../../screen/session.ts';
 import type { DiskShort, ViewerDisk } from '../evening/disk.ts';
 import { Repeats, type ErrorSource } from '../evening/errors.ts';
 import { easyBps } from '../../watch/easy.ts';
@@ -94,6 +95,8 @@ export interface NightDeps {
   measure(signal: AbortSignal): Promise<number | null>;
   voice(movieNeedsBps: () => number | null, leadSec: () => number | null): VoiceSession | null;
   chat(position: () => number | null, movie?: () => string | null): ChatSession | null;
+  /** Sharing a screen; null (or left out) in a browser that can't. wins: this side does when both start at once. */
+  screen?(wins: boolean, changed: () => void): ScreenSession | null;
   /** Whether the microphone can start without Chrome asking. */
   micGranted(): Promise<boolean>;
   /** Watching began (checks hook in here); returns the undo. */
@@ -157,6 +160,8 @@ export interface NightSnapshot {
   /** Deafened: neither voice, the movie as usual. */
   deaf: boolean;
   theirDeaf: boolean;
+  /** A screen shared live instead of a movie; null where this browser can't. */
+  screen: ScreenView | null;
   subs: SubsView;
   /** At the end: what may be said about the evening; null when unknown. */
   summary: Summary | null;
@@ -205,6 +210,7 @@ export class Night {
   readonly subs: SubsSession;
   readonly voice: VoiceSession | null;
   readonly chat: ChatSession | null;
+  readonly screen: ScreenSession | null;
   private readonly room: NightRoom;
   private readonly deps: NightDeps;
   private readonly clock: Clock;
@@ -269,6 +275,7 @@ export class Night {
     this.share = new NightShare(room, () => this.reconcile(), { clock: this.clock, now: deps.now, onFirst: (theirs) => this.onFirstState(theirs) });
     this.voice = deps.voice(() => this.movieNeedsBps(), () => (this.watch?.role === 'viewer' ? ((this.watch.handle as ViewerMovie | null)?.leadSec() ?? null) : null));
     this.chat = deps.chat(() => this.watch?.port?.position() ?? null, () => this.share.state.show?.movie?.title ?? null);
+    this.screen = deps.screen?.(seat === 'maker', () => this.reconcile()) ?? null;
     this.offs.push(
       this.subs.events.on('change', () => this.publish()),
       room.events.on('taken-over', () => this.dispose()),
@@ -416,13 +423,13 @@ export class Night {
 
   setReady(ready: boolean): void {
     const s = this.snapshot;
-    if (this.disposed || s.role !== 'viewer' || !s.synced || !s.movie || this.stage !== 'lobby' || (ready && s.canPlay.you === false)) return;
+    if (this.disposed || s.role !== 'viewer' || !s.synced || !s.movie || this.stage !== 'lobby' || (ready && (s.canPlay.you === false || this.screen?.active))) return;
     this.putSide({ ready });
   }
 
   /** Either person, once both are ready: from where they left the movie, if they did. Pressing at the same time starts once. */
   start(fromBeginning = false): void {
-    if (this.disposed || !this.snapshot.start.allowed) return;
+    if (this.disposed || !this.snapshot.start.allowed || this.screen?.active) return;
     this.share.put('stage', { stage: 'starting', of: this.share.state.show!.id, starter: this.seat, from: fromBeginning ? undefined : (this.snapshot.resume ?? undefined) });
   }
 
@@ -479,6 +486,7 @@ export class Night {
       sync: w?.together?.stats() ?? null,
       player: (w?.handle ?? this.local?.movie)?.report?.() ?? null,
       voice: this.voice?.stats() ?? null,
+      screen: this.screen?.stats() ?? null,
       chat: chat ? { ...chat.stats(), linked: chat.linked, storageFailed: chat.storageFailed } : null,
     };
   }
@@ -526,6 +534,7 @@ export class Night {
     for (const off of this.offs.splice(0)) off();
     this.detachSubs?.();
     this.voice?.dispose();
+    this.screen?.dispose();
     this.chat?.dispose();
     this.deps.dispose?.();
     this.listeners.clear();
@@ -534,6 +543,7 @@ export class Night {
   // ---- the rest of the state -------------------------------------------------------------------
 
   private canChoose(): boolean {
+    if (this.screen?.active) return false;
     return this.stage === 'lobby' || this.stage === 'ended' || this.snapshot.needFile !== null;
   }
 
@@ -666,6 +676,8 @@ export class Night {
 
     if (this.voice && !this.micChecked && this.room.linked) this.autoMic();
     this.follow(shared);
+    // The other person started the movie at the same moment: the movie it is.
+    if (this.stage !== 'lobby') this.screen?.end();
     this.syncWatch(role);
     this.syncTest(role, shared);
     this.tellViewerState(role);
@@ -1061,7 +1073,7 @@ export class Night {
       notice: this.notice,
       ready: { you: !host && Boolean(mine?.ready), them: host && Boolean(theirs?.ready) },
       canPlay: { you: host ? (this.local ? true : null) : (mine?.can ?? null), them: host ? (theirs?.can ?? null) : show?.open ? true : null },
-      start: { allowed: (this.stage === 'lobby' || this.stage === 'ended') && waiting === null, waiting },
+      start: { allowed: !this.screen?.active && (this.stage === 'lobby' || this.stage === 'ended') && waiting === null, waiting },
       speed: { testing: Boolean(viewer?.testing) && synced, measured: speed, need, slow, warn: host && slow && this.stage === 'lobby' && this.dismissedSlow !== show?.id },
       needFile: host && lost && !this.local ? { title: movie!.title, resumeSec } : null,
       waitingForFile: !host && lost && !show!.open ? { resumeSec } : null,
@@ -1077,6 +1089,7 @@ export class Night {
       muted: voice?.muted ?? false,
       deaf: voice?.deaf ?? false,
       theirDeaf: voice?.peer.deaf ?? false,
+      screen: this.screen?.view() ?? null,
       subs: this.subs.view(),
       parts: this.partsVersion,
     };
@@ -1120,6 +1133,7 @@ export const idleSnapshot = (seat: Seat): NightSnapshot => ({
   muted: false,
   deaf: false,
   theirDeaf: false,
+  screen: null,
   subs: { file: null, offsetMs: 0, problem: null },
   parts: 0,
 });

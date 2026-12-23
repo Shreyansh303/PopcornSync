@@ -14,8 +14,6 @@ export function Connection({ read, name }: { read: () => ConnectionNow; name: st
   src.current = read;
   const speeds = useRef<number[]>([]);
   const [now, setNow] = useState<(ConnectionNow & { state: ReturnType<typeof connectionState> }) | null>(null);
-  const [open, setOpen] = useState(false);
-  const id = useId();
 
   useEffect(() => {
     const tick = () => {
@@ -31,14 +29,21 @@ export function Connection({ read, name }: { read: () => ConnectionNow; name: st
 
   if (!now) return null;
   const { state } = now;
-  const rows = [
+  const rows: [string, string][] = [
     [t(now.theirs ? 'conn.aheadThem' : 'conn.ahead', { name }), aheadText(now)],
     [t('conn.speed'), t('conn.mbps', { n: mbps(now.bps) })],
     [t('conn.need'), now.needBps === null ? '–' : t('conn.mbps', { n: mbps(now.needBps) })],
   ];
+  return <Globe rows={rows} say={t(`conn.${state}`)} alert={state === 'short'} />;
+}
+
+/** The button and the card that shows while it is pointed at. */
+export function Globe({ rows, say, alert }: { rows: [string, string][]; say: string; alert: boolean }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
     <span className="conn" onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}>
-      <button type="button" className={state === 'short' ? 'icon-btn has-alert' : 'icon-btn'} aria-label={t('conn.label')} aria-describedby={open ? id : undefined}
+      <button type="button" className={alert ? 'icon-btn has-alert' : 'icon-btn'} aria-label={t('conn.label')} aria-describedby={open ? id : undefined}
         onFocus={(e) => setOpen(e.currentTarget.matches(':focus-visible') || open)} onBlur={() => setOpen(false)}>
         <Icon name="globe" />
       </button>
@@ -47,7 +52,7 @@ export function Connection({ read, name }: { read: () => ConnectionNow; name: st
           {rows.map(([label, value]) => (
             <span key={label} className="conn__row"><span>{label}</span> <b className="tnum">{value}</b></span>
           ))}
-          <span className="conn__say">{t(`conn.${state}`)}</span>
+          <span className="conn__say">{say}</span>
         </span>
       )}
     </span>

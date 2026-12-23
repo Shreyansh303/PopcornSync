@@ -16,6 +16,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | Key | String |
 |---|---|
 | brand.name | PopcornSync |
+| brand.owner | © 2026 Shreyansh Jain |
 | brand.tagline | Watch movies together from your two homes. |
 | tab.default | PopcornSync |
 | tab.watching | {movie} with {name} |
@@ -346,6 +347,69 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | conn.plenty | Plenty is loaded. A slow moment won’t stop the movie. |
 | conn.fine | It loads as fast as it needs to. |
 | conn.short | Slower than the movie needs. It may stop to catch up. |
+
+### Sharing a screen
+
+| Key | String |
+|---|---|
+| share.ask | No file? Show {name} your screen |
+| share.askBody | A browser tab, a game or everything on it, live. |
+| share.button | Share your screen |
+| share.instead | Something that isn’t a file? |
+| share.endedByThem | {name} ended the screen sharing. |
+| share.title | Share your screen |
+| share.size | Picture |
+| share.lines | {n}p |
+| share.fps | Movement |
+| share.rate | {n} fps |
+| share.picture | {lines}, {fps} fps |
+| share.fpsHint | 60 fps for videos and games. 30 fps for pages and photos: when the line is slow, small letters stay sharp. |
+| share.tooMuch | This screen is {width} × {height}. {asked}p won’t look sharper than {size}p from here. |
+| share.soundAsk | Want sound too? |
+| share.sound | Share a tab or your entire screen, and switch the sound on in Chrome’s window. A single app’s window may come without sound. |
+| share.blackAsk | Netflix and the like |
+| share.black | {name} would see a black picture. Those sites block sharing. |
+| share.cancel | Cancel |
+| share.choose | Choose what to share |
+| share.blocked | Chrome isn’t allowed to record this screen. On a Mac: System Settings, Privacy & Security, Screen & System Audio Recording, switch Chrome on. Then start Chrome again. |
+| share.failed | Chrome couldn’t start sharing that. Try again, or choose something else. |
+| share.on | Your screen is on |
+| share.preview | What {name} sees |
+| share.sees.monitor | {name} sees your entire screen. |
+| share.sees.window | {name} sees one window of yours. |
+| share.sees.browser | {name} sees one tab of yours. |
+| share.sees.any | {name} sees what you share. |
+| share.hears | Its sound goes along. |
+| share.silent | Its sound doesn’t go along: that is a switch in Chrome’s window. |
+| share.go | Go wherever you like: your voices keep working there. |
+| share.else | Show something else |
+| share.held.bandwidth | The line is slow right now, so {name} gets a softer picture. |
+| share.held.cpu | This laptop can’t keep up. A smaller picture or 30 fps makes it easier. |
+| share.withSound | Sharing, with sound. |
+| share.noSound | Sharing, without sound. |
+| share.showing | Showing |
+| share.watching | Watching |
+| share.stampConnecting | Connecting |
+| share.connecting | Here. The picture is on its way. |
+| share.getting | Getting {picture}. |
+| share.away | Not here right now. It goes on when they’re back. |
+| share.keepOpen | Don’t close this tab: the picture goes to {name} from here. |
+| share.stop | Stop sharing |
+| share.stopHint | “Stop sharing” in Chrome’s own bar does the same. |
+| live.title | {name}’s screen |
+| live.coming | {name}’s screen is on its way… |
+| live.waiting | The connection to {name} dropped. Their screen comes back with it. |
+| live.press | Press any key or click to start {name}’s screen here. |
+| live.volume | Volume of {name}’s screen |
+| live.noSound | No sound shared |
+| live.picture | Picture |
+| live.behind | Behind {name} |
+| live.say | If the line gets slow, the picture gets softer. It doesn’t stop. |
+| live.exitTitle | Stop watching? |
+| live.exitBody | The sharing ends for {name} too, and you both go back to the lobby. |
+| live.exitOk | End for both |
+| help.volumeLive | Volume of the shared screen |
+| help.deafenLive | Both voices off or on, the screen’s sound stays on |
 
 ### Subtitles bar
 

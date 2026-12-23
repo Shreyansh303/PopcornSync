@@ -24,6 +24,7 @@ const PATHS = {
   headphones: <><path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1" /><rect x="16.5" y="14" width="4" height="6" rx="1" /></>,
   headphonesOff: <><path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1" /><rect x="16.5" y="14" width="4" height="6" rx="1" /><path d="M4 4l16 16" /></>,
   cc: <><rect x="3" y="5.5" width="18" height="13" rx="1.5" /><path d="M7 14.5h4M13 14.5h4M7 11h7" /></>,
+  screen: <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M12 16.500V20M8 20h8" /><path d="M12 13V8M9.500 10.300L12 7.800l2.500 2.500" /></>,
   globe: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.3 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.3-3.8-8.5s1.2-6.1 3.8-8.5z" /></>,
   keyboard: <><rect x="2.5" y="6.5" width="19" height="11" rx="1.5" /><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9" /></>,
   fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,

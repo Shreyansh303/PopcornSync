@@ -78,5 +78,6 @@ function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
     controlPriority: typeof reported === 'string' ? reported : null,
     media: mediaOf(pc),
     openLane: () => openLane(pc.getConfiguration()),
+    configuration: () => pc.getConfiguration(),
   };
 }

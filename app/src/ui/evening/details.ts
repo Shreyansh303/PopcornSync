@@ -67,6 +67,13 @@ const VOICE: Rule = {
   volumes: { voice: 'num', movie: 'num' },
 };
 
+const SCREEN: Rule = {
+  role: ['sharing', 'watching'], live: 'bool', sound: 'bool', surface: ['browser', 'window', 'monitor'], problem: ['blocked', 'failed'], heard: 'bool', attempts: 'num',
+  state: ['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'],
+  asked: { size: 'num', fps: 'num' },
+  picture: { width: 'num', height: 'num', fps: 'num', bps: 'num', limit: ['none', 'cpu', 'bandwidth', 'other'], codec: ['H264', 'VP8', 'VP9', 'AV1', 'H265'], hardware: 'bool', workMs: 'num' },
+};
+
 const CHAT: Rule = { sent: 'num', acked: 'num', resent: 'num', duplicates: 'num', rejected: 'num', pending: 'num', count: 'num', linked: 'bool', storageFailed: 'bool' };
 
 /** The room's log: these events, with these facts about them. */
@@ -135,6 +142,7 @@ export interface DetailsInput {
   sync?: unknown;
   player?: unknown;
   voice?: unknown;
+  screen?: unknown;
   chat?: unknown;
   errors: readonly SafeError[];
 }
@@ -164,6 +172,7 @@ export function detailsText(input: DetailsInput): string {
   section('sync', pick(SYNC, input.sync));
   section('player', pick(PLAYER, input.player));
   section('voice', pick(VOICE, input.voice));
+  section('screen', pick(SCREEN, input.screen));
   section('chat', pick(CHAT, input.chat));
   section('errors', input.errors.flatMap(errorLines));
   section('log', (input.network?.log ?? []).slice(-LOG_LINES).map((e) => {

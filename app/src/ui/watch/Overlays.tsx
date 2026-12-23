@@ -131,7 +131,11 @@ const SHORTCUTS: [StringKey, string[]][] = [
   ['help.timing', ['[', ']']],
 ];
 
-export function Help({ onClose }: { onClose: () => void }) {
+/** What a live picture has not. */
+const NOT_LIVE = new Set<StringKey>(['help.playPause', 'help.seek', 'help.subs', 'help.timing']);
+
+/** live: someone's screen, not a movie. */
+export function Help({ onClose, live }: { onClose: () => void; live?: boolean }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
   return (
@@ -144,9 +148,9 @@ export function Help({ onClose }: { onClose: () => void }) {
           <button ref={close} type="button" className="icon-btn" aria-label={t('help.close')} title={t('help.close')} onClick={onClose}><Icon name="close" /></button>
         </div>
         <dl className="help__grid">
-          {SHORTCUTS.map(([label, keys]) => (
+          {SHORTCUTS.filter(([label]) => !live || !NOT_LIVE.has(label)).map(([label, keys]) => (
             <div key={label} className="help__item">
-              <dt>{t(label)}</dt>
+              <dt>{t(live && label === 'help.volume' ? 'help.volumeLive' : live && label === 'help.deafen' ? 'help.deafenLive' : label)}</dt>
               <dd className="help__keys">{keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</dd>
             </div>
           ))}

@@ -21,6 +21,8 @@ export interface PeerChannels {
   media?: MediaConnection;
   /** Another connection to the same person, for the movie only (lanes.ts). Left out by fakes that have none. */
   openLane?(): LaneConn;
+  /** How this connection was told to find its way, for one more beside it (a shared screen). */
+  configuration?(): RTCConfiguration;
 }
 
 export interface SignalingError {

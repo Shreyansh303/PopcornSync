@@ -8,6 +8,8 @@ html, body, #root { min-height: 100%; }
 .screen { flex: 1; height: auto; min-height: 100vh; overflow: visible; }
 .screen--centred { align-items: center; gap: var(--space-5); padding-top: 40px; }
 .screen__main { width: 100%; min-width: 0; }
+.owner { flex: none; padding-top: 14px; text-align: center; font-size: 12px; line-height: 1.4; color: var(--color-text-subtle); }
+.panel .owner { padding: 20px 0 4px; }
 
 .ticket { width: min(var(--ticket-width), 100%); overflow-wrap: anywhere; }
 .ticket--tall { min-height: 500px; }
@@ -89,6 +91,39 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
   .input-row { flex-wrap: wrap; }
   .input-row > .input { flex-basis: 12em; }
   .btn--named { max-width: 100%; }
+}
+
+/* Sharing a screen */
+.or-share { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 4px 26px 0; color: var(--color-on-marquee-muted); }
+.or-share > .icon { width: 28px; height: 28px; }
+.or-share p { flex: 1; min-width: 14em; font-size: 15px; line-height: 1.45; }
+.or-share strong { display: block; color: var(--color-white); font-size: 17px; }
+.marquee .link-btn:disabled { opacity: .5; cursor: default; }
+.quality { display: grid; gap: 12px; }
+.quality > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.quality__of { width: 84px; font-weight: var(--weight-semibold); }
+.dialog--share .segmented, .dialog--share .segmented span { border-color: var(--color-burgundy); }
+.dialog--share .segmented input:checked + span { background: var(--color-burgundy); color: var(--color-white); }
+.dialog__hints { display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
+.know { margin: 0; display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
+.know div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; }
+.know dt { font-weight: var(--weight-bold); }
+.know dd { margin: 0; }
+.stage.marquee__inner { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 28px 40px; padding: 26px; }
+.stage__preview { flex: 3 1 420px; min-width: 0; max-width: 560px; aspect-ratio: 16 / 9; object-fit: contain; background: var(--color-black); box-shadow: 0 0 0 4px var(--color-black), 0 0 60px rgba(232,160,166,.3); }
+.stage__side { flex: 2 1 300px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.stage__side .marquee__title { font-size: 60px; }
+.stage .segmented, .stage .segmented span { border-color: var(--color-on-marquee-muted); }
+.controls__say { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 14px; color: var(--color-text-muted); }
+
+/* An ordinary laptop window: the lobby fits, also with the microphone's question on top. */
+@media (max-height: 900px) and (min-width: 1100px) {
+  .screen:has(> .lobby) { padding-block: 20px 14px; }
+  .screen > .lobby { gap: 20px; padding: 14px 0 0; }
+  .lobby .marquee__inner:not(.stage) { padding-block: 20px; gap: 10px; }
+  .lobby .marquee__title--quiet { font-size: 48px; }
+  .lobby .drop { padding-block: 14px; }
+  .screen:has(> .lobby) .owner { padding-top: 10px; }
 }
 
 /* The lobby's movie (T21) */

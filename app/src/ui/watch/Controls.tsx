@@ -110,12 +110,27 @@ export interface Control {
 
 export const signed = (ms: number) => `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${(Math.abs(ms) / 1000).toFixed(1)} s`;
 
-export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: SeekSource; duration: number; subs: SubsSession; name: string }) {
-  const icon = (label: string, name_: Parameters<typeof Icon>[0]['name'], onClick: () => void, more: { pressed?: boolean; alert?: boolean; expanded?: boolean } = {}) => (
-    <button type="button" className={more.alert ? 'icon-btn has-alert' : 'icon-btn'} aria-label={label} title={label}
-      aria-pressed={more.pressed} aria-expanded={more.expanded} onClick={onClick}>
-      <Icon name={name_} />
+export function IconButton({ label, icon, onClick, pressed, alert }: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: () => void; pressed?: boolean; alert?: boolean }) {
+  return (
+    <button type="button" className={alert ? 'icon-btn has-alert' : 'icon-btn'} aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+      <Icon name={icon} />
     </button>
+  );
+}
+
+export function VolumeRange({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  return (
+    <input type="range" className="volume__range" min={0} max={1} step={0.05} value={value} aria-label={label}
+      aria-valuetext={`${Math.round(value * 100)}%`} style={{ ['--level' as string]: `${value * 100}%` }}
+      onChange={(e) => onChange(Number(e.target.value))}
+      // Given back after a drag, or the arrows would turn the volume instead of seeking.
+      onPointerUp={(e) => (e.currentTarget.closest('.player') as HTMLElement | null)?.focus()} />
+  );
+}
+
+export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: SeekSource; duration: number; subs: SubsSession; name: string }) {
+  const icon = (label: string, name_: Parameters<typeof Icon>[0]['name'], onClick: () => void, more: { pressed?: boolean; alert?: boolean } = {}) => (
+    <IconButton label={label} icon={name_} onClick={onClick} {...more} />
   );
   const offset = c.offsetMs ?? 0;
   const micLabel = c.mic === 'blocked' ? t('ctl.micBlocked') : c.mic === 'off' ? t('mic.allow') : t(c.mic === 'muted' ? 'ctl.unmute' : 'ctl.mute');
@@ -147,11 +162,7 @@ export function Controls({ c, seek, duration, subs, name }: { c: Control; seek: 
         <div className="controls__row">
           {icon(t(c.playing ? 'ctl.pause' : 'ctl.play'), c.playing ? 'pause' : 'play', c.play)}
           {icon(t('ctl.volume'), c.volume === 0 ? 'volumeOff' : 'volume', c.toggleVolume, { pressed: c.volume === 0 })}
-          <input type="range" className="volume__range" min={0} max={1} step={0.05} value={c.volume} aria-label={t('ctl.volume')}
-            aria-valuetext={`${Math.round(c.volume * 100)}%`} style={{ ['--level' as string]: `${c.volume * 100}%` }}
-            onChange={(e) => c.setVolume(Number(e.target.value))}
-            // Given back after a drag, or the arrows would turn the volume instead of seeking.
-            onPointerUp={(e) => (e.currentTarget.closest('.player') as HTMLElement | null)?.focus()} />
+          <VolumeRange label={t('ctl.volume')} value={c.volume} onChange={c.setVolume} />
           {icon(micLabel, c.mic === 'on' ? 'mic' : 'micOff', c.toggleMic, { pressed: c.mic === 'muted', alert: c.mic === 'blocked' })}
           {icon(t(c.deaf ? 'ctl.undeafen' : 'ctl.deafen'), c.deaf ? 'headphonesOff' : 'headphones', c.toggleDeaf, { pressed: c.deaf })}
           <div className="controls__spacer" />

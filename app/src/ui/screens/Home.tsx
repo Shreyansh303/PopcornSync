@@ -8,7 +8,7 @@ import { Confirm } from '../panels/Confirm.tsx';
 import { dayOf } from '../panels/history.ts';
 import { PanelIcon } from '../panels/icons.tsx';
 import { NewRoomDialog } from '../panels/NewRoom.tsx';
-import { Brand, FieldError, TicketName, useCopy } from '../parts.tsx';
+import { Brand, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
 import { pageStore, type RoomRecord } from '../record.ts';
 import type { KnownRoom } from '../rooms.ts';
 import { spotsOf } from '../spots.ts';
@@ -122,6 +122,7 @@ export function HomeScreen({ rooms, linkOf, onOpen, onRemove, onNew, onLink }: {
           </li>
         </ul>
       </main>
+      <Owner />
       {asking === 'new' && <NewRoomDialog me={rooms[0]?.me ?? ''} onKeep={() => setAsking(null)} onMake={onNew} />}
       {asking === 'join' && <JoinDialog onClose={() => setAsking(null)} onLink={onLink} />}
       {removing && (

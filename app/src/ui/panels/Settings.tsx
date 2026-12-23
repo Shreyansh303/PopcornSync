@@ -7,7 +7,7 @@ import type { VoiceSession } from '../../voice/session.ts';
 import { CopyDetails } from '../evening/CopyDetails.tsx';
 import { gatherDetails } from '../evening/gather.ts';
 import { formatKey } from '../key.ts';
-import { useCopy } from '../parts.tsx';
+import { Owner, useCopy } from '../parts.tsx';
 import { t } from '../strings.ts';
 import { cleanText, MAX_NAME } from '../text.ts';
 import { Confirm } from './Confirm.tsx';
@@ -338,6 +338,7 @@ function Room() {
         <p className="setting__desc">{t('details.hint')}</p>
         <div><CopyDetails className="btn btn--secondary btn--sm" details={() => gatherDetails(night)} /></div>
       </div>
+      <Owner />
       {asking === 'chat' && (
         <Confirm title={t('confirm.chat.title', { count })} body={t('confirm.chat.body', { name })} keep={t('confirm.chat.cancel')}
           ok={t('confirm.chat.ok')} icon="trash"

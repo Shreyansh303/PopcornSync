@@ -9,6 +9,7 @@ import { WATCH_EXTENSIONS } from '../watch/index.ts';
 import { pageErrors } from './evening/errors.ts';
 import { deriveRoom } from './key.ts';
 import type { Night } from './night/engine.ts';
+import { withScreen } from '../screen/messages.ts';
 import { withNight } from './night/messages.ts';
 import { cleanText, MAX_NAME } from './text.ts';
 
@@ -154,7 +155,7 @@ export class RoomSession {
       ...this.options,
       role,
       // All of them now: the maps cannot be added after joining.
-      extensions: withNight(withSubs(withChat(withVoice(WATCH_EXTENSIONS)))),
+      extensions: withScreen(withNight(withSubs(withChat(withVoice(WATCH_EXTENSIONS))))),
     });
     const joined: Joined = { room, ...names, key: want.key, role };
     this.joined = joined;

@@ -8,7 +8,7 @@ import { parsePasted, type InviteLink } from '../link.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
-import { Big, Brand, FieldError, TicketName, useCopy } from '../parts.tsx';
+import { Big, Brand, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
@@ -16,6 +16,7 @@ import { keyErrorText } from './FirstRun.tsx';
 import { LobbyChat } from './LobbyChat.tsx';
 import { DeafButton, MicButton, pressMic } from './MicButton.tsx';
 import { Marquee, type Choose } from './Marquee.tsx';
+import { SharingScreen } from './Sharing.tsx';
 import { PanelIcon } from '../panels/icons.tsx';
 import { PanelButtons, RoomsButton, usePanels } from './Panels.tsx';
 
@@ -180,7 +181,9 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
         {night?.chat && <button type="button" className="icon-btn" aria-label={t('chat.open')} title={t('chat.open')} aria-expanded={chatOpen} onClick={() => setChatOpen(true)}><Icon name="chat" /></button>}
         <PanelButtons />
       </header>
-      {offline && s.stage === 'lobby' ? (
+      {night && s.screen?.role === 'sharing' ? (
+        <SharingScreen night={night} snapshot={s} name={name || t('invite.stubTitle')} />
+      ) : offline && s.stage === 'lobby' ? (
         <Offline name={name} onRetry={onRetry} />
       ) : noRoute && s.stage === 'lobby' ? (
         <NoRoute name={name} onRetry={onRetry} onChat={() => setChatOpen(true)} />
@@ -192,7 +195,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           )}
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}
-          <Marquee night={s} name={name} present={here} waited={waited} choose={choose} />
+          <Marquee night={s} engine={night} name={name} present={here} waited={waited} choose={choose} />
           {s.role === 'host' && s.movie && s.canPlay.them === false && (
             <section className="check-card lobby-width" role="alert">
               <div><h2 className="mq">{t('fail.why')}</h2><p>{t('fail.them.body', { name })}</p><p>{t('fail.them.fix', { name })}</p></div>
@@ -210,6 +213,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           )}
         </main>
       )}
+      <Owner />
       {night?.chat && panel !== 'history' && <LobbyChat chat={night.chat} seat={s.seat} name={name} open={chatOpen} onClose={() => setChatOpen(false)} />}
     </div>
   );

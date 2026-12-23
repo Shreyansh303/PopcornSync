@@ -176,7 +176,7 @@ export function useNotes(together: WatchTogether | null, subs: SubsSession, voic
 const BESIDE_PX = 1160;
 
 /** Places the picture for the styles. True: there is a black bar under it, wide enough for the controls and the chat. */
-export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLike & { videoWidth?: number; videoHeight?: number }) | null, movie: { width: number; height: number } | null): boolean {
+export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLike & { videoWidth?: number; videoHeight?: number }) | null, movie: { width: number; height: number } | null, lookForBars = true): boolean {
   const [beside, setBeside] = useState(false);
   const width = movie?.width ?? 0;
   const height = movie?.height ?? 0;
@@ -203,10 +203,10 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
     place();
     const watch = new ResizeObserver(place);
     watch.observe(el);
-    const look = video && new BarWatch(video, (found) => {
+    const look = lookForBars && video ? new BarWatch(video, (found) => {
       bars = found;
       place();
-    });
+    }) : null;
     video?.addEventListener('loadedmetadata', place);
     video?.addEventListener('resize', place);
     return () => {
@@ -215,7 +215,7 @@ export function usePicture(stage: RefObject<HTMLElement | null>, video: (MediaLi
       video?.removeEventListener('loadedmetadata', place);
       video?.removeEventListener('resize', place);
     };
-  }, [stage, video, width, height]);
+  }, [stage, video, width, height, lookForBars]);
   return beside;
 }
 

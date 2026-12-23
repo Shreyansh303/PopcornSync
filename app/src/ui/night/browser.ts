@@ -22,6 +22,7 @@ import { mergeRanges } from '../watch/model.ts';
 import { cacheDisk, needBytes, nothingStored } from '../evening/disk.ts';
 import { pageErrors } from '../evening/errors.ts';
 import { opfsRoot } from '../../viewer/opfs.ts';
+import { canShare, startBrowserScreen } from '../../screen/browser.ts';
 import { ViewerCache } from '../../viewer/cache.ts';
 import { prepareCleaner, sayGoodbye } from '../../viewer/leaving.ts';
 import { Night, type HostMovie, type NightDeps, type ViewerMovie } from './engine.ts';
@@ -168,6 +169,7 @@ export function browserDeps({ room, roomName, passphrase, key }: Joined): NightD
       undo.push(installChatHook(chat));
       return chat;
     },
+    screen: (wins, changed) => (canShare() ? startBrowserScreen(room, wins, () => room.configuration(), changed) : null),
     micGranted: async () => (await browserPermission())?.state === 'granted',
     watching: (together) => installSyncHook(together, () => room.stats().peer?.name ?? 'your friend', room),
     dispose: () => undo.splice(0).forEach((u) => u()),
@@ -184,6 +186,8 @@ export interface NightHook {
   backToLobby(): void;
   /** The room's connection log (no names or keys in it). */
   netLog(): readonly LogEntry[];
+  /** A shared screen's numbers on this side. */
+  screen(): Promise<unknown>;
   /** What the globe in the controls shows. */
   connection(): ReturnType<Night['connection']>;
   /** The black bars found in the video itself, and what looking for them costs. */
@@ -221,6 +225,7 @@ export function createNight(joined: Joined): Night {
     backToLobby: () => night.backToLobby(),
     netLog: () => joined.room.log.entries(),
     connection: () => night.connection(),
+    screen: async () => ({ ...night.screen?.view(), ...(await night.screen?.read()) }),
     bars: () => BarWatch.now?.stats() ?? null,
     report: () => ({ ...night.diagnostics(), asked: joined.room.link?.outstanding().map((o) => ({ ...o, ...joined.room.progressOf(o.id) })) ?? [] }),
   };

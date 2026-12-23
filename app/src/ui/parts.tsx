@@ -18,6 +18,9 @@ export function Big({ children, live }: { children: ReactNode; live?: boolean })
   return <span className="btn__label" aria-live={live ? 'polite' : undefined}>{children}</span>;
 }
 
+/** Whose site it is: at the bottom of every screen but the movie's. */
+export const Owner = () => <footer className="owner">{t('brand.owner')}</footer>;
+
 /** A screen with the brand on top and one thing in the middle. */
 export function Centred({ children, foot }: { children: ReactNode; foot?: string }) {
   return (
@@ -25,6 +28,7 @@ export function Centred({ children, foot }: { children: ReactNode; foot?: string
       <header><Brand large /></header>
       <main className="screen__main">{children}</main>
       {foot && <p className="screen__foot">{foot}</p>}
+      <Owner />
     </div>
   );
 }

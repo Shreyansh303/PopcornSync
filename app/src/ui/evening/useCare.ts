@@ -69,7 +69,8 @@ export function useCare(night: Night | null, s: NightSnapshot, name: string): Ca
       const hidden = document.visibilityState === 'hidden';
       const age = together?.peerAgeMs ?? null;
       away.update({ hosting: now.role === 'host' && now.stage === 'watching' && !now.needFile, theyWatch: now.linked && age !== null && age < PEER_SEEN_MS, hidden });
-      wake.update({ on, moving: video !== null && !video.paused, visible: !hidden });
+      const live = Boolean(now.screen?.role); // someone's screen, on either side
+      wake.update({ on: on || live, moving: live || (video !== null && !video.paused), visible: !hidden });
     };
     parts.current = { battery, away, wake, look };
     look();

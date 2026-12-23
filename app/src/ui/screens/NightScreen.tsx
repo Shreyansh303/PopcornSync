@@ -7,6 +7,7 @@ import { t } from '../strings.ts';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
 import { PanelsContext, SidePanel, usePanelStore, type PanelData } from './Panels.tsx';
+import { ScreenWatch } from './ScreenWatch.tsx';
 import { WatchScreen } from './Watch.tsx';
 import { EndScreen } from '../evening/EndScreen.tsx';
 import { useCare } from '../evening/useCare.ts';
@@ -90,7 +91,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   const data = { night, snapshot, name, record: lobby.record, inviteLink: lobby.inviteLink, rooms, linkOf, onOpenRoom, onRemoveRoom, onNewRoom, onRenewLink, onRename };
   // The list of rooms is the lobby's: nobody leaves a movie by it.
   const { open, close } = panels;
-  const inLobby = snapshot.stage === 'lobby';
+  const inLobby = snapshot.stage === 'lobby' && snapshot.screen?.role !== 'watching';
   useEffect(() => {
     if (open === 'rooms' && !inLobby) close();
   }, [open, inLobby, close]);
@@ -98,6 +99,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
     <PanelsContext.Provider value={{ ...panels, ...data }}>
       {night && snapshot.stage === 'ended' && !snapshot.needFile ? <EndScreen night={night} snapshot={snapshot} name={name} record={lobby.record} session={lobby.session} />
         : watching ? <WatchScreen night={night} snapshot={snapshot} name={name} choose={choose} care={care} />
+        : night && snapshot.screen?.role === 'watching' ? <ScreenWatch night={night} snapshot={snapshot} name={name} />
         : (
           <div className={panels.open ? 'beside has-panel' : 'beside'}>
             <LobbyScreen {...lobby} night={night} snapshot={snapshot} choose={choose} onPanel={(p) => (p === 'shortcuts' ? lobby.onPanel?.(p) : panels.toggle(p))} />
@@ -105,7 +107,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
           </div>
         )}
       <input ref={input} className="movie-input" type="file" multiple hidden onChange={onFiles} />
-      {dragging && (snapshot.stage === 'lobby' || snapshot.needFile) && <div className="drop-over"><p className="mq">{t('lobby.dropHere')}</p></div>}
+      {dragging && ((snapshot.stage === 'lobby' && !snapshot.screen?.role) || snapshot.needFile) && <div className="drop-over"><p className="mq">{t('lobby.dropHere')}</p></div>}
     </PanelsContext.Provider>
   );
 }

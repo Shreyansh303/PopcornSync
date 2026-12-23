@@ -73,6 +73,17 @@ A link goes to its own room, never here. A reload stays in the room the tab is i
 | Movie file moved or closed on the host | D18 | Choose the file again, carry on from the same second. |
 | Keyboard shortcuts | D19 | |
 
+### 4b. Sharing a screen — [sharing.html](mockups/sharing.html)
+
+| State | Frame | Notes |
+|---|---|---|
+| In the lobby | J1 | Under the movie file, for both. With a movie chosen it is one line. |
+| Before Chrome's window | J2 | Size and frame rate, kept for next time. Where the sound switch is, and what comes out black. |
+| The one sharing | J3 | A small picture of what goes out, the same two choices, "Show something else", "Stop sharing". |
+| The one watching | J4 | The movie player without play, seek bar and subtitles. The globe says size, speed and how far behind. |
+| The one watching, controls hidden | J5 | Only the picture. Chat as with a movie. |
+| Exit | - | Asks first: it ends for both. |
+
 ### 5. Chat history — [panels.html](mockups/panels.html)
 
 | State | Frame |
@@ -172,6 +183,10 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 
 - Start and "I'm ready" both go full screen, in the lobby: Chrome allows it only on a press, and this is the last one it is sure to get on the laptop that does not press Start. "Not ready after all" leaves it.
 - Leaving the movie leaves full screen.
+
+## Whose site it is
+
+"© 2026 Shreyansh Jain" stands small at the bottom of every screen and of Settings (Room and chat), never over a movie or a shared screen.
 
 ## Timings
 
