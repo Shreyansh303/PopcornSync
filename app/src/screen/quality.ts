@@ -71,5 +71,12 @@ function settings(sdp: string, kind: 'audio' | 'video', wanted: RegExp, change: 
 export const startFast = (sdp: string, q: Quality): string =>
   settings(sdp, 'video', /^(H264|VP9|VP8|AV1)$/i, `x-google-start-bitrate=${Math.round(Math.min(12e6, maxBps(q) * 0.7) / 1000)};x-google-min-bitrate=300`);
 
+/**
+ * For the same answer. The picture's speed then follows lost packets alone and not their timing, which over 5G
+ * jumps about and made Chrome slow down to almost nothing (guard.ts has the other half).
+ */
+export const byLossOnly = (sdp: string): string =>
+  sdp.replace(/^a=rtcp-fb:\S+ (?:transport-cc|goog-remb)\r?\n/gm, '').replace(/^a=extmap:\S+ \S*transport-wide-cc\S*\r?\n/gm, '');
+
 /** The shared sound as music, not as a voice call: two channels and room for them. */
 export const inStereo = (sdp: string): string => settings(sdp, 'audio', /^opus$/i, 'stereo=1;sprop-stereo=1;maxaveragebitrate=256000');

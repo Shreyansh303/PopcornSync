@@ -3,7 +3,8 @@
 import type { NightRoom } from '../ui/night/share.ts';
 import { localStore } from '../voice/browser.ts';
 import type { Surface } from './messages.ts';
-import { boxOf, inStereo, maxBps, scaleFor, startFast, type Quality } from './quality.ts';
+import { SpeedGuard } from './guard.ts';
+import { boxOf, byLossOnly, inStereo, maxBps, scaleFor, startFast, type Quality } from './quality.ts';
 import { ScreenSession, type Capture, type Reading, type ScreenConn } from './session.ts';
 
 export const canShare = (): boolean => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
@@ -71,18 +72,34 @@ function connect(config: RTCConfiguration, from: Capture | null, first: Quality)
     if (sound) pc.addTransceiver(sound, { direction: 'sendonly', streams: [stream] });
   }
 
+  const guard = new SpeedGuard();
   const tell = async () => {
     if (!sender?.track) return;
     const p = sender.getParameters() as RTCRtpSendParameters & { degradationPreference?: string };
     const encoding = p.encodings?.[0];
     if (!encoding) return;
     const { width = 0, height = 0 } = sender.track.getSettings();
-    encoding.maxBitrate = maxBps(quality);
+    encoding.maxBitrate = Math.min(maxBps(quality), guard.cap);
     encoding.maxFramerate = quality.fps;
     encoding.scaleResolutionDownBy = scaleFor(quality, width, height);
     p.degradationPreference = quality.fps === 60 ? 'maintain-framerate' : 'maintain-resolution';
     await sender.setParameters(p);
   };
+
+  // The other side reports about once a second how long the way is. The same report twice says nothing new.
+  let seen: { at: number; report: number; bytes: number } | null = null;
+  const look = async () => {
+    if (!sender || pc.connectionState !== 'connected') return;
+    const all = [...(await sender.getStats()).values()] as Record<string, unknown>[];
+    const theirs = all.find((s) => s.type === 'remote-inbound-rtp');
+    const mine = all.find((s) => s.type === 'outbound-rtp');
+    if (typeof theirs?.roundTripTime !== 'number' || theirs.timestamp === seen?.report) return;
+    const now = { at: Number(mine?.timestamp), report: Number(theirs.timestamp), bytes: Number(mine?.bytesSent) };
+    const sent = seen ? ((now.bytes - seen.bytes) * 8000) / (now.at - seen.at) : 0;
+    seen = now;
+    if (guard.look(theirs.roundTripTime * 1000, sent, maxBps(quality))) await tell();
+  };
+  const watch = window.setInterval(() => void look().catch(() => {}), 1000);
 
   // The other side's addresses may come while its description is still being taken in.
   let ready = false;
@@ -107,7 +124,7 @@ function connect(config: RTCConfiguration, from: Capture | null, first: Quality)
     },
     accept: async (sdp, q) => {
       quality = q;
-      await pc.setRemoteDescription({ type: 'answer', sdp: startFast(sdp, q) });
+      await pc.setRemoteDescription({ type: 'answer', sdp: byLossOnly(startFast(sdp, q)) });
       taken();
       await tell();
     },
@@ -159,7 +176,10 @@ function connect(config: RTCConfiguration, from: Capture | null, first: Quality)
         ...(frames > 0 ? { workMs: Math.round(((now.work - was!.work) / frames) * 10_000) / 10 } : {}),
       };
     },
-    close: () => pc.close(),
+    close: () => {
+      window.clearInterval(watch);
+      pc.close();
+    },
   };
 }
 

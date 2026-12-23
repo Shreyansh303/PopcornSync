@@ -1654,6 +1654,7 @@ Instead of a movie file, either person can show a tab, a window or the entire sc
 - **`session.ts`** decides who shares (at the same moment, who made the room), makes and replaces the connection, and follows the other side. Its own `RTCPeerConnection`, so the voices and the messages keep theirs; it is set up over the control channel with the `screen` message (`messages.ts`), as the movie's lanes are. The first words on a new link can go missing: each side repeats its state until it has heard the other, and only then is the picture's connection made. An older page never answers and nothing happens.
 - **`quality.ts`**: 720p, 1080p or 1440p at 30 or 60 fps, kept in localStorage, changeable while it is on without a new connection. A 16:10 screen keeps its width (1920x1200 counts as 1080p). 60 fps gives up size first when the line is slow, 30 fps gives up movement first.
 - **`browser.ts`**: Chrome's window, H.264 first (in the graphics chip), and the sound as music: stereo, 256 kbit/s, no echo or noise treatment. `restrictOwnAudio` asks Chrome to leave this page's own sound, the other person's voice, out of what an entire screen shares. `x-google-start-bitrate` in the answer: without it Chrome starts at 0.3 Mbps and shrinks the picture for half a minute.
+- **How fast it may go**: Chrome judges a line by the timing of its packets. Over 5G that jumps about, Chrome takes it for a full line, and the picture ended at 360p with 2 pictures a second on a line for 120 Mbps. So the answer is taken in without `transport-cc` and `goog-remb` (`byLossOnly`): then only lost packets count. The other half is `guard.ts`: a router that keeps seconds of packets before it loses one would put the picture far behind, so when the way there and back stays 200 ms longer than it was, less is sent until it is short again. Several connections side by side, as for the movie, were not needed: those are for data channels, which halve their speed at every lost packet.
 
 Measured with two headless pages on one laptop (Intel Arc), a picture that moves all the time (`node scripts/screen-check.mjs numbers 1440 60`):
 
@@ -1662,6 +1663,15 @@ Measured with two headless pages on one laptop (Intel Arc), a picture that moves
 | 1440p, 60 fps | 2560x1440 | 56 | 18 Mbps | 0.11 s |
 | 1080p, 60 fps | 1920x1080 | 57 | 12 Mbps | 0.08 s |
 | 720p, 30 fps | 1280x720 | 30 | 4 Mbps | 0.06 s |
+
+Over a pretend line (`LINE=5g node scripts/screen-check.mjs numbers 1080 60`, `net-emu.mjs`), 1080p at 60 fps, after 20 s:
+
+| Line | Before | Now | Behind |
+| --- | --- | --- | --- |
+| 5G: 120 Mbps, uneven, 1 packet in 500 lost | 640x360, 2 fps | 1920x1080, 60 fps | 0.22 s |
+| hotspot: 150 Mbps, a little uneven | 1440x810, 57 fps | 1920x1080, 60 fps | 0.16 s |
+| 20 Mbps, uneven, a queue of 1.5 s | not measured | 1920x1080, 60 fps | 0.17 s |
+| 6 Mbps, a queue of 1.5 s | not measured | 1440x810, 60 fps | 0.21 s |
 
 Not measured: over a real line, on another laptop, and whether `restrictOwnAudio` really keeps the voice out. Known limits: sites with copy protection (Netflix and the like) come out black; one app's window may have no sound; a Mac has to allow Chrome to record the screen.
 

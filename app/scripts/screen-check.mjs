@@ -5,10 +5,12 @@
 //
 //   node scripts/screen-check.mjs [showing|controls|ending|failing]     only that part
 //   node scripts/screen-check.mjs numbers [720|1080|1440] [30|60]       what arrives, measured for 20 s
+//   LINE=5g node scripts/screen-check.mjs numbers                       the same over a pretend line (net-emu.mjs)
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { EMU_CHROME_ARGS, LINES, startLine } from './net-emu.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.E2E_PORT ?? 4216);
@@ -18,6 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 let server;
 const browsers = [];
+let line = null;
 const errors = [];
 const check = (name, ok, detail = '') => {
   if (!ok) failed++;
@@ -51,7 +54,8 @@ async function chrome() {
   const browser = await chromium.launch({
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     headless: process.env.E2E_HEADLESS !== '0',
-    args: ['--mute-audio', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--enable-gpu',
+    args: ['--mute-audio', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', ...(line ? EMU_CHROME_ARGS.filter((x) => !x.startsWith('--use-fake-ui')) : // that one would share Chrome's own test picture instead of the tab
+        ['--disable-features=WebRtcHideLocalIpsWithMdns']), '--enable-gpu',
       '--auto-select-tab-capture-source-by-title=SHARED TAB'],
   });
   browsers.push(browser);
@@ -63,6 +67,7 @@ async function room({ w = 1280, h = 720, tone = false } = {}) {
   const browser = await chrome();
   const laptop = async (who) => {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] })).newPage();
+    if (line) await line.attach(page, who === 'Ann' ? 'a' : 'b');
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()} ${m.location().url}`));
     return page;
@@ -309,8 +314,10 @@ async function numbers(size, fps) {
     };
     v.requestVideoFrameCallback(look);
   }, Math.round((size * 16) / 9));
-  for (const at of [2, 10, 20]) {
-    await sleep(at === 2 ? 2000 : at === 10 ? 8000 : 10_000);
+  let was = 0;
+  for (const at of [2, 6, 12, 20]) {
+    await sleep((at - was) * 1000);
+    was = at;
     const [a, b] = [await screen(ann), await screen(bo)];
     const mid = await bo.evaluate(() => {
       const m = (q) => [...q].sort((x, y) => x - y)[Math.floor(q.length / 2)];
@@ -318,7 +325,8 @@ async function numbers(size, fps) {
       window.gaps.length = 0;
       return out;
     });
-    console.log(JSON.stringify({ at, asked: `${size}p${fps}`, got: `${b.width}x${b.height}`, sent: a.fps, shown: b.fps, mbps: Math.round(b.bps / 1e5) / 10, ...mid, codec: a.codec, hardware: a.hardware, encodeMs: a.workMs, limit: a.limit, heldBySeconds: at }));
+    if (mid.lateMs === undefined) throw new Error('what arrives is not the shared tab');
+    console.log(JSON.stringify({ at, asked: `${size}p${fps}`, line: process.env.LINE ?? 'none', got: `${b.width}x${b.height}`, sent: a.fps, shown: b.fps, mbps: Math.round(b.bps / 1e5) / 10, ...mid, codec: a.codec, hardware: a.hardware, encodeMs: a.workMs, limit: a.limit }));
   }
   void tab;
 }
@@ -327,6 +335,7 @@ const parts = { showing, controls, ending, failing };
 const [only, size = '1080', fps = '60'] = process.argv.slice(2);
 const startedAt = Date.now();
 try {
+  if (process.env.LINE) line = await startLine({ ...LINES[process.env.LINE], ...JSON.parse(process.env.LINE_SET ?? '{}') });
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok))) throw new Error('the preview server did not start');
   const run = only === 'numbers' ? [() => numbers(Number(size), Number(fps))] : only ? [parts[only]] : Object.values(parts);
@@ -337,6 +346,7 @@ try {
 } finally {
   await Promise.all(browsers.map((b) => b.close().catch(() => {})));
   server?.kill();
+  line?.close();
 }
 console.log(`${failed ? 'FAIL' : 'PASS'} in ${Math.round((Date.now() - startedAt) / 1000)} s`);
 process.exit(failed ? 1 : 0);

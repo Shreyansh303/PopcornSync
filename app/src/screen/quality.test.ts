@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxOf, DEFAULT_QUALITY, inStereo, maxBps, parseQuality, RATES, scaleFor, SIZES, startFast } from './quality.ts';
+import { boxOf, byLossOnly, DEFAULT_QUALITY, inStereo, maxBps, parseQuality, RATES, scaleFor, SIZES, startFast } from './quality.ts';
 
 describe('quality', () => {
   it('keeps a saved choice and nothing else', () => {
@@ -33,6 +33,13 @@ describe('the description', () => {
     expect(out).toContain('a=fmtp:99 apt=98\r\n');
     expect(out).toContain('a=rtpmap:100 VP8/90000\r\na=fmtp:100 x-google-start-bitrate=12000;');
     expect(out).toContain('a=fmtp:111 minptime=10;useinbandfec=1\r\n');
+  });
+
+  it('has Chrome go by lost packets, for picture and sound, and leaves the rest', () => {
+    const extra = SDP.replace('a=rtpmap:98', 'a=extmap:4 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\r\na=extmap:5 urn:ietf:params:rtp-hdrext:sdes:mid\r\na=rtcp-fb:98 goog-remb\r\na=rtcp-fb:98 transport-cc\r\na=rtcp-fb:98 nack pli\r\na=rtpmap:98')
+      .replace('a=rtpmap:111', 'a=rtcp-fb:111 transport-cc\r\na=rtpmap:111');
+    expect(byLossOnly(extra)).toBe(SDP.replace('a=rtpmap:98', 'a=extmap:5 urn:ietf:params:rtp-hdrext:sdes:mid\r\na=rtcp-fb:98 nack pli\r\na=rtpmap:98'));
+    expect(byLossOnly(SDP)).toBe(SDP);
   });
 
   it('asks for the sound in stereo and leaves the picture', () => {
