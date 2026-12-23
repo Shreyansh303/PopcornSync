@@ -6,6 +6,7 @@ import { Big, Brand, SiteLinks } from '../parts.tsx';
 import { JoinDialog } from '../screens/Home.tsx';
 import { t, type StringKey } from '../strings.ts';
 import { Demo } from './Demo.tsx';
+import { PhoneFront } from './PhoneFront.tsx';
 import './front.css';
 
 const NARROW = '(max-width: 760px)';
@@ -47,9 +48,10 @@ function SendButton() {
 }
 
 const STEPS: readonly [StringKey, StringKey][] = [['front.step1', 'front.step1Body'], ['front.step2', 'front.step2Body'], ['front.step3', 'front.step3Body']];
-const FACTS: readonly [StringKey, StringKey][] = [
-  ['front.picture', 'front.pictureBody'], ['front.talk', 'front.talkBody'], ['front.private', 'front.privateBody'], ['front.need', 'front.needBody'], ['front.cant', 'front.cantBody'],
-];
+const NEED = ['front.need', 'front.needBody'] as const;
+const FACTS = [['front.picture', 'front.pictureBody'], ['front.talk', 'front.talkBody'], ['front.private', 'front.privateBody'], NEED, ['front.cant', 'front.cantBody']] as const;
+/** On a phone only the first is open, so that is what they need. */
+const PHONE_FACTS = [NEED, ...FACTS.filter((f) => f !== NEED)];
 
 export function FrontPage({ phone, canJoin, onMake, onLink }: {
   phone: boolean;
@@ -60,28 +62,30 @@ export function FrontPage({ phone, canJoin, onMake, onLink }: {
 }) {
   const [joining, setJoining] = useState(false);
   const narrow = useSyncExternalStore(onNarrow, () => matchMedia(NARROW).matches);
-  const small = phone || narrow;
   const go = phone ? <SendButton /> : <button type="button" className="btn btn--primary" data-make onClick={onMake}><Big>{t('front.make')}</Big></button>;
+  const join = canJoin && !phone && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setJoining(true)}>{t('home.join')}</button>;
+  const dialog = joining && <JoinDialog onClose={() => setJoining(false)} onLink={onLink} />;
+  if (phone || narrow) return <><PhoneFront go={go} note={phone ? 'front.freePhone' : 'front.free'} facts={PHONE_FACTS} join={join} />{dialog}</>;
   return (
-    <div className={`fp${small ? ' fp--small' : ''}`}>
+    <div className="fp-top fp">
       <header className="topbar">
         <Brand />
         <span className="topbar__spacer" />
-        {!phone && canJoin && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setJoining(true)}>{t('home.join')}</button>}
+        {join}
       </header>
       <main>
         <div className="fp-hero">
           <div className="fp-pitch">
             <div className="fp-pitch__words">
               <h1 className="mq fp-big">{t('front.title')}</h1>
-              <p className="fp-pitch__say">{t(phone ? 'front.sayPhone' : 'front.say')}</p>
+              <p className="fp-pitch__say">{t('front.say')}</p>
             </div>
             <div className="fp-pitch__do">
               {go}
-              <small>{t(phone ? 'front.freePhone' : 'front.free')}</small>
+              <small>{t('front.free')}</small>
             </div>
           </div>
-          <Demo small={small} />
+          <Demo />
         </div>
         <section className="fp-part">
           <h2 className="mq">{t('front.how')}</h2>
@@ -91,10 +95,9 @@ export function FrontPage({ phone, canJoin, onMake, onLink }: {
           <h2 className="mq">{t('front.know')}</h2>
           <dl className="fp-facts">{FACTS.map(([title, body]) => [<dt key={title} className="mq">{t(title)}</dt>, <dd key={body}>{t(body)}</dd>])}</dl>
         </section>
-        {small && <div className="fp-again">{go}</div>}
       </main>
       <footer className="fp-foot"><span>{t('brand.owner')}</span><SiteLinks source /></footer>
-      {joining && <JoinDialog onClose={() => setJoining(false)} onLink={onLink} />}
+      {dialog}
     </div>
   );
 }

@@ -62,59 +62,8 @@
   .fp-hero { min-height: calc(100svh - 58px); } .fp-hero { padding-bottom: 14px; }
   .fp-pic { max-height: max(190px, 100svh - 392px); } .fp-desk, .fp-try { margin-top: 10px; }
 }
-/*
-  Phones and tablets, and a narrow window. The two pictures are the page: from edge to edge, without laptops round
-  them, one above the other, so that both are in sight at once. Nothing lies on the film but its subtitles: the black
-  bar under it has whose it is, the chat and the buttons. The film takes what height the words and the button leave.
-*/
-.fp-pic__line, .fp-desk__chat, .fp-again { display: none; }
-.fp--small { --side: 20px; --film: clamp(112px, (100svh - 414px) / 2, 44vw); }
-.fp--small .topbar { padding-top: 12px; }
-.fp--small .topbar .brand { min-height: 44px; gap: 10px; } .fp--small .brand__logo { width: 32px; height: 32px; } .fp--small .brand__sign { font-size: 17px; padding-inline: 10px; }
-.fp--small .fp-hero { min-height: 0; padding: 0; }
-.fp--small .fp-pitch { display: contents; }
-.fp--small .fp-pitch__words { display: contents; }
-.fp--small .fp-pitch h1 { order: 1; font-size: min(11.3vw, 84px); padding: 12px 0 16px; }
-.fp--small .fp-demo { order: 2; margin: 0 calc(-1 * var(--side)); }
-.fp--small .fp-pitch__say { order: 3; font-size: 17px; line-height: 1.45; color: #fff; margin-top: 12px; max-width: 40em; text-wrap: pretty; }
-.fp--small .fp-pitch__do { order: 4; padding-top: 14px; }
-.fp--small .fp-pitch__do .btn, .fp-again .btn { width: 100%; max-width: 440px; margin-inline: auto; height: 56px; padding: 0 12px; font-size: 26px; }
-.fp--small .fp-homes { grid-template-columns: 1fr; gap: 0; }
-.fp--small .fp-home { position: relative; }
-.fp--small .fp-lap { padding: 0; border-radius: 0; background: none; } .fp--small .fp-lap__base, .fp--small .fp-try, .fp--small .fp-desk input, .fp--small .fp-pic__chat { display: none; }
-.fp--small .fp-pic { aspect-ratio: auto; height: var(--film); max-height: none; -webkit-tap-highlight-color: transparent; }
-.fp--small .fp-pic__line { display: block; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: #fff; transform-origin: left; }
-.fp--small .fp-pic__sub { bottom: 6px; padding: 0 12px; font-size: 14.5px; line-height: 1.2; }
-.fp--small .fp-pic__note { top: 10px; left: var(--side); transform: none; font-size: 14px; }
-.fp--small .fp-pic__pop { font-size: 26px; }
-.fp--small .fp-desk { height: 50px; margin: 0; padding: 0 8px 0 var(--side); gap: 0; }
-.fp--small .fp-desk__who { min-width: 0; padding: 4px 9px 3px; font-size: 16px; }
-.fp--small .fp-desk__chat { display: block; flex: 1; min-width: 0; padding: 0 8px 0 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fp-desk__chat b { color: var(--color-rose); }
-.fp--small .fp-desk button { width: 48px; height: 48px; border: 0; font-size: 22px; -webkit-tap-highlight-color: transparent; } .fp--small .fp-desk button:hover { background: none; }
-.fp--small .fp-desk button:active { transform: scale(.88); background: var(--color-surface-2); }
-.fp--small .fp-desk svg { width: 24px; height: 24px; }
-
-@media (max-width: 380px) { .fp--small .fp-pitch__say { font-size: 16px; } }
-.fp--small .fp-part { padding-top: 56px; } .fp--small .fp-part > h2 { font-size: min(8.6vw, 44px); margin-bottom: 18px; }
-.fp--small .fp-strip { grid-template-columns: 1fr; } .fp--small .fp-strip li { padding: 20px 22px 22px; }
-.fp--small .fp-strip h3 { font-size: 27px; margin-bottom: 5px; }
-.fp--small .fp-strip li + li { border-left: 0; border-top: 3px dashed #550000; }
-.fp--small .fp-strip li + li::before, .fp--small .fp-strip li + li::after { width: 28px; height: 28px; top: -15px; bottom: auto; }
-.fp--small .fp-strip li + li::before { left: -14px; } .fp--small .fp-strip li + li::after { left: auto; right: -14px; }
-.fp--small .fp-facts { grid-template-columns: 1fr; } .fp--small .fp-facts dt { font-size: 24px; padding: 18px 0 5px; } .fp--small .fp-facts dd { font-size: 16px; line-height: 1.5; border-top: 0; padding: 0 0 18px; }
-.fp--small .fp-again { display: block; padding-top: 34px; text-align: center; }
-.fp--small .fp-foot { margin-top: 40px; padding: 8px 0 28px; gap: 0 26px; } .fp--small .fp-foot a { padding: 13px 0; } .fp--small .fp-foot span:first-child { order: 9; flex-basis: 100%; padding-top: 6px; }
-
-/* Lying on its side, or a tablet that is: the two beside each other. */
-@media (min-width: 560px) and (orientation: landscape) {
-  .fp--small { --film: clamp(112px, 100svh - 252px, 21vw); }
-  .fp--small .fp-homes { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .fp--small .fp-pitch h1 { font-size: min(6vw, 64px); padding: 4px 0 10px; }
-  .fp--small .fp-strip { grid-template-columns: repeat(3, 1fr); } .fp--small .fp-strip li + li { border-top: 0; border-left: 3px dashed #550000; }
-  .fp--small .fp-strip li + li::before { left: -16px; top: -14px; } .fp--small .fp-strip li + li::after { left: -16px; right: auto; top: auto; bottom: -14px; }
-}
-.fp .btn { -webkit-tap-highlight-color: transparent; }
+.fp-top .btn { -webkit-tap-highlight-color: transparent; }
 /* A finger leaves no button lit up behind it. */
-@media (hover: none) { .fp .btn--primary:hover:not(:active) { background: #fff; color: var(--color-ticket-ink); } }
+@media (hover: none) { .fp-top .btn--primary:hover:not(:active) { background: #fff; color: var(--color-ticket-ink); } }
 @media (prefers-reduced-motion: reduce) { .fp-pic__pop { animation: none; display: none; } }
 .fp-address { user-select: all; font-size: 15px; overflow-wrap: anywhere; }

@@ -36,14 +36,10 @@ function ridge(x: CanvasRenderingContext2D, W: number, H: number, off: number, b
   }
   x.lineTo(W, H); x.fill();
 }
-/** The frame at `t` seconds. `small`: the phone's picture, without black bars in it, and with the car nearer. */
-export function drawFrame(cv: HTMLCanvasElement, t: number, small: boolean): void {
-  const [W, F, x] = [cv.width, cv.height, cv.getContext('2d')];
-  if (!x) return;
-  x.fillStyle = '#000'; x.fillRect(0, 0, W, F);
-  const H = small ? F : W / 2.39, top = (F - H) / 2, u = W / (small ? 600 : 1000);
+/** The film's picture at `t` seconds, in a box of W by H at the canvas's corner. u: how big things are in it. */
+function film(x: CanvasRenderingContext2D, W: number, H: number, t: number, u: number): void {
   const up = H * .13; // room for the subtitles under the car
-  x.save(); x.beginPath(); x.rect(0, top, W, H); x.clip(); x.translate(0, top);
+  x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip();
   const sky = x.createLinearGradient(0, 0, 0, H * 0.8);
   for (const [at, colour] of [[0, '#0d060d'], [0.42, '#3d0f1c'], [0.72, '#93302b'], [1, '#e08a55']] as const) sky.addColorStop(at, colour);
   x.fillStyle = sky; x.fillRect(0, 0, W, H);
@@ -69,4 +65,42 @@ export function drawFrame(cv: HTMLCanvasElement, t: number, small: boolean): voi
   // poles going by, close
   x.fillStyle = '#050203'; for (let i = 0; i < 3; i++) { const px = ((((i * 620 - t * 330) % 1860) + 1860) % 1860 - 200) * u; x.fillRect(px, H * .1, 7 * u, H); x.fillRect(px - 26 * u, H * .16, 59 * u, 5 * u); }
   x.restore();
+}
+
+/** A laptop's screen: the film between its black bars. */
+export function drawFrame(cv: HTMLCanvasElement, t: number): void {
+  const [W, H, x] = [cv.width, cv.height, cv.getContext('2d')];
+  if (!x) return;
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.save(); x.translate(0, (H - W / 2.39) / 2);
+  film(x, W, W / 2.39, t, W / 1000);
+  x.restore();
+}
+
+/** A home seen through its window: someone in front of their laptop, in the light of the film. who: the left home or the right. */
+export function drawHome(cv: HTMLCanvasElement, t: number, who: 0 | 1, playing: boolean): void {
+  const [W, H, x] = [cv.width, cv.height, cv.getContext('2d')];
+  if (!x) return;
+  const s = Math.min(W / 150, H / 200), mid = W / 2, sw = Math.min(W * .86, 172 * s), sh = sw / 1.7, top = Math.max(H * .2, H * .56 - sh), desk = top + sh + 12 * s;
+  x.fillStyle = who ? '#170d12' : '#1a0a0b'; x.fillRect(0, 0, W, H);
+  const lit = .5 + .06 * Math.sin(t * 1.3) + .03 * Math.sin(t * 3.1), glow = x.createRadialGradient(mid, top + sh / 2, sh * .3, mid, top + sh / 2, H * .8);
+  glow.addColorStop(0, `rgba(222,104,76,${lit + .15})`); glow.addColorStop(1, 'rgba(222,104,76,0)'); x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  // A lamp on the right, books on the left
+  x.fillStyle = '#0c0405';
+  if (who) { const lx = mid + sw * .26; x.fillRect(lx, top - 24 * s, 3 * s, 24 * s); x.beginPath(); x.moveTo(lx - 14 * s, top - 14 * s); x.lineTo(lx - 7 * s, top - 34 * s); x.lineTo(lx + 10 * s, top - 34 * s); x.lineTo(lx + 17 * s, top - 14 * s); x.fill(); }
+  else { x.fillRect(mid - sw * .42, top - 16 * s, 36 * s, 3 * s); [15, 19, 12, 17].forEach((h, i) => x.fillRect(mid - sw * .42 + (4 + i * 7) * s, top - (16 + h) * s, 5 * s, h * s)); }
+  const table = x.createLinearGradient(0, desk, 0, H); table.addColorStop(0, '#6b2a22'); table.addColorStop(1, '#1d0a0a'); x.fillStyle = table; x.fillRect(0, desk, W, H - desk);
+  x.fillStyle = '#050203'; x.beginPath(); x.roundRect(mid - sw / 2 - 4 * s, top - 4 * s, sw + 8 * s, sh + 8 * s, 5 * s); x.fill();
+  x.fillRect(mid - sw / 2 - 9 * s, desk - 4 * s, sw + 18 * s, 5 * s);
+  x.save(); x.translate(mid - sw / 2, top); film(x, sw, sh, t, sw / 480);
+  if (!playing) { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, 0, sw, sh); x.fillStyle = '#fff'; const b = sh * .17; x.fillRect(sw / 2 - b * .95, sh * .4 - b, b * .6, b * 2); x.fillRect(sw / 2 + b * .35, sh * .4 - b, b * .6, b * 2); }
+  x.restore();
+  // The one watching, from behind, with the film's light round them
+  const hx = mid + (who ? -16 : 14) * s, hy = desk + 8 * s, r = 16 * s;
+  const back = () => {
+    x.beginPath(); x.ellipse(hx, hy, r, r * 1.14, 0, 0, 7); x.fill();
+    if (who) { x.beginPath(); x.arc(hx + 2 * s, hy - r * 1.3, r * .55, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(hx - 46 * s, H); x.bezierCurveTo(hx - 46 * s, hy + 26 * s, hx - 26 * s, hy + 24 * s, hx - 8 * s, hy + 18 * s); x.lineTo(hx + 8 * s, hy + 18 * s); x.bezierCurveTo(hx + 26 * s, hy + 24 * s, hx + 46 * s, hy + 26 * s, hx + 46 * s, H); x.fill();
+  };
+  x.save(); x.translate(0, -1.6 * s); x.fillStyle = `rgba(240,150,110,${lit + .15})`; back(); x.restore(); x.fillStyle = '#080203'; back();
 }

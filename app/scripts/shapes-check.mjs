@@ -148,7 +148,7 @@ async function alone() {
   const browser = await chrome();
   const ann = await laptop(browser, 'Ann');
   await ann.goto(app);
-  await ann.locator('.fp-demo').waitFor();
+  await ann.locator('.fp-top').waitFor();
   await shapes(ann, 'the front page');
   await ann.locator('[data-make]').first().click();
   await ann.locator('#setup-you').waitFor();

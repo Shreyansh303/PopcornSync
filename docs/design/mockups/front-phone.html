@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PopcornSync, the front page on a phone: three layouts</title>
+<!-- Chosen on 2026-12-24: #windows. It is built in app/src/ui/front/PhoneFront.tsx, with shorter words than here.
+     One layout at a time: #windows, #ticket or #poster in the address. Made for upright phones, 360 to 430 px wide. -->
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+body { margin: 0; background: #000; color: #fff; -webkit-tap-highlight-color: transparent; }
+.v { display: none; }
+[data-v=windows] .v-windows, [data-v=ticket] .v-ticket, [data-v=poster] .v-poster { display: flex; flex-direction: column; }
+:where(p, h1, h2, h3, ol, dl, dd) { margin: 0; }
+.v { min-height: 100svh; box-sizing: border-box; }
+.top { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 14px 0 0; font-size: 18px; }
+.top img { width: 28px; height: 28px; }
+.head { font-size: min(11.4vw, 50px); text-align: center; white-space: nowrap; } .head span { display: block; width: max-content; margin: 0 auto; }
+.say { font-size: 17px; line-height: 1.45; text-align: center; text-wrap: balance; }
+.free { font-size: 14px; line-height: 1.4; text-align: center; text-wrap: balance; color: var(--color-text-subtle); }
+.go { width: 100%; height: 58px; padding: 0 12px; font-size: 26px; -webkit-tap-highlight-color: transparent; }
+button.tap { appearance: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.tap:focus-visible, .go:focus-visible, summary:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+canvas { display: block; }
+
+/* 1. Two windows at night: the two homes, and the same film in both. */
+.v-windows { padding: 0 20px 22px; gap: 14px; }
+.v-windows .head { padding-top: 6px; }
+.night { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -20px; flex: 1; min-height: 250px; max-height: 430px; }
+.wall { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 0 14px; }
+.wall { background-color: #3a0000; background-image: linear-gradient(#0003 2px, #0000 2px), linear-gradient(90deg, #0003 2px, #0000 2px), linear-gradient(90deg, #0003 2px, #0000 2px); background-size: 100% 14px, 36px 28px, 36px 28px; background-position: 0 0, 0 0, 18px 14px; }
+.wall + .wall { background: #1d1214 repeating-linear-gradient(#0004 0 2px, #0000 2px 20px); }
+.pane { position: relative; flex: 1; width: 78%; min-height: 0; }
+.pane > canvas { position: absolute; inset: 0; width: 100%; height: 100%; border: 7px solid #fff; border-radius: 3px; box-sizing: border-box; background: #000; }
+.wall + .wall .pane > canvas { border-color: var(--color-rose); border-radius: 80px 80px 3px 3px; }
+.sill { width: 90%; padding: 6px 0 5px; background: #fff; color: #550000; font-size: 20px; text-align: center; border-radius: 2px; }
+.wall + .wall .sill { background: var(--color-rose); color: var(--color-burgundy-deep); }
+.chat1 { min-height: 22px; font-size: 15px; text-align: center; color: var(--color-text-muted); } .chat1 b { color: var(--color-rose); }
+
+/* 2. One ticket: a single film, torn between the two. */
+.v-ticket { padding: 0 16px 22px; gap: 16px; }
+.v-ticket .head { padding-top: 8px; }
+.tk { position: relative; flex: 1; display: flex; flex-direction: column; max-height: 500px; background: #fff; color: var(--color-ticket-text); border-radius: 6px; }
+.tk__film { position: relative; flex: 1; min-height: 170px; margin: 10px 10px 0; overflow: hidden; }
+.tk__film canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tk__film button { position: absolute; top: 0; bottom: 0; width: 50%; }
+.tk__film button:nth-of-type(1) { left: 0; } .tk__film button:nth-of-type(2) { right: 0; }
+.tk__who { display: grid; grid-template-columns: 1fr 1fr; font-size: 26px; color: #550000; text-align: center; }
+.tk__who > * { padding: 12px 6px 11px; } .tk__who small { display: block; min-height: 18px; margin-top: 3px; font: 14px/1.3 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--color-ticket-muted); }
+.seam { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; border-left: 3px dashed #fff; transform: translateX(-50%); pointer-events: none; }
+.tk__who .r { border-left: 3px dashed #550000; margin-left: -1.5px; }
+.tk__stub { position: relative; padding: 16px 16px 14px; border-top: 3px dashed #550000; }
+.tk__stub .free { margin-top: 9px; color: var(--color-ticket-muted); }
+.notch { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #000; }
+.notch.t { top: -13px; left: calc(50% - 13px); z-index: 1; }
+.tk__stub .notch { top: -15px; } .notch.l { left: -13px; } .notch.rr { right: -13px; }
+
+/* 3. The poster: one film, all of the screen. */
+.v-poster { position: relative; padding: 0 20px 18px; overflow: hidden; }
+.v-poster > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.v-poster > :not(canvas) { position: relative; }
+.v-poster .head { font-size: min(14.7vw, 64px); padding-top: 18px; line-height: 1; } .v-poster .head span + span { font-size: .775em; padding-top: .08em; }
+.v-poster .open { flex: 1; min-height: 190px; width: 100%; }
+.bill { padding: 0 0 4px; }
+.bill .say { margin-bottom: 16px; } .bill .free { margin-top: 10px; color: var(--color-text-muted); }
+
+/* What comes under it, in all three: shorter than now, and the details open on a tap. */
+.more { display: block; padding: 44px 20px 26px; }
+.more h2 { font-size: min(8.2vw, 34px); text-align: center; margin-bottom: 20px; }
+.steps { padding: 0; list-style: none; display: grid; gap: 22px; }
+.steps li { display: grid; grid-template-columns: 52px 1fr; gap: 0 16px; align-items: start; }
+.steps svg { width: 52px; height: 52px; padding: 12px; box-sizing: border-box; border-radius: 4px; background: #fff; color: #550000; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.steps h3 { font-size: 24px; margin-bottom: 4px; } .steps p { font-size: 16px; line-height: 1.45; color: var(--color-text-muted); }
+.know { margin-top: 52px; }
+.know details { border-top: 1px solid var(--color-line); } .know details:last-child { border-bottom: 1px solid var(--color-line); }
+.know summary { display: flex; align-items: center; min-height: 58px; font-size: 22px; cursor: pointer; list-style: none; } .know summary::-webkit-details-marker { display: none; }
+.know summary::after { content: ""; margin-left: auto; width: 10px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); } .know [open] summary::after { transform: translateY(3px) rotate(225deg); }
+.know p { padding: 0 0 18px; font-size: 16px; line-height: 1.5; color: var(--color-text-muted); }
+.foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; margin-top: 34px; font-size: 14px; color: var(--color-text-subtle); text-align: center; } .foot a { padding: 13px 0; color: #fff; text-underline-offset: 4px; } .foot span { flex-basis: 100%; padding-top: 4px; }
+@media (max-height: 620px) { .night { min-height: 215px; } .say { font-size: 16px; } .v-windows, .v-ticket { gap: 10px; } }
+</style>
+</head>
+<body data-v="windows">
+
+<main class="v v-windows">
+  <div class="top mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+  <h1 class="mq head"><span>Movie night</span> <span>from two homes</span></h1>
+  <div class="night">
+    <div class="wall"><button class="tap pane" aria-label="Your window: pause or play on both"><canvas data-room="0"></canvas></button><div class="sill mq" data-name="0">You</div></div>
+    <div class="wall"><button class="tap pane" aria-label="Alex’s window: pause or play on both"><canvas data-room="1"></canvas></button><div class="sill mq" data-name="1">Alex</div></div>
+  </div>
+  <p class="chat1" data-line role="status">Tap a window, and both pause.</p>
+  <p class="say">Your movie file plays on both your laptops at the same moment, while the two of you talk.</p>
+  <button class="btn btn--primary go">Share the link</button>
+  <p class="free">PopcornSync runs on laptops, in Chrome. Send yourself the link and open it there.</p>
+</main>
+
+<main class="v v-ticket">
+  <div class="top mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+  <h1 class="mq head"><span>Movie night</span> <span>from two homes</span></h1>
+  <p class="say">Your movie file plays on both your laptops at the same moment, while the two of you talk.</p>
+  <div class="tk">
+    <i class="notch t"></i>
+    <div class="tk__film"><canvas data-film></canvas><button class="tap" aria-label="Your half: pause or play on both"></button><button class="tap" aria-label="Alex’s half: pause or play on both"></button><i class="seam"></i></div>
+    <div class="tk__who mq"><div>You<small data-said="0">Tap your half</small></div><div class="r">Alex<small data-said="1">and both pause</small></div></div>
+    <div class="tk__stub"><i class="notch l"></i><i class="notch rr"></i><button class="btn btn--ink go">Share the link</button><p class="free">PopcornSync runs on laptops, in Chrome. Send yourself the link and open it there.</p></div>
+  </div>
+</main>
+
+<main class="v v-poster">
+  <canvas data-poster></canvas>
+  <div class="top mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+  <h1 class="mq head"><span>Movie night</span> <span>from two homes</span></h1>
+  <button class="tap open" aria-label="Pause or play"></button>
+  <div class="bill">
+    <p class="say">Your movie file plays on both your laptops at the same moment, while the two of you talk.</p>
+    <button class="btn btn--primary go">Share the link</button>
+    <p class="free">PopcornSync runs on laptops, in Chrome. Send yourself the link and open it there.</p>
+  </div>
+</main>
+
+<div class="more">
+  <h2 class="mq">How the evening goes</h2>
+  <ol class="steps">
+    <li><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200"/></svg><div><h3 class="mq">Send the link</h3><p>Make a room and send your friend its link. The room stays yours for next time.</p></div></li>
+    <li><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.500"/><path d="M7.500 4v16M16.500 4v16M3 9h4.500M3 15h4.500M16.500 9H21M16.500 15H21"/></svg><div><h3 class="mq">Choose a movie</h3><p>MKV, MP4, AVI and most other files work, with their subtitles.</p></div></li>
+    <li><svg viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></svg><div><h3 class="mq">Press start</h3><p>It goes full screen for both. Either of you can pause or jump.</p></div></li>
+  </ol>
+  <section class="know">
+    <h2 class="mq">Good to know</h2>
+    <details open><summary class="mq">What you need</summary><p>Chrome on a Windows or Mac laptop, for each of you. Whoever has the movie needs an upload speed of about 10 Mbps for 1080p, or 25 and more for 4K.</p></details>
+    <details><summary class="mq">The movie’s own picture</summary><p>A video call squeezes a shared movie until it’s blurry. PopcornSync sends the movie itself, so 4K HDR arrives as 4K HDR.</p></details>
+    <details><summary class="mq">Just the two of you</summary><p>Movie, voice and chat go directly between your laptops. The key to your room is in the link, so only someone with the link can come in.</p></details>
+    <details><summary class="mq">What it can’t do</summary><p>Netflix and other streaming services block sharing, so bring a file. And it’s for two people, not a whole group.</p></details>
+  </section>
+  <footer class="foot"><a href="#">Privacy</a><a href="#">Report a problem</a><a href="#">Source on GitHub</a><span>© 2026 Shreyansh Jain</span></footer>
+</div>
+
+<script>
+const pick = () => { const v = location.hash.slice(1); if (['windows', 'ticket', 'poster'].includes(v)) document.body.dataset.v = v; };
+pick(); addEventListener('hashchange', () => { pick(); scrollTo(0, 0); });
+
+const noise = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function ridge(x, W, H, off, base, height, step, seed, colour) {
+  x.fillStyle = colour; x.beginPath(); x.moveTo(0, H);
+  const at = (i) => base - height * (0.25 + 0.75 * noise(i + seed)), first = Math.floor(off / step);
+  for (let i = first - 1; i * step - off < W + 2 * step; i++) {
+    const [a, b] = [i * step - off, (i + 1) * step - off];
+    if (i === first - 1) x.lineTo(a, at(i));
+    x.bezierCurveTo(a + step / 2, at(i), b - step / 2, at(i + 1), b, at(i + 1));
+  }
+  x.lineTo(W, H); x.fill();
+}
+/* The film at t seconds in a box of W by H. u: how big things are. road: where the road starts (0 to 1), car: where the car is, moon: [x, y]. */
+function film(x, W, H, t, { u, road = .82, car = .36, moon = [.74, .24] }) {
+  x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip();
+  const R = H * road, sky = x.createLinearGradient(0, 0, 0, R);
+  for (const [a, c] of [[0, '#0d060d'], [.45, '#3d0f1c'], [.8, '#93302b'], [1, '#e08a55']]) sky.addColorStop(a, c);
+  x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,235,220,${(.25 + .55 * noise(i + 9)) * (1 - noise(i + 40) * .8)})`; const r = (.7 + noise(i + 77)) * u; x.fillRect(noise(i) * W, noise(i + 40) * R * .55, r, r); }
+  const mx = W * (moon[0] - t * .0008), my = H * moon[1] + t * .2 * u, g = x.createRadialGradient(mx, my, 20 * u, mx, my, 130 * u);
+  g.addColorStop(0, 'rgba(255,236,205,.42)'); g.addColorStop(.3, 'rgba(255,236,205,.16)'); g.addColorStop(.65, 'rgba(255,236,205,.04)'); g.addColorStop(1, 'rgba(255,236,205,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#fff0d6'; x.beginPath(); x.arc(mx, my, 27 * u, 0, 7); x.fill();
+  ridge(x, W, H, t * 6 * u, R - 10 * u, 100 * u, 210 * u, 3, '#5a1a22');
+  ridge(x, W, H, t * 17 * u, R - 2 * u, 62 * u, 150 * u, 50, '#33101a');
+  for (let i = Math.floor(t * 17 / 260) - 1; i < t * 17 / 260 + 5; i++) if (noise(i + 5) > .35) { x.fillStyle = '#ffcf87'; const hx = (i * 260 + 90 - t * 17) * u; x.fillRect(hx, R - 18 * u, 5 * u, 5 * u); x.fillRect(hx + 9 * u, R - 18 * u, 5 * u, 5 * u); }
+  ridge(x, W, H, t * 60 * u, R + 4 * u, 22 * u, 120 * u, 90, '#1a090f');
+  x.fillStyle = '#0b0507'; x.fillRect(0, R, W, H - R);
+  x.fillStyle = '#6d3a34'; for (let i = 0; i < 14; i++) x.fillRect((((i * 90 - t * 230) % 1260) + 1260) % 1260 * u - 100 * u, R + 30 * u, 42 * u, 2.4 * u);
+  const cx = W * car + Math.sin(t * .35) * 26 * u, cy = R + 2 * u + Math.sin(t * 9) * .5 * u;
+  const beam = x.createLinearGradient(cx + 60 * u, 0, cx + 420 * u, 0); beam.addColorStop(0, 'rgba(255,226,170,.62)'); beam.addColorStop(1, 'rgba(255,226,170,0)');
+  x.fillStyle = beam; x.beginPath(); x.moveTo(cx + 60 * u, cy + u); x.lineTo(cx + 420 * u, cy - 20 * u); x.lineTo(cx + 420 * u, cy + 44 * u); x.lineTo(cx + 60 * u, cy + 9 * u); x.fill();
+  const shape = (c, p) => { x.fillStyle = c; x.beginPath(); p.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](cx + a * u, cy + b * u)); x.fill(); };
+  shape('#050203', [[-62, 16], [-62, -2], [-44, -5], [-28, -22], [12, -22], [32, -5], [60, 0], [63, 16]]);
+  shape('#c9743f', [[-24, -6], [-14, -18], [-6, -18], [-6, -6]]); shape('#c9743f', [[-2, -6], [-2, -18], [9, -18], [22, -6]]);
+  const dot = (c, a, b, r) => { x.fillStyle = c; x.beginPath(); x.arc(cx + a * u, cy + b * u, r * u, 0, 7); x.fill(); };
+  dot('#050203', -15, -10, 4.2); dot('#050203', 4, -10, 4.2);
+  for (const w of [-38, 38]) { dot('#050203', w, 16, 11); dot('#4a3030', w, 16, 4); }
+  x.fillStyle = '#ff5a48'; x.fillRect(cx - 63 * u, cy + u, 4 * u, 6 * u); x.fillStyle = '#fff2cf'; x.fillRect(cx + 58 * u, cy + 2 * u, 5 * u, 6 * u);
+  x.fillStyle = '#050203'; for (let i = 0; i < 3; i++) { const px = ((((i * 620 - t * 330) % 1860) + 1860) % 1860 - 200) * u, py = R - 190 * u; x.fillRect(px, py, 7 * u, H); x.fillRect(px - 26 * u, py + 16 * u, 59 * u, 5 * u); }
+  x.restore();
+}
+
+/* A room seen through its window: the laptop on a table, someone in front of it, lit by the film. */
+function room(x, W, H, t, who) {
+  const s = Math.min(W / 150, H / 230), mid = W / 2, sw = Math.min(W * .84, 150 * s), sh = sw / 1.75, top = Math.max(H * .2, H * .56 - sh);
+  x.fillStyle = who ? '#170d12' : '#1a0a0b'; x.fillRect(0, 0, W, H);
+  const lit = .5 + .06 * Math.sin(t * 1.3) + .03 * Math.sin(t * 3.1), g = x.createRadialGradient(mid, top + sh / 2, sh * .3, mid, top + sh / 2, H * .8);
+  g.addColorStop(0, `rgba(222,104,76,${lit + .15})`); g.addColorStop(1, 'rgba(214,96,72,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const desk = top + sh + 12 * s;
+  // what else is in the room
+  x.fillStyle = '#0c0405';
+  if (who) { x.fillRect(mid + sw * .3, desk - sh * 1.25, 3 * s, sh * 1.25); x.beginPath(); x.moveTo(mid + sw * .3 - 15 * s, desk - sh * 1.18); x.lineTo(mid + sw * .3 - 8 * s, desk - sh * 1.5); x.lineTo(mid + sw * .3 + 11 * s, desk - sh * 1.5); x.lineTo(mid + sw * .3 + 18 * s, desk - sh * 1.18); x.fill(); }
+  else { x.fillRect(mid - sw * .46, top - 26 * s, 34 * s, 3 * s); for (const [i, h] of [16, 20, 13, 18].entries()) x.fillRect(mid - sw * .46 + (4 + i * 7) * s, top - 26 * s - h * s, 5 * s, h * s); }
+  // the laptop
+  x.fillStyle = '#050203'; x.beginPath(); x.roundRect(mid - sw / 2 - 4 * s, top - 4 * s, sw + 8 * s, sh + 10 * s, 5 * s); x.fill();
+  x.save(); x.translate(mid - sw / 2, top); film(x, sw, sh, t, { u: sw / 420, road: .8, moon: [.76, .26] }); x.restore();
+  const wood = x.createLinearGradient(0, desk, 0, H); wood.addColorStop(0, '#6b2a22'); wood.addColorStop(1, '#1d0a0a'); x.fillStyle = wood; x.fillRect(0, desk, W, H - desk);
+  // the one watching, from behind
+  const hx = mid + (who ? -16 : 14) * s, hy = desk + 4 * s, r = 17 * s;
+  const back = () => {
+    x.beginPath(); x.ellipse(hx, hy, r, r * 1.14, 0, 0, 7); x.fill();
+    if (who) { x.beginPath(); x.arc(hx + 2 * s, hy - r * 1.3, r * .55, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(hx - 46 * s, H); x.bezierCurveTo(hx - 46 * s, hy + 26 * s, hx - 26 * s, hy + 24 * s, hx - 8 * s, hy + 18 * s); x.lineTo(hx + 8 * s, hy + 18 * s); x.bezierCurveTo(hx + 26 * s, hy + 24 * s, hx + 46 * s, hy + 26 * s, hx + 46 * s, H); x.fill();
+  };
+  x.save(); x.translate(0, -1.6 * s); x.fillStyle = `rgba(240,150,110,${lit + .15})`; back(); x.restore(); x.fillStyle = '#080203'; back();
+  if (!playing) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(mid - sw / 2, top, sw, sh); x.fillStyle = '#fff'; const b = sh * .2; x.fillRect(mid - b * .95, top + sh / 2 - b, b * .6, b * 2); x.fillRect(mid + b * .35, top + sh / 2 - b, b * .6, b * 2); }
+}
+
+/* The marquee letters are another font on an iPhone than on Windows, and wider: the headline gets as small as its longest line needs. */
+function fit() {
+  for (const h of document.querySelectorAll('.head')) {
+    h.style.fontSize = '';
+    const wide = Math.max(...[...h.children].map((l) => l.offsetWidth));
+    if (wide > h.clientWidth) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * h.clientWidth / wide * 10) / 10}px`;
+  }
+}
+addEventListener('resize', fit); addEventListener('hashchange', fit); fit();
+
+let time = 13, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, said = null;
+const LENGTH = 48, all = [...document.querySelectorAll('canvas')];
+const CHAT = [[12.500, 18, 'Alex', 'ok that moon'], [29, 34, 'You', 'they are SO lost'], [35, 40, 'Alex', 'haha yes']];
+function draw() {
+  for (const cv of all) {
+    const d = Math.min(2.5, devicePixelRatio), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d);
+    if (!W || !H) continue;
+    if (cv.width !== W || cv.height !== H) Object.assign(cv, { width: W, height: H });
+    const x = cv.getContext('2d');
+    if (cv.dataset.room) room(x, W, H, time, Number(cv.dataset.room));
+    else if ('film' in cv.dataset) film(x, W, H, time, { u: W / 470, road: .8, car: .4 });
+    else {
+      const open = document.querySelector('.open'), end = (open.offsetTop + open.offsetHeight) * d;
+      film(x, W, H, time, { u: W / 520, road: (end - 62 * d) / H, car: .34, moon: [.7, (open.offsetTop * d + 44 * d) / H] });
+      const shade = x.createLinearGradient(0, end - 50 * d, 0, end); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, '#000'); x.fillStyle = shade; x.fillRect(0, end - 50 * d, W, H);
+    }
+    if (!playing && !cv.dataset.room) { x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, 0, W, H); }
+  }
+  const c = CHAT.find(([a, b]) => time >= a && time < b);
+  const line = document.querySelector('[data-line]');
+  if (said) line.textContent = said; else if (touched) line.innerHTML = c ? `<b>${c[2]}</b> ${c[3]}` : '';
+}
+let touched = false, last = null;
+const tick = (now) => { if (playing) time = (time + Math.min(.1, (now - (last ?? now)) / 1000)) % LENGTH; last = now; draw(); requestAnimationFrame(tick); };
+requestAnimationFrame(tick);
+
+let quiet;
+function toggle(who) {
+  playing = !playing; touched = true;
+  const name = who ? 'Alex' : 'You';
+  said = `${name} ${playing ? 'pressed play' : 'paused'}. ${playing ? 'Both go on.' : 'Both stopped.'}`;
+  document.querySelectorAll('[data-said]').forEach((s) => (s.textContent = playing ? 'Playing' : 'Paused'));
+  clearTimeout(quiet); quiet = setTimeout(() => (said = null), 2400);
+}
+document.querySelectorAll('.pane').forEach((b, i) => b.addEventListener('click', () => toggle(i)));
+document.querySelectorAll('.tk__film button').forEach((b, i) => b.addEventListener('click', () => toggle(i)));
+document.querySelector('.open').addEventListener('click', () => toggle(0));
+</script>
+</body>
+</html>

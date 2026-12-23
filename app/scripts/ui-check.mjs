@@ -592,12 +592,24 @@ async function front() {
   await pocket.addInitScript(() => { navigator.share = async (what) => { window.shared = what; }; });
   const p = await open(pocket);
   await shows(p, 'movie night from two homes');
-  const inSight = await p.evaluate(() => [...document.querySelectorAll('.fp-pic, [data-send]')].slice(0, 3).map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }));
-  check('a phone shows both pictures and the button without scrolling', same(inSight, [true, true, true]), inSight);
-  await p.locator('.fp-pic').nth(1).tap();
-  check('a tap on one pauses both', !(await runs(p)));
+  const inSight = await p.evaluate(() => [...document.querySelectorAll('.ph-window, [data-send]')].map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }));
+  check('a phone shows both homes and the button without scrolling', same(inSight, [true, true, true]), inSight);
+  const pictures = (q) => q.evaluate(() => [...document.querySelectorAll('.ph-window canvas')].map((c) => c.toDataURL()));
+  const moves = async (q) => { const a = await pictures(q); await sleep(400); const b = await pictures(q); return a.map((x, i) => x !== b[i]); };
+  check('the film runs in both homes', same(await moves(p), [true, true]));
+  await p.locator('.ph-window').nth(1).tap();
+  await sleep(100);
+  check('a tap on one window pauses both, and says who it was', same(await moves(p), [false, false]) && same(await p.locator('.ph-chip').allInnerTexts(), ['Alex paused']), await p.locator('.ph-chip').allInnerTexts());
+  await p.locator('.ph-window').first().tap();
+  check('a tap on the other goes on, in both', await until(async () => same(await moves(p), [true, true]), 3000));
+  check('the headline stays in its two lines in a wider font', await p.evaluate(async () => {
+    const h = document.querySelector('h1');
+    h.style.fontFamily = 'Arial Black, Arial';
+    dispatchEvent(new Event('resize'));
+    return h.children.length === 2 && [...h.children].every((l) => l.offsetWidth <= h.clientWidth);
+  }));
   await p.locator('[data-send]').first().tap();
-  check('"Send it to my laptop" shares the plain address', (await p.evaluate(() => window.shared?.url)) === base);
+  check('"Share the link" shares the plain address', (await p.evaluate(() => window.shared?.url)) === base);
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/front-phone.png` });
 
   const inApp = await laptop(browser, 'Rae', iphone);
