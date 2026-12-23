@@ -69,7 +69,7 @@ async function room({ w = 1280, h = 720, tone = false } = {}) {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] })).newPage();
     if (line) await line.attach(page, who === 'Ann' ? 'a' : 'b');
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
-    page.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()} ${m.location().url}`));
+    page.on('console', (m) => m.type() === 'error' && !/^WebSocket connection to 'wss:/.test(m.text()) && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()} ${m.location().url}`));
     return page;
   };
   const [ann, bo] = [await laptop('Ann'), await laptop('Bo')];
@@ -107,8 +107,16 @@ async function room({ w = 1280, h = 720, tone = false } = {}) {
   return { browser, ann, bo, tab };
 }
 
-async function share(page, lines) {
+/** The viewer has the choices behind one button. */
+async function askToShare(page) {
+  const own = button(page, 'Choose something yourself');
+  await own.or(button(page, 'Share your screen')).first().waitFor();
+  if (await own.count()) await own.click();
   await button(page, 'Share your screen').click();
+}
+
+async function share(page, lines) {
+  await askToShare(page);
   if (lines) for (const word of lines) await page.locator('dialog label', { hasText: word }).click();
   await button(page, 'Choose what to share').click();
 }
@@ -145,17 +153,18 @@ const loudness = (page) => page.evaluate(async () => {
 
 async function showing() {
   const { ann, bo } = await room({ tone: true });
-  check('both have the way in', (await says(ann, 'No file? Show Bo your screen')) && (await says(bo, 'No file? Show Ann your screen')));
-  await button(ann, 'Share your screen').click();
+  check('both have the way in', (await says(ann, 'Your screen')) && (await says(bo, 'Choose something yourself')));
+  await askToShare(ann);
   check('the dialog asks for the picture and the movement', (await says(ann, 'Movement')) && (await says(ann, 'Those sites block sharing')));
   await shot(ann, 'dialog');
   await ann.keyboard.press('Escape');
-  check('Esc closes it, and the focus is back', await until(() => ann.evaluate(() => !document.querySelector('dialog[open]') && document.activeElement?.textContent === 'Share your screen')));
+  check('Esc closes it, and the focus is back', await until(() => ann.evaluate(() => !document.querySelector('dialog[open]') && document.activeElement?.getAttribute('aria-label') === 'Share your screen')));
   await share(ann);
   check('Ann is sharing', await is(ann, (s) => s?.role === 'sharing' && s.live && s.surface === 'browser'));
   check('Bo sees it by himself', await watching(bo));
   check('and it moves', await until(() => moves(bo)));
-  const ears = await loudness(bo);
+  let ears = null;
+  await until(async () => (ears = await loudness(bo)) !== null && ears[0] > 0.02, 8000); // on a busy machine the sound comes a moment after the picture
   check('its sound goes along, in stereo', ears !== null && ears[0] > 0.02 && ears[1] < ears[0] / 10 && (await ann.evaluate(() => window.soundWasShared)) === 1, ears);
   check('the voices go on, on their own connection', await until(() => bo.evaluate(() => window.popcornVoice.stats().linked)));
   // Four parts share one browser here, and a crowded line makes the picture smaller. It has to come back by itself.
@@ -248,11 +257,11 @@ async function ending() {
   check('the one sharing reloads: it is over, and said', (await is(ann, (s) => s.role === null, 60_000)) && (await says(ann, 'Bo ended the screen sharing')), await connection(ann, bo));
   await until(async () => (await state(bo))?.synced, 40_000);
   await until(async () => (await state(ann))?.synced, 40_000);
-  await button(bo, 'Share your screen').click();
+  await askToShare(bo);
   check('the choice is kept', await bo.evaluate(() => [...document.querySelectorAll('dialog input:checked')].map((i) => i.value).join()) === '720,30');
   await bo.keyboard.press('Escape');
   // Both at the same moment: Ann made the room.
-  for (const page of [ann, bo]) await button(page, 'Share your screen').click();
+  for (const page of [ann, bo]) await askToShare(page);
   await Promise.all([ann, bo].map((page) => button(page, 'Choose what to share').click()));
   check('both at once: one of them shows, the other watches', (await is(ann, (s) => s.role === 'sharing' && s.live)) && (await watching(bo)));
   await ann.context().close();

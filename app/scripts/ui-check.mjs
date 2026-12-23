@@ -317,14 +317,14 @@ async function several() {
   check('the other tab stays in its room', await status(bo2, 'Connected to Annie', 2000));
   await hall.close();
   // macOS has a wider marquee font than Windows, so the letters are measured. Here the ticket is made narrower.
-  await bo2.addStyleTag({ content: '.person { width: 118px !important; }' });
+  await bo2.addStyleTag({ content: '.long { grid-template-columns: 118px 1fr 250px !important; }' });
   const onTicket = () => bo2.evaluate(() => {
-    const name = document.querySelector('.person--a .person__name');
+    const name = document.querySelector('.long__end--a .long__name');
     const line = document.createRange();
     line.selectNodeContents(name);
     return { px: parseFloat(getComputedStyle(name).fontSize), lines: new Set([...line.getClientRects()].map((r) => Math.round(r.top))).size };
   });
-  check('a name too wide for its ticket gets smaller letters, on one line', await until(async () => ((n) => n.px < 44 && n.px >= 26 && n.lines === 1)(await onTicket()), 3000), await onTicket());
+  check('a name too wide for its ticket gets smaller letters, on one line', await until(async () => ((n) => n.px < 40 && n.px >= 20 && n.lines === 1)(await onTicket()), 3000), await onTicket());
 
   // The invited one gets a new link: the other's note is not theirs to send.
   await bo2.getByRole('button', { name: 'Settings (S)' }).click();

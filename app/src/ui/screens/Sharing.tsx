@@ -73,29 +73,17 @@ function ShareDialog({ night, view, name, onClose }: { night: Night; view: Scree
   );
 }
 
-/** In the lobby, under the movie file. small: a movie is chosen already. */
-export function ShareRow({ night, snapshot: s, name, small }: { night: Night | null; snapshot: NightSnapshot; name: string; small?: boolean }) {
+/** On the lobby's board, beside the movie and the folder. */
+export function ShareTile({ night, snapshot: s, name }: { night: Night | null; snapshot: NightSnapshot; name: string }) {
   const [asking, setAsking] = useState(false);
   const view = s.screen;
   if (!night || !view) return null;
-  const open = () => {
-    night.screen!.clear();
-    setAsking(true);
-  };
-  const ended = view.endedByThem && <span role="status">{t('share.endedByThem', { name })} </span>;
   return (
     <>
-      {small ? (
-        <p className="marquee__meta">{ended || t('share.instead')}
-          <button type="button" className="link-btn" disabled={!s.synced} onClick={open}>{t('share.button')}</button>
-        </p>
-      ) : (
-        <div className="or-share">
-          <Icon name="screen" />
-          <p><strong>{t('share.ask', { name })}</strong>{ended}{t('share.askBody')}</p>
-          <button type="button" className="btn btn--secondary" disabled={!s.synced} onClick={open}>{t('share.button')}</button>
-        </div>
-      )}
+      <button type="button" className="tile mq" aria-label={t('share.button')} title={s.synced ? t('share.tip', { name }) : t('lobby.waitFor.them', { name })} disabled={!s.synced} onClick={() => {
+        night.screen!.clear();
+        setAsking(true);
+      }}><Icon name="screen" /><span>{t('share.tile')}</span></button>
       {asking && <ShareDialog night={night} view={view} name={name} onClose={() => setAsking(false)} />}
     </>
   );

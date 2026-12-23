@@ -127,26 +127,26 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | Key | String |
 |---|---|
 | lobby.tonight | Tonight’s movie |
-| lobby.notChosen | Not chosen yet |
-| lobby.chooseTitle | Choose a movie from this laptop |
-| lobby.chooseBody | Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it. |
-| lobby.choose | Choose movie |
-| lobby.change | Change movie |
+| lobby.notChosen | Not chosen yet (only for a screen reader) |
+| lobby.choose | Choose a movie (its accessible name) |
+| lobby.chooseTip | Or drop it anywhere on this page |
+| lobby.aMovie | A movie |
+| lobby.aFolder | A folder |
+| lobby.folderHint | Finds the subtitles for you |
+| lobby.chooseFolder | Choose a folder: finds the subtitles next to the movie too (its accessible name) |
+| lobby.keep | Keep {title} |
+| lobby.back | Back (there is no movie to keep) |
+| lobby.chooseOther | Choose something else |
+| lobby.change | Change |
 | lobby.dropHere | Drop the movie to choose it (shown while dragging) |
 | lobby.checking | Checking the movie… |
 | lobby.choosing | {name} is choosing |
-| lobby.choosingBody | It shows up here as soon as {name} picks one, and plays straight from {name}’s laptop. You don’t need a copy. |
-| lobby.chooseYourself | Have a movie on this laptop instead? Choose one yourself |
-| lobby.admitOne | Admit one |
-| lobby.hosting | Hosting. The movie plays from this laptop. |
-| lobby.hostingThem | Hosting tonight. |
-| lobby.notHere | Not here yet. This changes as soon as {name} opens the invite. |
+| lobby.chooseYourself | Choose something yourself |
+| lobby.admitOne | Admit one (while sharing a screen, and at the end) |
 | lobby.copyInvite | Copy invite link |
-| lobby.gettingReady | Here. Checking their sound and headphones. |
-| lobby.headphonesOn | Here, with headphones on. |
-| lobby.headphonesTip | Wear headphones so {name} doesn’t hear the movie twice. |
+| lobby.headphonesTip | Best with headphones on, both of you. (until the first movie) |
 | stamp.ready | Ready |
-| stamp.notReady | Not ready |
+| stamp.notReady | Not ready (this and the next three: only for a screen reader) |
 | stamp.gettingReady | Getting ready |
 | stamp.pickMovie | Pick a movie |
 | stamp.picking | Picking a movie |
@@ -161,19 +161,14 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | lobby.fromStart | From the beginning (the second button then) |
 | lobby.carryHint | It goes full screen here, and on {name}’s laptop after their next key or click. |
 | lobby.carryKey | Press Enter to carry on. |
-| lobby.left | You two stopped at {time} last time. |
-| lobby.last | Last time you stopped at {time} in {title}. (before a movie is chosen) |
-| lobby.lastMine | Choose the same file to carry on. |
-| lobby.lastTheirs | The file is on {name}’s laptop. |
+| lobby.left | You stopped at {time} (the viewer, before they are ready) |
+| lobby.last | Last time: {title}, up to {time} (before a movie is chosen) |
 | lobby.readyKey | Shortcut: R. It goes full screen, ready for the movie. |
-| lobby.whyStart | Start unlocks when you’ve picked a movie and {name} is here and ready. |
 | lobby.waitFor.movieAndThem | Waiting for: a movie, and {name}. |
 | lobby.waitFor.movie | Waiting for a movie. |
 | lobby.waitFor.them | Waiting for {name} to arrive. |
 | lobby.waitFor.ready | Waiting for {name} to say they’re ready. |
 | lobby.waitFor.download | Not enough has arrived yet to play without stopping. |
-| lobby.talkNow | You can talk now. Your voice is on and {name} can hear you. |
-| lobby.muted | You’re muted. {name} can’t hear you until you press M. |
 | bar.ticket | You and {name} |
 | bar.mute | Mute (M) |
 | bar.muted | Muted. Unmute (M) |
@@ -181,13 +176,11 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | bar.micBlocked | Blocked. Try the microphone again (M) |
 | bar.micFailed | No microphone. Try again (M) |
 | bar.deafened | Deafened. Undeafen: voices back on (D) |
-| lobby.deaf | You’re deafened. You and {name} can’t hear each other until you press D. |
 | lobby.theirDeaf | {name} is deafened and can’t hear you right now. |
-| lobby.viewerHint | When you’re both ready, either of you can start. You can talk now. |
 | lobby.countdown | Starting in {n} |
 | lobby.startedBy | {name} started the movie (note, on the other laptop) |
 
-### What the checks found (chips)
+### What the checks found (one line; what goes well is not said)
 
 | Key | String |
 |---|---|
@@ -195,14 +188,11 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 | movie.picture.4khdr | 4K HDR |
 | movie.picture.4k | 4K |
 | movie.picture.1080 | 1080p |
-| movie.sound.51 | 5.1 sound |
-| movie.sound.stereo | Stereo |
-| movie.subs.found | Subtitles: {language} (.srt), found next to the movie |
-| movie.subs.added | Subtitles: {language} (.srt) |
-| movie.subs.none | No subtitles. Add a .srt file in Settings. |
-| movie.playsThere | Plays on {name}’s laptop |
+| movie.subs.none | No subtitles |
+| movie.subs.unknown | Subtitles |
+| movie.subs.add | Add subtitles (.srt), for both of you |
+| movie.subs.change | Change the subtitles |
 | movie.notThere | Won’t play on {name}’s laptop |
-| movie.streamsFine | Streams fine on your connection |
 
 ### Movie checks failed
 
@@ -359,10 +349,9 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 
 | Key | String |
 |---|---|
-| share.ask | No file? Show {name} your screen |
-| share.askBody | A browser tab, a game or everything on it, live. |
 | share.button | Share your screen |
-| share.instead | Something that isn’t a file? |
+| share.tile | Your screen |
+| share.tip | A tab, a game or everything on it, live on {name}’s laptop |
 | share.endedByThem | {name} ended the screen sharing. |
 | share.title | Share your screen |
 | share.size | Picture |
@@ -702,12 +691,8 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | offline.title | This laptop is offline |
 | offline.body | PopcornSync needs the internet to find {name}, even though the movie itself goes straight between your laptops. Check the Wi-Fi, then come back. This page reconnects on its own. |
 | offline.retry | Try again |
-| themOffline.eyebrow | Waiting for {name} |
 | themOffline.title | {name} isn’t online |
 | themOffline.body | You’ll connect by yourselves as soon as {name} opens PopcornSync. Keep this tab open, or come back to the same link later. |
-| themOffline.ticket | Not online right now. |
-| themOffline.you | Here and waiting. |
-| themOffline.nothing | Nothing to do here. This changes by itself the moment {name} opens the room. |
 | themOffline.waited | Waiting for {minutes} minutes. You’ll connect by yourselves as soon as {name} opens PopcornSync. |
 | oldLink.title | {name} says they’re online but you can’t see each other? |
 | oldLink.body | The link may be from an old room. Ask {name} to copy the invite link from Settings and send it again. |

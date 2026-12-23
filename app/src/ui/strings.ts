@@ -118,10 +118,6 @@ export const STRINGS = {
   'lobby.notChosen': 'Not chosen yet',
   'lobby.admitOne': 'Admit one',
   'lobby.you': 'You',
-  'lobby.hosting': 'Hosting. The movie plays from this laptop.',
-  'lobby.hostingThem': 'Hosting tonight.',
-  'lobby.notHere': 'Not here yet. This changes as soon as {name} opens the invite.',
-  'themOffline.ticket': 'Not online right now.',
   'lobby.copyInvite': 'Copy invite link',
   'lobby.who': 'Who’s coming',
   'lobby.roomFull': 'This room already has two people. Close PopcornSync on the other laptop, then reload this page.', // not in microcopy.md
@@ -129,24 +125,23 @@ export const STRINGS = {
   'storage.blocked': 'This browser won’t let PopcornSync save anything, so this room is forgotten when you close or reload the page. Keep the invite link.', // not in microcopy.md
 
   // Lobby: the movie, readiness and Start (T21)
-  'lobby.chooseTitle': 'Choose a movie from this laptop',
-  'lobby.chooseBody': 'Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.',
-  'lobby.choose': 'Choose movie',
-  'lobby.chooseFolder': 'Choose a folder', // not in microcopy.md: the picker can't see the subtitles beside a file
-  'lobby.change': 'Change movie',
+  'lobby.choose': 'Choose a movie',
+  'lobby.chooseFolder': 'Choose a folder: finds the subtitles next to the movie too',
+  'lobby.chooseTip': 'Or drop it anywhere on this page',
+  'lobby.aMovie': 'A movie',
+  'lobby.aFolder': 'A folder',
+  'lobby.folderHint': 'Finds the subtitles for you',
+  'lobby.chooseOther': 'Choose something else',
+  'lobby.keep': 'Keep {title}',
+  'lobby.back': 'Back',
+  'lobby.change': 'Change',
   'lobby.dropHere': 'Drop the movie to choose it',
   'lobby.checking': 'Checking the movie…',
   'lobby.which': 'Which movie?', // not in microcopy.md
   'lobby.whichNone': 'None of these', // not in microcopy.md
   'lobby.noMovie': 'No movie found there.', // not in microcopy.md
   'lobby.choosing': '{name} is choosing',
-  'lobby.choosingBody': 'It shows up here as soon as {name} picks one, and plays straight from {name}’s laptop. You don’t need a copy.',
-  'lobby.chooseYourselfAsk': 'Have a movie on this laptop instead?',
-  'lobby.chooseYourself': 'Choose one yourself',
-  'lobby.gettingReady': 'Here, getting ready.', // changed, like the next: the app can't know about headphones
-  'lobby.readyThem': 'Here and ready.', // changed
-  'lobby.waiting': 'Here and waiting.', // from mockup F4
-  'lobby.nothingToDo': 'Nothing to do here. This changes by itself the moment {name} opens the room.', // from mockup F4
+  'lobby.chooseYourself': 'Choose something yourself',
   'lobby.keepOpen': 'You’ll connect by yourselves as soon as {name} opens PopcornSync. Keep this tab open, or come back to the same link later.', // from mockup F4
   'stamp.ready': 'Ready',
   'stamp.notReady': 'Not ready',
@@ -163,20 +158,15 @@ export const STRINGS = {
   'lobby.fromStart': 'From the beginning',
   'lobby.carryHint': 'It goes full screen here, and on {name}’s laptop after their next key or click.',
   'lobby.carryKey': 'Press Enter to carry on.',
-  'lobby.left': 'You two stopped at {time} last time.',
-  'lobby.last': 'Last time you stopped at {time} in {title}.',
-  'lobby.lastMine': 'Choose the same file to carry on.',
-  'lobby.lastTheirs': 'The file is on {name}’s laptop.',
+  'lobby.left': 'You stopped at {time}',
+  'lobby.last': 'Last time: {title}, up to {time}',
   'lobby.readyKey': 'Shortcut: R. It goes full screen, ready for the movie.',
-  'lobby.whyStart': 'Start unlocks when you’ve picked a movie and {name} is here and ready.',
   'lobby.waitFor.movieAndThem': 'Waiting for: a movie, and {name}.',
   'lobby.waitFor.movie': 'Waiting for a movie.',
   'lobby.waitFor.them': 'Waiting for {name} to arrive.',
   'lobby.waitFor.ready': 'Waiting for {name} to say they’re ready.',
   'lobby.waitFor.checking': 'Checking the movie…',
   'lobby.waitFor.cant': 'Choose a file that plays on both laptops.', // not in microcopy.md
-  'lobby.talkNow': 'You can talk now. Your voice is on and {name} can hear you.',
-  'lobby.muted': 'You’re muted. {name} can’t hear you until you press M.',
   // The ticket in the bar: how it is, then what a press does
   'bar.ticket': 'You and {name}',
   'bar.mute': 'Mute (M)',
@@ -185,9 +175,7 @@ export const STRINGS = {
   'bar.micBlocked': 'Blocked. Try the microphone again (M)',
   'bar.micFailed': 'No microphone. Try again (M)',
   'bar.deafened': 'Deafened. Undeafen: voices back on (D)',
-  'lobby.deaf': 'You’re deafened. You and {name} can’t hear each other until you press D.',
   'lobby.theirDeaf': '{name} is deafened and can’t hear you right now.',
-  'lobby.viewerHint': 'When you’re both ready, either of you can start. You can talk now.',
   'lobby.countdown': 'Starting in {n}',
   'lobby.startedBy': '{name} started the movie',
 
@@ -198,15 +186,11 @@ export const STRINGS = {
   'movie.picture.4k': '4K',
   'movie.picture.1080': '1080p',
   'movie.picture.other': '{height}p', // not in microcopy.md
-  'movie.sound.51': '5.1 sound',
-  'movie.sound.stereo': 'Stereo',
-  'movie.subs.found': 'Subtitles: {language} (.srt), found next to the movie',
-  'movie.subs.added': 'Subtitles: {language} (.srt)',
-  'movie.subs.unknown': 'Subtitles (.srt)', // not in microcopy.md: the file name tells no language
-  'movie.subs.none': 'No subtitles. Add a .srt file in Settings.',
-  'movie.playsThere': 'Plays on {name}’s laptop',
+  'movie.subs.unknown': 'Subtitles',
+  'movie.subs.none': 'No subtitles',
+  'movie.subs.add': 'Add subtitles (.srt), for both of you',
+  'movie.subs.change': 'Change the subtitles',
   'movie.notThere': 'Won’t play on {name}’s laptop',
-  'movie.streamsFine': 'Streams fine on your connection',
 
   // Movie checks failed
   'fail.eyebrow': 'This file won’t play',
@@ -319,7 +303,6 @@ export const STRINGS = {
   'status.offline': 'You’re offline',
 
   // Waiting too long (F5)
-  'themOffline.eyebrow': 'Waiting for {name}',
   'themOffline.title': '{name} isn’t online',
   'themOffline.waited': 'Waiting for {minutes} minutes. You’ll connect by yourselves as soon as {name} opens PopcornSync.',
   'oldLink.title': '{name} says they’re online but you can’t see each other?',
@@ -378,7 +361,7 @@ export const STRINGS = {
   // ---- Chat history and settings (T23) ----
   'ctl.history': 'Chat history (H)',
   'ctl.settings': 'Settings (S)',
-  'lobby.headphonesTip': 'Wear headphones so {name} doesn’t hear the movie twice.',
+  'lobby.headphonesTip': 'Best with headphones on, both of you.',
   'history.title': 'Chat',
   'history.close': 'Close chat history (Esc)',
   'history.messages': 'Messages', // not in microcopy.md
@@ -504,10 +487,9 @@ export const STRINGS = {
   'timing.shared': '{name} sees the same timing. Shortcut: [ and ]',
   'timing.done': 'Done',
   // Sharing a screen
-  'share.ask': 'No file? Show {name} your screen',
-  'share.askBody': 'A browser tab, a game or everything on it, live.',
   'share.button': 'Share your screen',
-  'share.instead': 'Something that isn’t a file?',
+  'share.tile': 'Your screen',
+  'share.tip': 'A tab, a game or everything on it, live on {name}’s laptop',
   'share.endedByThem': '{name} ended the screen sharing.',
   'share.title': 'Share your screen',
   'share.size': 'Picture',

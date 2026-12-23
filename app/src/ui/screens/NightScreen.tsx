@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Change
 import { isSubsName, moviesIn, type Picked } from '../../subs/files.ts';
 import { fromDrop, fromFileList, pickFolder } from '../../views/pickFiles.ts';
 import { idleSnapshot, type Night } from '../night/engine.ts';
+import { watched } from '../firstNight.ts';
 import { t } from '../strings.ts';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
@@ -116,6 +117,9 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   });
 
   const watching = night && (snapshot.stage === 'watching' || snapshot.stage === 'ended');
+  useEffect(() => {
+    if (watching) watched();
+  }, [watching]);
   // ---- Chat history and settings (T23) ----
   const panels = usePanelStore();
   // ---- Warnings and the screen kept awake (T24) ----

@@ -93,11 +93,6 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 }
 
 /* Sharing a screen */
-.or-share { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 4px 26px 0; color: var(--color-on-marquee-muted); }
-.or-share > .icon { width: 28px; height: 28px; }
-.or-share p { flex: 1; min-width: 14em; font-size: 15px; line-height: 1.45; }
-.or-share strong { display: block; color: var(--color-white); font-size: 17px; }
-.marquee .link-btn:disabled { opacity: .5; cursor: default; }
 .quality { display: grid; gap: 12px; }
 .quality > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .quality__of { width: 84px; font-weight: var(--weight-semibold); }
@@ -114,6 +109,105 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .stage__side .marquee__title { font-size: 60px; }
 .stage .segmented, .stage .segmented span { border-color: var(--color-on-marquee-muted); }
 .controls__say { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 14px; color: var(--color-text-muted); }
+
+/* The lobby's board: what there is to choose from, or the movie */
+.lobby-board { width: 100%; display: flex; flex-direction: column; align-items: center; gap: inherit; }
+.lobby { container: lobby / inline-size; }
+.lobby .marquee__inner:not(.stage) { min-height: 276px; justify-content: center; gap: 22px; padding: 28px 40px; }
+.lobby .marquee__title--quiet { font-size: 56px; }
+.choices { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+.choices--one { grid-template-columns: 1fr; }
+/* From this laptop: one ticket, a movie on one half and a folder on the other, equally big */
+.choices__ticket { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--radius-s); background: var(--color-white); }
+.choices__ticket--one { grid-template-columns: 1fr; }
+.tile { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; height: 128px; padding: 0 12px; border: 2px dashed var(--color-on-marquee-muted); border-radius: var(--radius-s); background: transparent; color: var(--color-white); font-size: 36px; white-space: nowrap; cursor: pointer; }
+.tile > span { text-box: trim-both cap alphabetic; }
+.tile:hover { background: rgba(255,255,255,.1); }
+.tile:disabled { opacity: .45; background: transparent; cursor: default; }
+.tile .icon { flex: none; width: 36px; height: 36px; }
+.tile--main { border: 0; color: var(--color-burgundy); }
+.tile--main:hover { background: var(--color-blush); }
+.tile--main:focus-visible { outline-color: var(--color-burgundy); outline-offset: -8px; }
+.tile--main + .tile--main { border-left: 2px dotted var(--color-burgundy); border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.tile--main:has(+ .tile--main) { border-radius: var(--radius-s) 0 0 var(--radius-s); }
+/* The bites at both ends of the tear line */
+.choices__ticket:not(.choices__ticket--one)::before, .choices__ticket:not(.choices__ticket--one)::after { content: ""; position: absolute; z-index: 1; left: calc(50% - 8px); width: 18px; height: 9px; background: #2a0000; }
+.choices__ticket::before { top: 0; border-radius: 0 0 9px 9px; }
+.choices__ticket::after { bottom: 0; border-radius: 9px 9px 0 0; }
+/* Under the word, which stays level with the movie's */
+.tile > .tile__hint { position: absolute; inset: auto 0 18px; font: var(--weight-medium) 14px/1.3 var(--font-ui); letter-spacing: normal; text-transform: none; text-align: center; text-box: normal; }
+.board-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+.board-row > .speed { flex: 1 1 420px; }
+.board-row__end { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-right: -14px; }
+.quiet-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--color-on-marquee-muted); font: inherit; font-size: 15px; font-weight: var(--weight-medium); cursor: pointer; }
+.quiet-btn > .icon { flex: none; }
+.quiet-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quiet-btn:hover { background: rgba(255,255,255,.12); color: var(--color-white); }
+.quiet-btn:disabled { opacity: .5; background: transparent; color: var(--color-on-marquee-muted); cursor: default; }
+.board-row > .quiet-btn:first-child { margin-left: -14px; }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; font-size: 16px; color: var(--color-on-marquee); }
+.facts__subs { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.facts__subs:hover { text-decoration: underline; text-underline-offset: 3px; }
+.is-trouble { color: var(--color-rose); font-weight: var(--weight-semibold); }
+.trouble { padding: 0; border: 0; background: none; color: var(--color-rose); font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.last { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; color: var(--color-on-marquee-muted); }
+.last > .icon { flex: none; }
+.last > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* One ticket for the two, with the button between them */
+.long { display: grid; grid-template-columns: 250px minmax(0, 1fr) 250px; min-height: 128px; }
+.long__end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-width: 0; padding: 12px 16px; text-align: center; }
+.long__end:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); }
+.long__end:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.long__end--a { background: var(--color-person-a); color: var(--color-person-a-ink); }
+.long__end--b { background: var(--color-person-b); color: var(--color-person-b-ink); }
+.long > .long__end--gone { border: 2px dashed var(--color-line-strong); border-radius: var(--radius-s); color: var(--color-text-muted); }
+.long__end--gone:first-child { margin-right: 12px; }
+.long__end--gone:last-child { margin-left: 12px; }
+.long__name { align-self: stretch; font-size: 40px; line-height: 1; text-box: trim-both cap alphabetic; overflow-wrap: anywhere; }
+.long__under { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.long__under:not(:has(> :not(.sr-only))) { display: contents; }
+.long__under .stamp { align-self: center; }
+.long__deaf { display: inline-flex; }
+.long__undo { font-size: 13px; line-height: 1.2; }
+.long__end .input { width: 100%; }
+.long__mid { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 12px 36px; background: var(--color-white); color: var(--color-burgundy); border-inline: 2px dotted var(--color-burgundy); text-align: center; }
+.long__mid::before, .long__mid::after { content: ""; position: absolute; inset-block: 0; width: 18px; pointer-events: none; background: radial-gradient(circle at 50% 0, var(--color-black) 9px, transparent 9.5px), radial-gradient(circle at 50% 100%, var(--color-black) 9px, transparent 9.5px); }
+.long__mid::before { left: -10px; }
+.long__mid::after { right: -10px; }
+.long__end--gone + .long__mid { border-left: 0; border-radius: var(--radius-s) 0 0 var(--radius-s); }
+.long__mid:has(+ .long__end--gone) { border-right: 0; border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.long__end--gone + .long__mid::before, .long__mid:has(+ .long__end--gone)::after { content: none; }
+.long__mid .btn--ink { flex: 1; min-width: 0; height: auto; min-height: 72px; padding: 10px 16px; font-size: 32px; line-height: 1.1; white-space: normal; }
+.long :focus-visible { outline-color: var(--color-burgundy); }
+.long .btn--ink:focus-visible { outline-color: var(--color-white); outline-offset: -7px; }
+.long__end--gone :focus-visible { outline-color: var(--color-white); }
+/* By the lobby's own width: a panel beside it takes some of the window's. */
+@container lobby (max-width: 1000px) {
+  .long { grid-template-columns: 200px minmax(0, 1fr) 200px; }
+  .long__name { font-size: 32px; }
+  .long__mid { padding-inline: 24px; }
+  .long__mid .btn--ink { font-size: 25px; }
+  .tile { gap: 10px; font-size: 27px; }
+  .tile .icon { width: 28px; height: 28px; }
+}
+@container lobby (max-width: 760px) {
+  .choices { grid-template-columns: 1fr; }
+  .tile { height: 96px; }
+  .tile > .tile__hint { bottom: 9px; }
+  .long { grid-template: "a b" auto "mid mid" auto / 1fr 1fr; }
+  .long__end { min-height: 110px; }
+  .long__mid { grid-area: mid; border: 0; border-top: 2px dotted var(--color-burgundy); }
+  .long__mid::before, .long__mid::after { content: none; }
+  .long__end:first-child { grid-area: a; }
+  .long__end:last-child { grid-area: b; }
+}
+@container lobby (max-width: 460px) {
+  .choices__ticket { grid-template-columns: 1fr; }
+  .choices__ticket:not(.choices__ticket--one)::before, .choices__ticket:not(.choices__ticket--one)::after { content: none; }
+  .tile--main + .tile--main { border-left: 0; border-top: 2px dotted var(--color-burgundy); }
+}
+@media (max-width: 760px) { .lobby .marquee__inner:not(.stage) { padding: 20px; } }
 
 /* The bar over the lobby and the end screen (screens/TopBar.tsx): the rooms, one ticket in the middle, the panels */
 /* By its own width: a panel beside it takes some of the window's. */
@@ -190,20 +284,17 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 @media (max-height: 900px) and (min-width: 1100px) {
   .screen:has(> .lobby) { padding-block: 20px 14px; }
   .screen > .lobby { gap: 20px; padding: 14px 0 0; }
-  .lobby .marquee__inner:not(.stage) { padding-block: 20px; gap: 10px; }
-  .lobby .marquee__title--quiet { font-size: 48px; }
-  .lobby .drop { padding-block: 14px; }
   .screen:has(> .lobby) .owner { padding-top: 10px; }
-  .lobby .marquee__title--movie { font-size: clamp(38px, calc(1800px / var(--len)), 72px); -webkit-line-clamp: 2; }
+  .lobby .marquee__title--movie { -webkit-line-clamp: 2; }
 }
 /* A 1080p laptop at Windows' usual 125%, with the bookmarks showing: about 1536 x 680. */
 @media (max-height: 720px) and (min-width: 1100px) {
   .screen:has(> .lobby) { padding-block: 14px 8px; }
   .screen > .lobby { gap: 14px; padding-top: 10px; }
   .lobby .marquee { padding: 14px; }
-  .lobby .marquee__inner:not(.stage) { padding-block: 14px; gap: 8px; }
-  .lobby .marquee__title--movie { font-size: clamp(34px, calc(1700px / var(--len)), 60px); }
-  .lobby .person { min-height: 164px; padding-block: 14px; }
+  .lobby .marquee__inner:not(.stage) { min-height: 236px; padding-block: 18px; gap: 16px; }
+  .lobby .marquee__title--movie { font-size: clamp(42px, calc(2700px / var(--len)), 76px); }
+  .lobby .person { min-height: 164px; padding-block: 14px; } /* while sharing a screen */
   .lobby .lobby-actions { gap: 10px; }
   .screen:has(> .lobby) .owner { padding-top: 6px; }
 }
@@ -215,9 +306,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .check-card__actions { display: flex; flex-direction: column; gap: 12px; }
 .marquee__title--file { font-size: 56px; }
 .countdown { font-size: 44px; color: var(--color-on-marquee-accent); }
-.drop > .icon { width: 28px; height: 28px; color: var(--color-on-marquee-muted); }
-.drop, .movie-row { flex-wrap: wrap; }
-.drop__text { min-width: 14em; }
+.movie-row { flex-wrap: wrap; }
 .movie-row__actions { flex-wrap: wrap; align-items: center; }
 .lobby-actions { min-width: 240px; }
 .lobby-actions--centred { justify-content: center; }

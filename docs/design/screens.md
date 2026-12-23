@@ -30,7 +30,11 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 
 A link goes to its own room, never here. A reload stays in the room the tab is in. "Join with a link" asks for the link, "New room" opens E7.
 
-### 3. Lobby — [lobby.html](mockups/lobby.html)
+### 3. Lobby — [lobby-quiet.html](mockups/lobby-quiet.html), direction C
+
+One thing is said once, and what goes well is not said at all. The board has everything there is to choose from, equally big: a movie or a folder from this laptop on one ticket, and the screen beside it; then the movie, on one line what it is, and "Change", which brings the choices back (the movie stays until something else is really picked). Under it one ticket for the two: who made the room at the left, the other at the right, Start or "I'm ready" between them. While the other one isn't here, their end is torn off. What a grey button waits for is in its title and for a screen reader.
+
+The states below are drawn in [lobby.html](mockups/lobby.html), from before; what they say still counts, the layout doesn't.
 
 | State | Frame | Notes |
 |---|---|---|
@@ -85,7 +89,7 @@ A link goes to its own room, never here. A reload stays in the room the tab is i
 
 | State | Frame | Notes |
 |---|---|---|
-| In the lobby | J1 | Under the movie file, for both. With a movie chosen it is one line. |
+| In the lobby | J1 | Beside the movie and the folder, for both. With a movie chosen it is behind "Change". |
 | Before Chrome's window | J2 | Size and frame rate, kept for next time. Where the sound switch is, and what comes out black. |
 | The one sharing | J3 | A small picture of what goes out, the same two choices, "Show something else", "Stop sharing". |
 | The one watching | J4 | The movie player without play, seek bar and subtitles. The globe says size, speed and how far behind. |

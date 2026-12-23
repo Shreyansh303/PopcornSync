@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopcornSync mockups: a quieter lobby</title>
+<link rel="icon" href="../brand/popcornsync-favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="mockups.css">
+<script src="kit.js"></script>
+<style>
+/* ---------- The frames: an ordinary laptop window, 1536 x 730, and a narrow one, 1100 x 730 ---------- */
+.mock { max-width: 1600px; }
+.frame-wrap, .frame { width: 1536px; }
+.frame-wrap { zoom: var(--fit-1536, 1); }
+.frame { height: 730px; }
+.frame-wrap--narrow, .frame--narrow { width: 1100px; }
+.frame--low { height: 680px; }
+.direction { max-width: 1600px; margin: 88px auto 0; padding: 32px 32px 0; border-top: 1px solid #2a2a2a; }
+.direction h2 { font-size: 40px; }
+.direction p { max-width: 78ch; margin-top: 10px; color: #bdbdbd; line-height: 1.5; }
+
+/* ---------- As the app has it now (app/src/ui/ui.css), for a window this low ---------- */
+.btn__label, .stamp, .brand__sign { text-box: trim-both cap alphabetic; }
+.brand__sign { padding-block: 6px; }
+.stamp { padding-block: 4px; }
+.frame .screen { padding-block: 20px 14px; }
+.frame .lobby { gap: 20px; padding: 14px 0 0; width: 100%; }
+.lobby-width, .frame .lobby-row { width: min(var(--content-width), 100%); }
+.owner { flex: none; padding-top: 10px; text-align: center; font-size: 12px; line-height: 1.4; color: var(--color-text-subtle); }
+.fine { font-size: 13px; color: var(--color-text-subtle); }
+.dir-now .marquee__inner { padding-block: 20px; gap: 10px; }
+.marquee__title--quiet { font-size: 48px; color: var(--color-on-marquee-muted); }
+.marquee__text { font-size: 15px; line-height: 1.5; color: var(--color-on-marquee-muted); }
+.dir-now .drop { padding-block: 14px; }
+.drop > .icon, .or-share > .icon { width: 28px; height: 28px; color: var(--color-on-marquee-muted); }
+.or-share { display: flex; align-items: center; gap: 20px; padding: 4px 26px 0; color: var(--color-on-marquee-muted); }
+.or-share p { flex: 1; font-size: 15px; line-height: 1.45; }
+.or-share strong { display: block; color: var(--color-white); font-size: 17px; }
+.headphones { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.dir-now .headphones { justify-content: flex-start; }
+
+/* the bar, as built: see topbar.html, B */
+.topbar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+.topbar__left { display: flex; align-items: center; gap: 12px; }
+.topbar__right { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.nav-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--icon-button); padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--color-white); font: inherit; font-size: 15px; font-weight: var(--weight-medium); }
+.voice { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; }
+.voice.is-off { background: var(--color-burgundy); color: var(--color-white); }
+.pass { display: flex; align-items: center; height: 48px; padding: 4px; border-radius: var(--radius-s); background: var(--color-white); color: var(--color-burgundy); }
+.pass__who { display: inline-flex; align-items: center; gap: 9px; padding: 0 16px 0 14px; font-size: 15px; font-weight: var(--weight-semibold); white-space: nowrap; }
+.pass__voice { position: relative; display: flex; gap: 4px; height: 48px; align-items: center; padding-left: 10px; border-left: 2px dotted var(--color-burgundy); }
+.pass__voice::before, .pass__voice::after { content: ""; position: absolute; left: -8px; width: 14px; height: 7px; background: var(--color-black); }
+.pass__voice::before { top: 0; border-radius: 0 0 7px 7px; } .pass__voice::after { bottom: 0; border-radius: 7px 7px 0 0; }
+.pass--empty { background: transparent; color: var(--color-white); outline: 2px dashed var(--color-line-strong); outline-offset: -2px; }
+.pass--empty .pass__who { color: var(--color-text-muted); }
+.pass--empty .pass__voice { border-left-color: var(--color-line-strong); }
+.pass--empty .pass__voice::before, .pass--empty .pass__voice::after { content: none; }
+.dot--hollow { background: transparent; border: 2px solid currentColor; }
+.ask { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 14px; line-height: 1.45; }
+.ask .btn { flex: none; }
+
+/* ---------- New, in all three ---------- */
+/* the longer the title, the smaller its letters: two lines at most */
+.marquee__title--movie { font-size: clamp(44px, calc(3000px / var(--len)), 84px); text-wrap: balance; }
+/* what the movie is, on one line; only what's wrong is added to it */
+.facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; font-size: 16px; color: var(--color-on-marquee); }
+.facts-line span { display: inline-flex; align-items: center; gap: 7px; }
+.marquee--dim .facts-line { color: var(--color-on-marquee-muted); }
+.quiet-btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--color-on-marquee-muted); font: inherit; font-size: 15px; font-weight: var(--weight-medium); white-space: nowrap; }
+.quiet-btn:hover { background: rgba(255,255,255,.12); color: var(--color-white); }
+/* flush with the title above it */
+.dir-a .row > .quiet-btn:first-child, .dir-c .row > .quiet-btn:first-child { margin-left: -14px; }
+.dir-c .row .row { margin-right: -14px; }
+.trouble { color: var(--color-rose); font-weight: var(--weight-semibold); }
+button.trouble { padding: 0; border: 0; background: none; font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px; }
+.person__name, .long__end .mq { display: inline-flex; align-items: center; gap: 12px; }
+.person__name .icon, .long__end .mq .icon { width: 26px; height: 26px; }
+.last { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--color-on-marquee-muted); }
+
+/* ---------- A: same places, fewer words ---------- */
+.dir-a .marquee__inner { min-height: 276px; justify-content: center; gap: 22px; padding: 28px 48px; }
+.dir-a .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.dir-a .marquee__title--quiet { font-size: 72px; }
+.dir-a .people { flex: none; }
+.dir-a .person { min-height: 128px; justify-content: space-between; }
+.dir-a .start { flex: 1; display: flex; gap: 12px; }
+/* Start is as tall as the tickets: the third one in the row */
+.dir-a .start .btn { height: auto; min-height: 128px; }
+.dir-a .start .btn--primary { flex: 1; width: auto; font-size: 34px; }
+
+/* ---------- B: one button at a time ---------- */
+.dir-b .marquee__inner { min-height: 316px; align-items: center; justify-content: center; gap: 22px; padding: 28px 48px; text-align: center; }
+.dir-b .marquee__title--quiet { font-size: 72px; }
+.dir-b .facts-line, .dir-b .row { justify-content: center; }
+.dir-b .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* where the title will be: press it, or drop the movie on it */
+.slot { display: flex; align-items: center; justify-content: center; gap: 20px; width: 640px; max-width: 100%; height: 132px; border: 0; border-radius: var(--radius-s); background: var(--color-white); color: var(--color-burgundy); font-size: 52px; }
+.slot > span { text-box: trim-both cap alphabetic; }
+.slot:hover { background: var(--color-blush); }
+.slot .icon { width: 44px; height: 44px; }
+.dir-b .go { min-width: 420px; height: 72px; font-size: 32px; }
+.dir-b .go:disabled { background: rgba(255,255,255,.1); color: var(--color-on-marquee-muted); }
+.dir-b .people { justify-content: center; }
+.dir-b .person { width: 312px; min-height: 0; height: 84px; padding: 0 22px; flex-direction: row; align-items: center; justify-content: space-between; }
+.dir-b .person__name { text-box: trim-both cap alphabetic; }
+.dir-b .stamp { align-self: center; }
+
+/* ---------- C: one long ticket ---------- */
+.dir-c .marquee__inner { min-height: 276px; justify-content: center; gap: 22px; padding: 28px 40px; }
+.dir-c .marquee__title--quiet { font-size: 56px; color: var(--color-on-marquee-muted); }
+.dir-c .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tiles { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+/* from this laptop: one ticket, a movie on one half and a folder on the other, equally big */
+.pair { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--radius-s); background: var(--color-white); }
+.pair .tile + .tile { border-left: 2px dotted var(--color-burgundy); border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.pair .tile:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); }
+.pair::before, .pair::after { content: ""; position: absolute; z-index: 1; left: calc(50% - 8px); width: 18px; height: 9px; background: #2a0000; }
+.pair::before { top: 0; border-radius: 0 0 9px 9px; } .pair::after { bottom: 0; border-radius: 9px 9px 0 0; }
+/* under the word, which stays level with the movie's */
+.tile .tile__hint { position: absolute; inset: auto 0 20px; font: var(--weight-medium) 14px/1.3 var(--font-ui, inherit); letter-spacing: normal; text-transform: none; text-align: center; text-box: normal; }
+.pair .tile:focus-visible { outline-color: var(--color-burgundy); outline-offset: -8px; }
+.tile { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; height: 128px; padding: 0 12px; border: 2px dashed var(--color-on-marquee-muted); border-radius: var(--radius-s); background: transparent; color: var(--color-white); font-size: 36px; white-space: nowrap; }
+.tile > span { text-box: trim-both cap alphabetic; }
+.tile:hover { background: rgba(255,255,255,.1); }
+.tile:disabled { opacity: .45; }
+.tile .icon { flex: none; width: 36px; height: 36px; }
+.tile--main { border: 0; background: var(--color-white); color: var(--color-burgundy); }
+.tile--main:hover { background: var(--color-blush); }
+.long { display: grid; grid-template-columns: 250px 1fr 250px; min-height: 128px; border-radius: var(--radius-s); background: var(--color-white); color: var(--color-burgundy); }
+.long.is-alone { background: linear-gradient(90deg, var(--color-white) calc(100% - 262px), transparent 0); }
+.long__end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.long__end .mq { font-size: 40px; text-box: trim-both cap alphabetic; }
+.long__end .stamp { align-self: center; font-size: 18px; }
+.long__end--b { background: var(--color-person-b); color: var(--color-person-b-ink); }
+.long__end--b:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.long__end--b:first-child { border-radius: var(--radius-s) 0 0 var(--radius-s); }
+.long__end--gone { margin-left: 12px; border: 2px dashed var(--color-line-strong); border-radius: var(--radius-s); color: var(--color-text-muted); }
+.long__mid { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 36px; border: solid transparent; border-width: 0 2px; border-inline: 2px dotted var(--color-burgundy); }
+.is-alone .long__mid { border-right: 0; }
+.long__mid::before, .long__mid::after { content: ""; position: absolute; inset-block: 0; width: 18px; background: radial-gradient(circle at 50% 0, var(--color-black) 9px, transparent 9.500px), radial-gradient(circle at 50% 100%, var(--color-black) 9px, transparent 9.500px); }
+.long__mid::before { left: -10px; } .long__mid::after { right: -10px; }
+.is-alone .long__mid::after { content: none; }
+.long__mid .btn--ink { flex: 1; height: 72px; font-size: 32px; }
+</style>
+</head>
+<body class="gallery">
+<div class="gallery-bar">
+  <a class="brand" href="index.html"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a>
+  <nav aria-label="On this page"><a href="index.html">Overview</a><a href="topbar.html">Top bar</a><a href="#C">C: One long ticket (chosen)</a><a href="#A">A: Same places, fewer words</a><a href="#B">B: One button at a time</a></nav>
+  <button class="btn btn--secondary" id="toggle-size" aria-pressed="false">Actual size</button>
+</div>
+<div class="gallery-intro"><h1 class="mq">A quieter lobby</h1>
+<p>Three ways to take the words out, in the same look. In all three, everything is said once: today “no movie yet” is there five times, “Alex is here” four times and “you’re muted” twice. What goes well is not said at all; what goes wrong still is.</p>
+<p><strong>Chosen: C, One long ticket,</strong> with the folder as big as the movie. A and B are kept below for comparison.</p></div>
+<div id="page"></div>
+
+<script>
+(() => {
+  const OWN = {
+    'headphones-off': '<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1"/><rect x="16.5" y="14" width="4" height="6" rx="1"/><path d="M4 4l16 16"/>',
+    door: '<path d="M6.5 20V4h11v16"/><path d="M3.500 20h17"/><path d="M14 12.200v.1"/>',
+  };
+  const icon = (n, cls = '') => OWN[n]
+    ? `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">${OWN[n]}</svg>`
+    : `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const iconBtn = (n, label) => `<button class="icon-btn" aria-label="${label}" title="${label}">${icon(n)}</button>`;
+
+  /* The states. me: who this laptop is (a made the room); host: whose movie it is. */
+  const STATES = {
+    none: { title: 'No movie yet, muted', me: 'a', here: true, muted: true, last: true },
+    first: { title: 'First visit, Alex isn’t here yet', me: 'a', here: false, ask: true },
+    chosen: { title: 'Movie chosen, Alex isn’t ready', me: 'a', here: true, movie: true },
+    ready: { title: 'Both ready', me: 'a', here: true, movie: true, readyB: true },
+    carry: { title: 'Both ready, a movie you left halfway', me: 'a', here: true, movie: true, readyB: true, resume: true },
+    choosing: { title: 'The other laptop: Alex is choosing', me: 'b', here: true },
+    press: { title: 'The other laptop: the movie is there', me: 'b', here: true, movie: true },
+    trouble: { title: 'When something is off: no subtitles, Alex is deafened', me: 'a', here: true, movie: true, noSubs: true, deafB: true },
+    long: { title: 'A long title, in a window 680 high', me: 'a', here: true, movie: true, readyB: true, resume: true, long: 'The Lighthouse Keeper’s Daughter and the Long Winter', low: true },
+    changing: { title: 'After “Change”', me: 'a', here: true, movie: true, changing: true },
+  };
+  const ORDER = Object.keys(STATES).filter((k) => k !== 'changing'); // only drawn for C
+  const MOVIE = 'The Quiet Orchard';
+  const AT = '0:28:26';
+  const allReady = (s) => s.movie && s.readyB;
+
+  const signal = '<span class="signal" data-level="3"><i></i><i></i><i></i></span>';
+  const bar = (s) => `<header class="topbar"><div class="topbar__left"><a class="brand" href="#"><img class="brand__logo" src="../brand/popcornsync-logo.svg" alt=""><span class="brand__sign mq">PopcornSync</span></a><button class="nav-btn">${icon('door')}Rooms</button></div>
+    <div class="pass${s.here ? '' : ' pass--empty'}" role="group" aria-label="You and Alex"><span class="pass__who">${s.here ? `${signal}Connected to Alex` : '<span class="dot dot--hollow"></span>Alex isn’t here yet'}</span><span class="pass__voice"><button class="voice${s.muted ? ' is-off' : ''}" aria-label="${s.muted ? 'Muted. Unmute (M)' : s.ask ? 'Turn on the microphone (M)' : 'Mute (M)'}">${icon(s.muted || s.ask ? 'mic-off' : 'mic')}</button><button class="voice" aria-label="Deafen: both voices off, the movie stays on (D)">${icon('headphones')}</button></span></div>
+    <div class="topbar__right">${iconBtn('chat', 'Chat (T)')}${iconBtn('history', 'Chat history (H)')}${iconBtn('settings', 'Settings (S)')}</div></header>`;
+  const ask = (s) => s.ask ? '<div class="ask lobby-width"><p>Chrome will ask to use your microphone so you and Alex can talk.</p><button class="btn btn--secondary btn--sm">Turn on the microphone</button><button class="btn btn--ghost btn--sm">Not now</button></div>' : '';
+  // Once, on the very first evening. After that it is in Settings.
+  const tip = (s) => s.ask ? `<p class="fine headphones">${icon('headphones', 'icon--sm')}Best with headphones on, both of you.</p>` : '';
+
+  /* What the three share */
+  const facts = (s) => `<p class="facts-line"><span>2 h 14 min</span><span>4K HDR</span>${s.noSubs ? '<button class="trouble" title="Add a .srt file in Settings">No subtitles</button>' : `<span>${icon('cc', 'icon--sm')}English</span>`}</p>`;
+  const last = (s) => s.last ? `<p class="last">${icon('history', 'icon--sm')}Last time: ${MOVIE}, up to ${AT}</p>` : '';
+  const FOLDER = 'Choose a folder: finds the subtitles next to the movie too';
+  const folder = `<button class="quiet-btn" title="${FOLDER}">${icon('folder', 'icon--sm')}Choose a folder</button>`;
+  const share = (s) => `<button class="quiet-btn"${s.here ? '' : ' disabled'}>${icon('screen', 'icon--sm')}Share your screen</button>`;
+  const again = (s) => s.resume ? `<button class="quiet-btn">${icon('refresh', 'icon--sm')}From the beginning</button>` : '';
+  const change = `<button class="quiet-btn">${icon('film', 'icon--sm')}Change movie</button>`;
+  const own = `<button class="quiet-btn">${icon('film', 'icon--sm')}Choose one yourself</button>`;
+  const board = (s, html) => `<section class="marquee${s.movie && !s.changing ? '' : ' marquee--dim'} lobby-width"><div class="marquee__inner">${html}</div></section>`;
+  const eyebrow = '<p class="marquee__eyebrow mq">Tonight’s movie</p>';
+  const title = (text, quiet) => `<h1 class="marquee__title${quiet ? ' marquee__title--quiet' : ''} mq">${text}</h1>`;
+  const movieTitle = (s) => { const m = s.long || MOVIE; return `<h1 class="marquee__title marquee__title--movie mq" style="--len:${m.length}">${m}</h1>`; };
+  const label = (text) => `<span class="btn__label">${text}</span>`;
+  const copy = `<button class="btn btn--secondary btn--sm">${icon('copy', 'icon--sm')}Copy invite link</button>`;
+  const stamp = (tilt) => `<span class="stamp${tilt ? ' stamp--tilt-right' : ''} mq">Ready</span>`;
+
+  // seat a is always first and white; `mine` when this laptop's
+  const seat = (s, k) => ({ mine: s.me === k, name: s.me === k ? 'You' : `Alex${s.deafB ? icon('headphones-off') + '<span class="sr-only">deafened, can’t hear you</span>' : ''}`, here: s.me === k || s.here, ready: k === 'a' ? !!s.movie : !!s.readyB });
+
+  // C: everything there is to choose from, in one place; also after "Change".
+  const choices = (s) => `<div class="tiles"><div class="pair"><button class="tile tile--main mq" title="Or drop it anywhere on this page">${icon('film')}<span>A movie</span></button><button class="tile tile--main mq" title="${FOLDER}">${icon('folder')}<span>A folder</span><span class="tile__hint">Finds the subtitles for you</span></button></div><button class="tile mq"${s.here ? '' : ' disabled'}>${icon('screen')}<span>Your screen</span></button></div>`;
+
+  const DIRS = {
+    now: {
+      main: (s) => `${board(s, `${eyebrow}${title('Not chosen yet', true)}<p class="marquee__text">Last time you stopped at ${AT} in ${MOVIE}. Choose the same file to carry on.</p>
+        <div class="drop">${icon('film')}<p class="drop__text"><strong>Choose a movie from this laptop</strong>Or drop it here. A folder works too: PopcornSync finds the movie and any subtitles (.srt) next to it.</p><button class="btn btn--primary">${icon('folder')}${label('Choose movie')}</button><button class="btn btn--ghost btn--sm">Choose a folder</button></div>
+        <div class="or-share">${icon('screen')}<p><strong>No file? Show Alex your screen</strong>A browser tab, a game or everything on it, live.</p><button class="btn btn--secondary">Share your screen</button></div>`)}
+        <div class="lobby-row"><ul class="people">
+        <li class="person person--a"><span class="person__label">Admit one</span><span class="person__name mq">You</span><span class="person__sub">Hosting. The movie plays from this laptop.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Pick a movie</span></div></li>
+        <li class="person person--b"><span class="person__label">Admit one</span><span class="person__name mq">Alex</span><span class="person__sub">Here, getting ready.</span><div class="person__stamp-row"><span class="stamp stamp--pending mq">Getting ready</span></div></li></ul>
+        <div class="lobby-actions"><p class="why">You’re muted. Alex can’t hear you until you press M.</p><button class="btn btn--primary btn--lg" disabled>${label('Start the movie')}</button><p class="fine">Waiting for a movie.</p><p class="fine headphones">${icon('headphones', 'icon--sm')}Wear headphones so Alex doesn’t hear the movie twice.</p></div></div>`,
+    },
+
+    a: {
+      main: (s) => {
+        const b = s.movie ? `${movieTitle(s)}${facts(s)}<div class="row">${again(s)}${s.me === 'a' ? change : own}${share(s)}</div>`
+          : s.me === 'b' ? `${title('Alex is choosing', true)}<div class="row">${own}${share(s)}</div>`
+          : `${title('Pick a movie', true)}<div class="row"><button class="btn btn--primary">${icon('film')}${label('Choose movie')}</button>${folder}${share(s)}</div>${last(s)}`;
+        const person = (k) => {
+          const p = seat(s, k);
+          return `<li class="person person--${p.here ? k : 'empty'}"><span class="person__name mq">${p.name}</span>${!p.here ? copy : p.ready ? stamp(k === 'b') : `<span class="stamp stamp--pending mq">${k === 'a' ? 'Choosing' : 'Not ready'}</span>`}</li>`;
+        };
+        const go = s.me === 'b' && !s.readyB ? `<button class="btn btn--primary"${s.movie ? '' : ' disabled'}>${s.movie ? icon('check') : ''}${label('I’m ready')}</button>`
+          : `<button class="btn btn--primary"${allReady(s) ? '' : ' disabled'}>${label(s.resume ? `Carry on from ${AT}` : 'Start the movie')}</button>`;
+        return `${board(s, b)}<div class="lobby-row"><ul class="people">${person('a')}${person('b')}</ul><div class="start">${go}</div></div>`;
+      },
+    },
+
+    b: {
+      main: (s) => {
+        // The one button: what this laptop does next, or whom it waits for.
+        const go = s.me === 'b' && !s.readyB ? `<button class="btn btn--primary go">${icon('check')}${label('I’m ready')}</button>`
+          : allReady(s) ? `<button class="btn btn--primary go">${label(s.resume ? `Carry on from ${AT}` : 'Start the movie')}</button>`
+          : `<button class="btn btn--primary go" disabled>${label('Waiting for Alex')}</button>`;
+        const small = s.me === 'a' ? `${again(s)}${change}${share(s)}` : `${own}${share(s)}`;
+        const b = s.movie ? `${movieTitle(s)}${facts(s)}${go}<div class="row">${small}</div>`
+          : s.me === 'b' ? `${title('Alex is choosing', true)}<div class="row">${own}${share(s)}</div>`
+          : `<button class="slot mq" title="Or drop the movie anywhere on this page">${icon('film')}<span>Choose movie</span></button><div class="row">${folder}${share(s)}</div>${last(s)}`;
+        const person = (k) => {
+          const p = seat(s, k);
+          return `<li class="person person--${p.here ? k : 'empty'}"><span class="person__name mq">${p.name}</span>${!p.here ? copy : p.ready ? stamp(k === 'b') : ''}</li>`;
+        };
+        return `${board(s, b)}<ul class="people lobby-width">${person('a')}${person('b')}</ul>`;
+      },
+    },
+
+    c: {
+      main: (s) => {
+        const other = `<button class="quiet-btn">${icon('film', 'icon--sm')}${s.me === 'a' ? 'Change' : 'Choose something yourself'}</button>`;
+        const b = s.changing ? `${choices(s)}<div class="row"><button class="quiet-btn">${icon('back', 'icon--sm')}Keep ${MOVIE}</button></div>`
+          : s.movie ? `${movieTitle(s)}<div class="row">${facts(s)}<div class="row">${again(s)}${other}</div></div>`
+          : s.me === 'b' ? `${title('Alex is choosing', true)}<div class="row">${other}</div>`
+          : `${choices(s)}${s.last ? `<div class="row">${last(s)}</div>` : ''}`;
+        const end = (k) => {
+          const p = seat(s, k);
+          return `<div class="long__end long__end--${p.here ? k : 'gone'}"><span class="mq">${p.name}</span>${!p.here ? copy : p.ready ? stamp(k === 'b') : ''}</div>`;
+        };
+        const go = s.me === 'b' && !s.readyB ? `<button class="btn btn--ink"${s.movie ? '' : ' disabled'}>${label('I’m ready')}</button>`
+          : `<button class="btn btn--ink"${allReady(s) ? '' : ' disabled'}>${label(s.resume ? `Carry on from ${AT}` : 'Start the movie')}</button>`;
+        return `${board(s, b)}<div class="long lobby-width${s.here ? '' : ' is-alone'}">${end('a')}<div class="long__mid">${go}</div>${end('b')}</div>`;
+      },
+    },
+  };
+
+  const lobby = (d, s) => `<div class="screen dir-${d}">${bar(s)}<main class="screen__main lobby">${ask(s)}${DIRS[d].main(s)}${d === 'now' ? '' : tip(s)}</main><footer class="owner">© 2026 PopcornSync</footer></div>`;
+  const frame = (id, d, s, note, narrow) => `<section class="mock" id="${id}">
+  <div class="mock__caption"><span class="mock__id">${id}</span><h3 class="mock__title">${d === 'now' ? 'As it is now' : STATES[s].title + (narrow ? ', 1100 wide' : '')}</h3><p class="mock__note">${note}</p></div>
+  <div class="frame-wrap${narrow ? ' frame-wrap--narrow' : ''}"><div class="frame${narrow ? ' frame--narrow' : ''}${STATES[s].low ? ' frame--low' : ''}">${lobby(d, STATES[s])}</div></div></section>`;
+  const all = (L, d, notes) => ORDER.map((s, i) => frame(`${L}${i + 1}`, d, s, notes[i] || '')).join('') + frame(`${L}10`, d, 'none', '', true);
+
+  document.getElementById('page').innerHTML = `
+  ${frame('N1', 'now', 'none', 'To compare.')}
+
+  <div class="direction" id="C"><h2 class="mq">C: One long ticket (chosen)</h2>
+  <p>The board has everything there is to choose from, equally big: a movie or a folder from this laptop, on one ticket, and your screen beside it. “Change” brings the same three back, so the folder is never further away than the movie.</p>
+  <p>Below is one ticket for the evening: you at one end, Alex at the other, Start between you. While Alex isn’t here, their end is torn off.</p></div>
+  ${all('C', 'c', [])}${frame('C11', 'c', 'changing', 'The movie stays until something else is really picked.')}
+
+  <div class="direction" id="A"><h2 class="mq">A: Same places, fewer words (not chosen)</h2>
+  <p>Nothing moves; the explanations go. The tickets are a name and a stamp, and Start is as tall as they are.</p></div>
+  ${all('A', 'a', [])}
+
+  <div class="direction" id="B"><h2 class="mq">B: One button at a time (not chosen)</h2>
+  <p>The board shows only the next step: first “Choose movie”, where the title will be; then “Waiting for Alex”; then “Start the movie”. There is no greyed-out Start that needs explaining. The two tickets are names, and get their stamp when ready.</p></div>
+  ${all('B', 'b', ['', '', 'The button says whom it waits for.'])}`;
+
+  // kit.js scales for frames of 1440; these are 1536.
+  const fit = () => document.querySelectorAll('.frame-wrap').forEach((w) => w.style.setProperty('--fit-1536', document.body.classList.contains('actual-size') ? 1 : Math.min(1, (w.parentElement.clientWidth - 64) / 1536)));
+  fit();
+  window.addEventListener('resize', fit);
+  document.getElementById('toggle-size').addEventListener('click', () => setTimeout(fit));
+})();
+</script>
+</body>
+</html>

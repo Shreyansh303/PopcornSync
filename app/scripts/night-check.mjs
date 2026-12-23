@@ -1,5 +1,5 @@
 // The movie night (?ui=1) in headless Chrome, two people with separate profiles: choosing a movie and
-// what the lobby says about it, readiness, "Choose one yourself" both ways, both pressing Start, the
+// what the lobby says about it, readiness, "Choose something yourself" both ways, both pressing Start, the
 // failure cards, a slow link, nobody online, and reloads, in the lobby and while watching. No movie:
 // the files are small synthetic MKVs, checked for real, and the players are stand-ins that only keep
 // time (src/ui/night/standin.ts). Independent parts, each with its own Chrome and room, run side by
@@ -41,6 +41,13 @@ const text = (page) => page.locator('body').innerText().then((s) => s.replace(/\
 const says = (page, words, ms) => until(async () => (await text(page)).includes(words.toLowerCase()), ms);
 const night = (page) => page.evaluate(() => window.popcornNight?.state() ?? null);
 const is = (page, test, ms) => until(async () => test(await night(page)), ms);
+/** SHOTS=<folder>: a few pictures of the lobby. */
+const pic = async (page, name) => {
+  if (!process.env.SHOTS) return;
+  await page.setViewportSize({ width: 1536, height: 680 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${process.env.SHOTS}/night-${name}.png` });
+};
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const enabled = (page, name) => button(page, name).isEnabled({ timeout: 500 });
 
@@ -116,16 +123,15 @@ const bothSay = async (name, a, b, words, ms) => {
 
 async function readiness() {
   const { ann, bo } = await room();
-  check('the maker is asked to choose a movie', await says(ann, 'Choose a movie from this laptop'));
+  check('the maker is asked to choose a movie', (await button(ann, 'Choose a movie').isVisible()) && (await says(ann, 'Finds the subtitles for you')));
   check('the other sees who is choosing', await says(bo, 'Ann is choosing'));
   check('Start is off, and says what it waits for', !(await enabled(ann, 'Start the movie')) && (await says(ann, 'Waiting for a movie.')));
   await choose(ann, films.one, films.subs);
   await bothSay('the movie is on both, by its title', ann, bo, 'The Long Road');
   await bothSay('with its length and picture', ann, bo, '4K HDR');
-  await bothSay('and the subtitles', ann, bo, 'Subtitles: English (.srt)');
-  check('found beside it on the host', await says(ann, 'found next to the movie'));
+  await bothSay('and the subtitles', ann, bo, 'English');
   check('no file name on the other laptop', !(await text(bo)).includes('2160p'));
-  check('the host hears it plays there', await says(ann, 'Plays on Bo’s laptop'));
+  check('nothing is said against it', !(await text(ann)).includes('won’t play'));
   check('and waits for Bo', await says(ann, 'Waiting for Bo to say they’re ready.'));
   await bo.keyboard.press('r');
   check('R makes the viewer ready, and Start unlocks on both', (await is(ann, (s) => s.start.allowed)) && (await is(bo, (s) => s.start.allowed)));
@@ -154,17 +160,18 @@ async function readiness() {
   const heard = (muted) => until(() => bo.evaluate((m) => window.popcornVoice.stats().peer.muted === m, muted), 5000);
   check('the lobby has a mute button once the microphone is on', await until(() => button(ann, 'Mute (M)').isVisible(), 15_000), (await night(ann))?.mic);
   await button(ann, 'Mute (M)').click();
-  check('it mutes, says so, and the other laptop knows', (await says(ann, 'You’re muted. Bo can’t hear you', 3000)) && (await heard(true)) && (await button(ann, 'Muted. Unmute (M)').isVisible()));
+  check('it mutes, and the other laptop knows', (await heard(true)) && (await button(ann, 'Muted. Unmute (M)').isVisible()));
   await ann.evaluate(() => document.activeElement?.blur());
   await ann.keyboard.press('m');
-  check('M unmutes', (await until(() => button(ann, 'Mute (M)').isVisible(), 3000)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
+  check('M unmutes', (await until(() => button(ann, 'Mute (M)').isVisible(), 3000)) && (await heard(false)));
   const deaf = (on) => until(() => bo.evaluate((d) => window.popcornVoice.stats().peer.deaf === d, on), 5000);
   await button(ann, 'Deafen: both voices off, the movie stays on (D)').click();
-  check('deafened in the lobby: both sides say so', (await deaf(true)) && (await says(ann, 'You’re deafened', 3000)) && (await says(bo, 'Ann is deafened', 3000)));
-  if (process.env.SHOTS) await ann.screenshot({ path: `${process.env.SHOTS}/lobby-deafened.png` });
+  check('deafened in the lobby: both sides say so', (await deaf(true)) && (await button(ann, 'Deafened. Undeafen: voices back on (D)').isVisible()) && (await says(bo, 'Ann is deafened', 3000)));
+  await pic(ann, 'deafened');
+  await pic(bo, 'other-deafened');
   await ann.evaluate(() => document.activeElement?.blur());
   await ann.keyboard.press('d');
-  check('D ends it', (await deaf(false)) && (await heard(false)) && (await says(ann, 'You can talk now', 3000)));
+  check('D ends it', (await deaf(false)) && (await heard(false)) && !(await text(bo)).includes('deafened'));
   await ann.keyboard.press('t');
   await ann.keyboard.type('mmm');
   check('M in the chat box is a letter', (await until(() => button(ann, 'Mute (M)').isVisible(), 1000)) && (await ann.locator('.lobby-chat input').inputValue()) === 'mmm');
@@ -250,13 +257,24 @@ async function yourself() {
   await choose(ann, films.one);
   await says(bo, 'The Long Road');
   const chooser = bo.waitForEvent('filechooser');
-  await button(bo, 'Choose one yourself').click();
+  await button(bo, 'Choose something yourself').click();
+  check('the same choices come up, the focus on the first', (await until(() => bo.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Choose a movie'))) && (await button(bo, 'Keep The Long Road').count()) === 1);
+  await bo.keyboard.press('Escape');
+  check('Esc keeps the movie, the focus where it was', await until(() => bo.evaluate(() => document.activeElement?.textContent === 'Choose something yourself')));
+  await button(bo, 'Choose something yourself').click();
+  await button(bo, 'Choose a movie').click();
   const picker = await chooser;
   await sleep(500);
   check('the chosen movie stays while the other person is still picking', await ann.evaluate(() => window.popcornNight.state().role === 'host' && window.popcornNight.state().movie !== null));
   await picker.setFiles([films.two]);
   await bothSay('the joiner’s own movie replaces it', ann, bo, 'Second Film');
   check('the joiner hosts tonight', (await is(bo, (s) => s.role === 'host')) && (await is(ann, (s) => s.role === 'viewer')));
+  // Subtitles for both from the lobby, by the one without the movie.
+  const srt = ann.waitForEvent('filechooser');
+  await button(ann, 'No subtitles').click();
+  await (await srt).setFiles([{ name: 'Second.Film.hi.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:03,000\nHume nikal jaana tha\n') }]);
+  await bothSay('"No subtitles" adds some, for both, from either laptop', ann, bo, 'Hindi');
+  await ann.evaluate(() => document.activeElement?.blur());
   await ann.keyboard.press('r');
   check('the maker says ready as the viewer', await is(bo, (s) => s.start.allowed));
   // A file dropped on the page.
@@ -267,7 +285,8 @@ async function yourself() {
   }, [...mkv]);
   await bothSay('a dropped file is chosen', ann, bo, 'Dropped Film');
   const back = ann.waitForEvent('filechooser');
-  await button(ann, 'Choose one yourself').click();
+  await button(ann, 'Choose something yourself').click();
+  await button(ann, 'Choose a movie').click();
   await (await back).setFiles([films.one]);
   await bothSay('and the maker can take it back', ann, bo, 'The Long Road');
   check('the maker hosts again, and nobody is ready', (await is(ann, (s) => s.role === 'host')) && (await is(bo, (s) => s.role === 'viewer' && !s.ready.you)));
@@ -288,7 +307,7 @@ const seen = (...pages) => Promise.all(pages.map((p) => p.evaluate(() => {
 async function playing() {
   const { ann, bo } = await room();
   const chooser = ann.waitForEvent('filechooser');
-  await button(ann, 'Choose movie').click();
+  await button(ann, 'Choose a movie').click();
   await (await chooser).setFiles([films.one]);
   await is(bo, (s) => s.canPlay.you === true && s.movie);
   await bo.keyboard.press('r');
@@ -375,7 +394,9 @@ async function unfinished() {
   check('the viewer exits for both', await leave(bo));
   const spot = (await night(ann)).resume;
   check('both know where it was left', spot > 3000 && (await night(bo)).resume === spot, [spot, (await night(bo)).resume]);
-  await bothSay('and the board says so', ann, bo, 'You two stopped at');
+  check('the button says where from, and the viewer before they are ready', (await says(ann, 'Carry on from', 5000)) && (await says(bo, 'You stopped at', 5000)));
+  await pic(ann, 'resume');
+  await pic(bo, 'resume-viewer');
   await ready();
   await button(bo, /^Carry on from/).click();
   check('either of them carries on, and both are there', (await moving(ann)) && (await moving(bo)) && near(await at(ann), spot) && near(await at(bo), spot), [spot, await at(ann), await at(bo)]);
@@ -399,7 +420,7 @@ async function unfinished() {
   const left = await at(ann);
   await Promise.all([ann.goto('about:blank'), bo.goto('about:blank')]);
   await Promise.all([ann.goto(app), bo.goto(app)]);
-  check('the next time the lobby says what was left', await says(ann, 'in The Long Road. Choose the same file to carry on.', 40_000));
+  check('the next time the lobby says what was left', await says(ann, 'Last time: The Long Road, up to', 40_000));
   await is(bo, (s) => s.synced, 40_000);
   await is(ann, (s) => s.synced, 40_000);
   await choose(ann, films.two);
@@ -423,7 +444,7 @@ async function failures() {
   await choose(ann, films.one);
   check('a slow link is shown with both numbers', (await says(ann, 'Your link to Bo: about 8 Mbps')) && (await says(ann, 'This movie needs about 20 Mbps')));
   await button(ann, 'Stream anyway').click();
-  check('"Stream anyway" brings the lobby back', await says(ann, 'Admit one'));
+  check('"Stream anyway" brings the lobby back', await says(ann, 'Start the movie'));
 
   // The other laptop cannot play it.
   await bo.context().addInitScript(videoSupport, false);
@@ -434,7 +455,7 @@ async function failures() {
   // Nobody there, and then no network.
   await ann.close();
   // About 10 s after her page's goodbye. A busy machine can lose that; then the place is kept for a minute after the drop is noticed.
-  check('the joiner alone sees that Ann isn’t online', (await says(bo, 'Ann isn’t online', 90_000)) && (await says(bo, 'This changes by itself')));
+  check('the joiner alone sees that Ann isn’t online', (await says(bo, 'Ann isn’t online', 90_000)) && (await says(bo, 'You’ll connect by yourselves')));
   await bo.context().setOffline(true);
   await bo.evaluate(() => window.dispatchEvent(new Event('offline')));
   check('with no network it says so', await says(bo, 'This laptop is offline'));

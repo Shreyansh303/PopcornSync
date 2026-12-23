@@ -1,5 +1,6 @@
-// The lobby's marquee board: tonight's movie, choosing one, the checks and the countdown.
-import type { CSSProperties, ReactNode } from 'react';
+// The lobby's marquee board: what there is to choose from, or tonight's movie, the checks and the countdown.
+// What goes well is not said; what doesn't is.
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { languageName } from '../../subs/files.ts';
 import { formatTime } from '../../sync/notes.ts';
 import type { Night, NightSnapshot } from '../night/engine.ts';
@@ -8,7 +9,8 @@ import { canPickFolder } from '../../views/pickFiles.ts';
 import { Icon } from '../icons.tsx';
 import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
-import { ShareRow } from './Sharing.tsx';
+import { usePanels } from '../panels/context.ts';
+import { ShareTile } from './Sharing.tsx';
 
 export interface Choose {
   files: () => void;
@@ -26,24 +28,32 @@ export function lengthText(sec: number): string {
 const pictureText = (width: number, height: number, hdr: boolean): string =>
   is4k(width, height) ? t(hdr ? 'movie.picture.4khdr' : 'movie.picture.4k') : width >= 1900 ? t('movie.picture.1080') : t('movie.picture.other', { height });
 
-function chips(s: NightSnapshot, name: string): string[] {
+/** What the movie is, on one line. */
+function Facts({ night: s, choose, name }: { night: NightSnapshot; choose: Choose; name: string }) {
+  const panels = usePanels();
   const m = s.movie!;
-  const out = [lengthText(m.durationSec), pictureText(m.width, m.height, m.hdr), t(m.channels >= 6 ? 'movie.sound.51' : 'movie.sound.stereo')];
   const file = s.subs.file;
-  if (file) {
-    const language = languageName(file.language);
-    out.push(language ? t(file.found ? 'movie.subs.found' : 'movie.subs.added', { language }) : t('movie.subs.unknown'));
-  } else out.push(t('movie.subs.none'));
-  if (s.role === 'host' && s.canPlay.them !== null) out.push(t(s.canPlay.them ? 'movie.playsThere' : 'movie.notThere', { name }));
-  if (s.speed.measured !== null && !s.speed.slow) out.push(t('movie.streamsFine'));
-  return out;
+  return (
+    <p className="facts">
+      <span>{lengthText(m.durationSec)}</span>
+      <span>{pictureText(m.width, m.height, m.hdr)}</span>
+      {file ? (
+        <button type="button" className="facts__subs" title={t('movie.subs.change')} onClick={() => { panels.setTab('subs'); if (panels.open !== 'settings') panels.toggle('settings'); }}>
+          <Icon name="cc" small />{languageName(file.language) ?? t('movie.subs.unknown')}
+        </button>
+      ) : <button type="button" className="trouble" title={t('movie.subs.add')} onClick={choose.subs}>{t('movie.subs.none')}</button>}
+      {s.role === 'host' && s.canPlay.them === false && <span className="is-trouble">{t('movie.notThere', { name })}</span>}
+      {/* On Start it says so by itself. */}
+      {s.resume !== null && s.role === 'viewer' && !s.ready.you && <span>{t('lobby.left', { time: formatTime(s.resume) })}</span>}
+    </p>
+  );
 }
 
-function Board({ dim, eyebrow, children }: { dim?: boolean; eyebrow: string; children: ReactNode }) {
+function Board({ dim, eyebrow, children }: { dim?: boolean; eyebrow?: string; children: ReactNode }) {
   return (
     <section className={dim ? 'marquee marquee--dim lobby-width' : 'marquee lobby-width'} aria-labelledby="lobby-h">
       <div className="marquee__inner">
-        <p className="marquee__eyebrow mq">{eyebrow}</p>
+        {eyebrow && <p className="marquee__eyebrow mq">{eyebrow}</p>}
         {children}
       </div>
     </section>
@@ -57,16 +67,29 @@ const MovieTitle = ({ title }: { title: string }) => (
 );
 const Plain = ({ children }: { children: ReactNode }) => <h1 id="lobby-h" className="marquee__title mq">{children}</h1>;
 
-function Buttons({ choose, label, primary }: { choose: Choose; label: string; primary?: boolean }) {
+/** Everything there is to choose from, equally big: from this laptop a movie or a folder, on one ticket, and the screen. */
+function Choices({ choose, engine, night: s, name }: { choose: Choose; engine: Night | null; night: NightSnapshot; name: string }) {
+  const folder = canPickFolder();
   return (
-    <div className="movie-row__actions">
-      <button type="button" className={primary ? 'btn btn--primary' : 'btn btn--secondary btn--sm'} onClick={choose.files}>
-        {primary && <Icon name="folder" />}{primary ? <Big>{label}</Big> : label}
-      </button>
-      {canPickFolder() && <button type="button" className="btn btn--ghost btn--sm" onClick={choose.folder}>{t('lobby.chooseFolder')}</button>}
+    <div className={s.screen ? 'choices' : 'choices choices--one'}>
+      <div className={folder ? 'choices__ticket' : 'choices__ticket choices__ticket--one'}>
+        <button type="button" className="tile tile--main mq" data-choice aria-label={t('lobby.choose')} title={t('lobby.chooseTip')} onClick={choose.files}>
+          <Icon name="film" /><span>{t('lobby.aMovie')}</span>
+        </button>
+        {folder && (
+          <button type="button" className="tile tile--main mq" aria-label={t('lobby.chooseFolder')} title={t('lobby.chooseFolder')} onClick={choose.folder}>
+            <Icon name="folder" /><span>{t('lobby.aFolder')}</span><span className="tile__hint">{t('lobby.folderHint')}</span>
+          </button>
+        )}
+      </div>
+      <ShareTile night={engine} snapshot={s} name={name} />
     </div>
   );
 }
+
+const Quieter = ({ icon, children, ...more }: { icon: Parameters<typeof Icon>[0]['name']; children: ReactNode; onClick: () => void; disabled?: boolean; 'data-change'?: boolean }) => (
+  <button type="button" className="quiet-btn" {...more}><Icon name={icon} small /><span>{children}</span></button>
+);
 
 export interface MarqueeProps {
   night: NightSnapshot;
@@ -77,12 +100,29 @@ export interface MarqueeProps {
   /** Alone for a long time on the side that came by a link (F5): the minutes. */
   waited: number | null;
   choose: Choose;
+  /** The choices are up again, over the movie there is. It stays until something else is really picked. */
+  changing: boolean;
+  onChanging: (on: boolean) => void;
+  /** From the beginning, instead of from where they left it. */
+  onFromStart: () => void;
 }
 
-export function Marquee({ night: s, engine, name, present, waited, choose }: MarqueeProps) {
+export function Marquee({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart }: MarqueeProps) {
+  // The button that was pressed is gone: the focus goes to the first choice, and back.
+  const board = useRef<HTMLDivElement>(null);
+  const was = useRef(changing);
+  useLayoutEffect(() => {
+    if (was.current === changing) return;
+    was.current = changing;
+    if (!document.activeElement || document.activeElement === document.body) board.current?.querySelector<HTMLElement>(changing ? '[data-choice]' : '[data-change]')?.focus({ preventScroll: true });
+  }, [changing]);
+  return <div ref={board} className="lobby-board">{boardOf({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart })}</div>;
+}
+
+function boardOf({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart }: MarqueeProps): ReactNode {
   if (s.stage === 'countdown' && s.movie) {
     return (
-      <Board eyebrow={t('lobby.tonight')}>
+      <Board>
         <MovieTitle title={s.movie.title} />
         <p className="countdown mq">{t('lobby.countdown', { n: s.countdown ?? 1 })}</p>
         {s.startedBy === 'them' && <p className="marquee__text">{t('lobby.startedBy', { name })}</p>}
@@ -112,70 +152,60 @@ export function Marquee({ night: s, engine, name, present, waited, choose }: Mar
   // F4 and F5: the viewer with nobody there. A movie chosen before went with them.
   if (s.role === 'viewer' && s.seat === 'joiner' && !present) {
     return (
-      <Board dim eyebrow={t('themOffline.eyebrow', { name })}>
+      <Board dim>
         <Plain>{t('themOffline.title', { name })}</Plain>
         <p className="marquee__text">{waited === null ? t('lobby.keepOpen', { name }) : t('themOffline.waited', { minutes: waited, name })}</p>
       </Board>
     );
   }
-  if (s.movie) {
+  const said = (
+    <>
+      {s.screen?.endedByThem && <p className="marquee__text" role="status">{t('share.endedByThem', { name })}</p>}
+      {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
+      {s.subs.problem && <p className="marquee__text" role="alert">{s.subs.problem}</p>}
+    </>
+  );
+  const viewer = s.role === 'viewer';
+  if (changing || (!s.movie && !viewer)) {
     return (
-      <Board eyebrow={t('lobby.tonight')}>
-        <div className="movie-row">
-          <MovieTitle title={s.movie.title} />
-          {s.role === 'host' && !s.speed.warn && <Buttons choose={choose} label={t('lobby.change')} />}
-        </div>
-        {s.speed.warn ? <SpeedBar measured={s.speed.measured!} need={s.speed.need!} name={name} />
-          : <ul className="chips">{chips(s, name).map((c) => <li key={c} className="chip">{c}</li>)}</ul>}
-        {s.resume !== null && <p className="marquee__text">{t('lobby.left', { time: formatTime(s.resume) })}</p>}
-        {s.role === 'viewer' && <ChooseYourself choose={choose} />}
-        <ShareRow night={engine} snapshot={s} name={name} small />
-        {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
-        {s.subs.problem && <p className="marquee__text" role="alert">{s.subs.problem}</p>}
+      <Board dim>
+        <h1 id="lobby-h" className="sr-only">{t(changing ? 'lobby.chooseOther' : 'lobby.notChosen')}</h1>
+        <Choices choose={choose} engine={engine} night={s} name={name} />
+        {changing ? <div className="board-row"><Quieter icon="back" onClick={() => onChanging(false)}>{s.movie ? t('lobby.keep', { title: s.movie.title }) : t('lobby.back')}</Quieter></div> : <Last last={s.last} />}
+        {said}
       </Board>
     );
   }
-  if (s.role === 'viewer') {
+  const other = <Quieter icon="film" data-change onClick={() => onChanging(true)}>{t(viewer ? 'lobby.chooseYourself' : 'lobby.change')}</Quieter>;
+  if (s.movie) {
     return (
-      <Board dim eyebrow={t('lobby.tonight')}>
-        <Plain>{t('lobby.choosing', { name })}</Plain>
-        <p className="marquee__text">{t('lobby.choosingBody', { name })}</p>
-        <Last last={s.last} />
-        <ChooseYourself choose={choose} />
-        <ShareRow night={engine} snapshot={s} name={name} />
-        {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
+      <Board>
+        <MovieTitle title={s.movie.title} />
+        <div className="board-row">
+          {s.speed.warn ? <SpeedBar measured={s.speed.measured!} need={s.speed.need!} name={name} /> : <Facts night={s} choose={choose} name={name} />}
+          <div className="board-row__end">
+            {s.resume !== null && !s.speed.warn && <Quieter icon="refresh" disabled={!s.start.allowed} onClick={onFromStart}>{t('lobby.fromStart')}</Quieter>}
+            {/* The card under it has its own button for that. */}
+            {(viewer || !s.speed.warn) && other}
+          </div>
+        </div>
+        {said}
       </Board>
     );
   }
   return (
-    <Board dim eyebrow={t('lobby.tonight')}>
-      <Quiet>{t('lobby.notChosen')}</Quiet>
-      <Last last={s.last}>{s.last && ` ${s.last.mine ? t('lobby.lastMine') : t('lobby.lastTheirs', { name })}`}</Last>
-      <div className="drop">
-        <Icon name="film" />
-        <p className="drop__text"><strong>{t('lobby.chooseTitle')}</strong>{t('lobby.chooseBody')}</p>
-        <Buttons choose={choose} label={t('lobby.choose')} primary />
-      </div>
-      <ShareRow night={engine} snapshot={s} name={name} />
-      {s.notice === 'noMovie' && <p className="marquee__text" role="alert">{t('lobby.noMovie')}</p>}
+    <Board dim>
+      <Quiet>{t('lobby.choosing', { name })}</Quiet>
+      <Last last={s.last} />
+      <div className="board-row">{other}</div>
+      {said}
     </Board>
   );
 }
 
 /** The movie the two have not finished. */
-function Last({ last, children }: { last: NightSnapshot['last']; children?: ReactNode }) {
-  return last && <p className="marquee__text">{t('lobby.last', { time: formatTime(last.sec), title: last.title })}{children}</p>;
-}
-
-function ChooseYourself({ choose }: { choose: Choose }) {
-  return (
-    <p className="marquee__meta">
-      {t('lobby.chooseYourselfAsk')}
-      {/* The other person's movie stays until a file is really picked. */}
-      <button type="button" className="link-btn" onClick={choose.files}>{t('lobby.chooseYourself')}</button>
-      {canPickFolder() && <button type="button" className="link-btn" onClick={choose.folder}>{t('lobby.chooseFolder')}</button>}
-    </p>
-  );
+function Last({ last }: { last: NightSnapshot['last'] }) {
+  return last && <p className="last"><Icon name="refresh" small /><span>{t('lobby.last', { time: formatTime(last.sec), title: last.title })}</span></p>;
 }
 
 /** C6: what the link does against what the movie needs (the mark sits at 70 %). */

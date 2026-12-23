@@ -1,4 +1,4 @@
-// The lobby: tonight's movie on the marquee, a ticket each, Start, the connection, chat; and the states
+// The lobby: tonight's movie on the marquee, one ticket for the two with Start between them, chat; and the states
 // in which it can't do its job (offline, no route).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isTextField } from '../../chat/keys.ts';
@@ -9,6 +9,7 @@ import type { Night, NightSnapshot } from '../night/engine.ts';
 import type { Seat } from '../night/messages.ts';
 import { mbps } from '../night/movie.ts';
 import { Big, FieldError, Owner, TicketName, useCopy } from '../parts.tsx';
+import { firstNight } from '../firstNight.ts';
 import type { RoomRecord } from '../record.ts';
 import type { SessionState } from '../session.ts';
 import { t } from '../strings.ts';
@@ -95,6 +96,13 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const panel = usePanels().open;
   const [chatOpen, setChatOpen] = useState(false);
   const [micLater, setMicLater] = useState(false);
+  const [first] = useState(firstNight);
+  const [changing, setChanging] = useState(false);
+  // Something was picked, or the evening went on without it.
+  const over = s.checking || s.choices !== null || s.failure !== null || s.stage !== 'lobby' || s.screen?.role != null;
+  useEffect(() => {
+    if (over) setChanging(false);
+  }, [over, s.role]);
   /** Asking again brings back the line that says what to do. */
   const onMic = () => {
     setMicLater(false);
@@ -133,6 +141,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
         else setChatOpen(true);
       }
       else if (key === 'Escape' && chatOpen) setChatOpen(false); // before the panel (T23)
+      else if (key === 'Escape' && changing && !panel) setChanging(false);
       else if (key === 's') onPanel?.('settings');
       else if (key === 'h') onPanel?.('history');
       else if (key === '?') onPanel?.('shortcuts');
@@ -141,7 +150,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [night, onPanel, chatOpen]);
+  }, [night, onPanel, chatOpen, changing, panel]);
 
   useEffect(() => {
     if (panel === 'history') setChatOpen(false);
@@ -185,7 +194,8 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           )}
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}
-          <Marquee night={s} engine={night} name={name} present={here} waited={waited} choose={choose} />
+          <Marquee night={s} engine={night} name={name} present={here} waited={waited} choose={choose}
+            changing={changing && !over} onChanging={setChanging} onFromStart={() => start(night, true)} />
           {s.role === 'host' && s.movie && s.canPlay.them === false && (
             <section className="check-card lobby-width" role="alert">
               <div><h2 className="mq">{t('fail.why')}</h2><p>{t('fail.them.body', { name })}</p><p>{t('fail.them.fix', { name })}</p></div>
@@ -195,12 +205,10 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
             <Slow onStream={() => night?.streamAnyway()} onSmaller={choose.files} />
           ) : (
             !s.failure && (
-              <div className="lobby-row">
-                <People record={record} session={session} snapshot={s} inviteLink={inviteLink} />
-                <Actions night={night} snapshot={s} name={name} present={here} />
-              </div>
+              <Ticket night={night} record={record} session={session} snapshot={s} inviteLink={inviteLink} present={here} takeFocus={!changing} />
             )
           )}
+          {first && s.stage === 'lobby' && <p className="fine headphones"><PanelIcon name="headphones" size="sm" />{t('lobby.headphonesTip')}</p>}
         </main>
       )}
       <Owner />
@@ -209,58 +217,57 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   );
 }
 
-/** The two tickets: who made the room is always first and white, on both laptops. */
-function People({ record, session, snapshot: s, inviteLink }: { record: RoomRecord; session: SessionState; snapshot: NightSnapshot; inviteLink: string }) {
+/**
+ * One ticket for the two of them, with the button between: who made the room is always at the left and
+ * white, on both laptops. While the other one isn't here, their end is torn off.
+ */
+function Ticket({ night, record, session, snapshot: s, inviteLink, present, takeFocus }: {
+  night: Night | null; record: RoomRecord; session: SessionState; snapshot: NightSnapshot; inviteLink: string;
+  /** Linked, or the link is being repaired. */
+  present: boolean;
+  /** Start may take the focus when it unlocks. */
+  takeFocus: boolean;
+}) {
   const { copied, failed, copy } = useCopy();
   const name = session.peerName || record.them;
-  const present = session.present;
   // F4: the viewer waiting for the one who made the room.
-  const offlineView = record.role === 'joiner' && !present && session.phase !== 'reconnecting' && s.role === 'viewer';
+  const offlineView = record.role === 'joiner' && !present && s.role === 'viewer';
   const hostSeat: Seat = s.role === 'host' ? s.seat : s.seat === 'maker' ? 'joiner' : 'maker';
 
-  const stamp = (seat: Seat) => {
+  const end = (seat: Seat) => {
     const mine = seat === s.seat;
-    if (offlineView) return null;
-    let text: string;
-    let done = false;
-    if (seat === hostSeat) {
-      done = s.movie !== null && !s.checking && s.needFile === null;
-      text = done ? t('stamp.ready') : t(mine && !s.checking ? 'stamp.pickMovie' : 'stamp.picking');
-    } else {
-      done = mine ? s.ready.you : s.ready.them;
-      text = done ? t('stamp.ready') : t(mine ? 'stamp.notReady' : 'stamp.gettingReady');
-    }
-    // A new element when it becomes ready, so that the stamp lands.
-    return <span key={text} className={done ? `stamp mq is-landing${seat === 'joiner' ? ' stamp--tilt-right' : ''}` : 'stamp stamp--pending mq'}>{text}</span>;
-  };
-
-  const ticket = (seat: Seat) => {
-    const mine = seat === s.seat;
-    const here = mine || present;
+    const here = mine || session.present;
     const host = seat === hostSeat;
-    const sub = mine
-      ? host ? t('lobby.hosting') : offlineView ? t('lobby.waiting') : t(s.ready.you ? 'lobby.readyThem' : 'lobby.gettingReady')
-      : present ? host ? t('lobby.hostingThem') : t(s.ready.them ? 'lobby.readyThem' : 'lobby.gettingReady')
-      : record.role === 'maker' ? t('lobby.notHere', { name }) : t('themOffline.ticket');
+    const done = host ? s.movie !== null && !s.checking && s.needFile === null : mine ? s.ready.you : s.ready.them;
+    const not = host ? (mine && !s.checking ? 'stamp.pickMovie' : 'stamp.picking') : mine ? 'stamp.notReady' : 'stamp.gettingReady';
     return (
-      <li key={seat} className={here ? `person person--${seat === 'maker' ? 'a' : 'b'}` : 'person person--empty'}>
-        <span className="person__label">{t('lobby.admitOne')}</span>
-        <TicketName name={mine ? t('lobby.you') : name || t('invite.stubTitle')} />
-        <span className="person__sub">{sub}</span>
-        <div className="person__stamp-row">
-          {here ? stamp(seat) : !offlineView && (
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => copy(inviteLink)}>
-              <Icon name={copied ? 'check' : 'copy'} small />
-              <span aria-live="polite">{copied ? t('created.copied') : t('lobby.copyInvite')}</span>
-            </button>
-          )}
-        </div>
+      <div key={seat} role="listitem" className={`long__end long__end--${here ? (seat === 'maker' ? 'a' : 'b') : 'gone'}`}>
+        <TicketName name={mine ? t('lobby.you') : name || t('invite.stubTitle')} className="long__name" smallest={20} />
+        {here ? (
+          <div className="long__under">
+            {!mine && s.theirDeaf && <span className="long__deaf" title={t('lobby.theirDeaf', { name })}><Icon name="headphonesOff" /><span className="sr-only">{t('lobby.theirDeaf', { name })}</span></span>}
+            {/* A new element when it becomes ready, so that the stamp lands. */}
+            {offlineView ? null : done ? <span key="ready" className={`stamp mq is-landing${seat === 'joiner' ? ' stamp--tilt-right' : ''}`}>{t('stamp.ready')}</span>
+              : <span key="not" className="sr-only">{t(not)}</span>}
+          </div>
+        ) : !offlineView && (
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => copy(inviteLink)}>
+            <Icon name={copied ? 'check' : 'copy'} small />
+            <span aria-live="polite">{copied ? t('created.copied') : t('lobby.copyInvite')}</span>
+          </button>
+        )}
+        {mine && !host && done && s.stage === 'lobby' && <button type="button" className="link-btn long__undo" title={t('lobby.readyKey')} onClick={() => setReady(night, false)}>{t('lobby.notReadyBtn')}</button>}
         {!here && failed && <input className="input" readOnly aria-label={t('created.linkLabel')} value={inviteLink} onFocus={(e) => e.target.select()} />}
-      </li>
+      </div>
     );
   };
-
-  return <ul className="people" aria-label={t('lobby.who')}>{ticket('maker')}{ticket('joiner')}</ul>;
+  return (
+    <div className="long lobby-width" role="list" aria-label={t('lobby.who')}>
+      {end('maker')}
+      <div className="long__mid" role="listitem"><Go night={night} snapshot={s} name={name} takeFocus={takeFocus} /></div>
+      {end('joiner')}
+    </div>
+  );
 }
 
 /** Not `player`, which is not there yet: the whole page, and the player fills it when it comes. */
@@ -288,66 +295,33 @@ function setReady(night: Night | null, ready: boolean): void {
   else if (!ready && !now.ready.you && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 }
 
-/** Why, the one button, and what it waits for. A movie they left unfinished has a second one: from the beginning. */
-function Actions({ night, snapshot: s, name, present }: { night: Night | null; snapshot: NightSnapshot; name: string; present: boolean }) {
-  const startButton = useRef<HTMLButtonElement>(null);
-  const readyButton = useRef<HTMLButtonElement>(null);
-  const allowed = s.start.allowed;
-  const getReady = s.role === 'viewer' && !s.ready.you;
-  /** Who can't be heard, when someone can't. */
-  const voices = !present ? null
-    : s.deaf ? t('lobby.deaf', { name })
-    : s.theirDeaf ? t('lobby.theirDeaf', { name })
-    : s.mic === 'on' && s.muted ? t('lobby.muted', { name })
-    : null;
+/** The one button. What it waits for is said to a screen reader, and under the pointer. */
+function Go({ night, snapshot: s, name, takeFocus }: { night: Night | null; snapshot: NightSnapshot; name: string; takeFocus: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const counting = s.stage === 'countdown';
+  const allowed = s.start.allowed && !counting;
+  const getReady = s.role === 'viewer' && !s.ready.you && !counting;
+  const can = getReady ? s.synced && s.movie !== null && s.canPlay.you !== false : allowed;
 
   // C3: both ready, Start has the focus.
+  const may = useRef(takeFocus);
+  may.current = takeFocus;
   useLayoutEffect(() => {
-    if (allowed && !isTextField(document.activeElement) && !document.querySelector('dialog[open]') && !document.activeElement?.closest('.panel')) startButton.current?.focus();
+    if (allowed && may.current && !isTextField(document.activeElement) && !document.querySelector('dialog[open]') && !document.activeElement?.closest('.panel')) button.current?.focus();
   }, [allowed]);
 
-  if (s.stage === 'countdown') return <div className="lobby-actions" />;
-  // Both wear headphones (T23).
-  const headphones = <p className="fine headphones"><PanelIcon name="headphones" size="sm" />{t('lobby.headphonesTip', { name })}</p>;
-  // F4: nothing to press.
-  if (s.seat === 'joiner' && s.role === 'viewer' && !present) {
-    return <div className="lobby-actions lobby-actions--centred"><p className="why">{t('lobby.nothingToDo', { name })}</p>{headphones}</div>;
-  }
   const waiting = s.start.waiting;
-  const waitingText = waiting === null ? '' : t(`lobby.waitFor.${waiting}`, { name });
-  if (getReady) {
-    const can = s.synced && s.movie !== null && s.canPlay.you !== false;
-    return (
-      <div className="lobby-actions">
-        <p className="why">{voices ?? t('lobby.viewerHint')}</p>
-        <button ref={readyButton} type="button" className="btn btn--primary btn--lg" disabled={!can} onClick={() => setReady(night, true)}>
-          <Icon name="check" /><Big>{t('lobby.ready')}</Big>
-        </button>
-        <p className="fine">{can ? t('lobby.readyKey') : waitingText}</p>
-        {headphones}
-      </div>
-    );
-  }
-  const why = voices !== null ? voices
-    : allowed ? t(s.resume === null ? 'lobby.startHint' : 'lobby.carryHint', { name })
-    : present && s.mic === 'on' && s.role === 'host' ? t('lobby.talkNow', { name })
-    : s.role === 'viewer' ? t('lobby.viewerHint')
-    : t('lobby.whyStart', { name });
+  const why = counting ? ''
+    : getReady ? (can || waiting === null || waiting === 'ready' ? t('lobby.readyKey') : t(`lobby.waitFor.${waiting}`, { name }))
+    : allowed ? (s.resume === null ? `${t('lobby.startHint', { name })} ${t('lobby.startKey')}` : `${t('lobby.carryHint', { name })} ${t('lobby.carryKey')}`)
+    : waiting === null ? '' : t(`lobby.waitFor.${waiting}`, { name });
   return (
-    <div className="lobby-actions">
-      <p className="why">{why}</p>
-      <div className="start">
-        <button ref={startButton} type="button" className="btn btn--primary btn--lg" disabled={!allowed} aria-describedby="start-why" onClick={() => start(night)}>
-          <Big>{s.resume === null ? t('lobby.start') : t('lobby.carryOn', { time: formatTime(s.resume) })}</Big>
-        </button>
-        {s.resume !== null && <button type="button" className="btn btn--secondary" disabled={!allowed} onClick={() => start(night, true)}>{t('lobby.fromStart')}</button>}
-      </div>
-      <p id="start-why" className="fine">
-        {allowed ? t(s.resume === null ? 'lobby.startKey' : 'lobby.carryKey') : waitingText}
-        {s.role === 'viewer' && <> <button type="button" className="link-btn" onClick={() => setReady(night, false)}>{t('lobby.notReadyBtn')}</button></>}
-      </p>
-      {headphones}
-    </div>
+    <>
+      <button ref={button} type="button" className="btn btn--ink" disabled={!can} title={why || undefined} aria-describedby="start-why" onClick={() => (getReady ? setReady(night, true) : start(night))}>
+        <Big>{getReady ? t('lobby.ready') : s.resume === null ? t('lobby.start') : t('lobby.carryOn', { time: formatTime(s.resume) })}</Big>
+      </button>
+      <span id="start-why" className="sr-only">{why}</span>
+    </>
   );
 }
 

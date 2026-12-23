@@ -166,7 +166,7 @@ const pushed = (page) => page.evaluate(() => {
 
 async function keyboard() {
   const { ann, bo } = await room();
-  for (const p of [ann, bo]) check('the headphones tip is on both lobbies', await says(p, 'Wear headphones so', 3000));
+  for (const p of [ann, bo]) check('the headphones tip is on both lobbies', await says(p, 'Best with headphones on', 3000));
   check('the lobby bar has no "new room" any more', (await ann.getByRole('button', { name: 'Make a new room' }).count()) === 0);
   await press(ann, 'Chat history (H)');
   check('a button opens its panel, and the focus goes in', (await panelTitle(ann)) === 'Chat' && (await focused(ann)) === 'Close chat history (Esc)', await focused(ann));

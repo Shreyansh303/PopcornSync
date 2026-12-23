@@ -85,7 +85,7 @@ const look = (page) => page.evaluate(() => {
   }
   // Words wider than their box. A box that ends in "…" on purpose has the whole text as its title.
   const cut = all.filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.clientWidth > 2 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline' && !el.closest('[title]') && !el.matches('.sr-only, input')).map(name);
-  const go = all.find((el) => el.matches('.btn--primary'));
+  const go = all.find((el) => el.matches('.btn--primary, .long .btn--ink'));
   const r = go?.getBoundingClientRect();
   return { wide, scrolls, out, over: over.slice(0, 4), cut: cut.slice(0, 4), go: !r || (r.top >= 0 && r.bottom <= innerHeight) };
 });
@@ -157,6 +157,10 @@ async function alone() {
   await ann.locator('#invite-link').waitFor();
   await shapes(ann, 'the link', { noScroll: true });
 
+  await ann.goto(app);
+  await ann.locator('.lobby').waitFor();
+  await shapes(ann, 'lobby, the other not here yet', { noScroll: true });
+
   const bo = await laptop(browser, 'Bo');
   await bo.goto(`${app}#k=${generateKey()}&n=Ann`);
   await bo.locator('#invite-name').waitFor();
@@ -212,6 +216,13 @@ async function together() {
   await bo.evaluate(() => document.activeElement?.blur());
   await bo.keyboard.press('m');
   await Promise.all([shapes(ann, 'lobby, long title', { noScroll: true }), shapes(bo, 'lobby, long title, muted', { noScroll: true })]);
+  await button(ann, 'Change').click();
+  await button(bo, 'Choose something yourself').click();
+  await Promise.all([shapes(ann, 'lobby, choosing again', { noScroll: true }), shapes(bo, 'lobby, the viewer choosing', { noScroll: true })]);
+  await Promise.all([ann, bo].map((p) => p.keyboard.press('Escape')));
+  await bo.keyboard.press('r');
+  await is(ann, (s) => s.start.allowed);
+  await Promise.all([shapes(ann, 'lobby, both ready', { noScroll: true }), shapes(bo, 'lobby, both ready, the viewer', { noScroll: true })]);
 
   await bo.evaluate(() => window.popcornNight.setReady(true));
   await is(ann, (s) => s.start.allowed);
