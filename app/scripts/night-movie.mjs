@@ -18,6 +18,7 @@
 // BACK=1 with `line` starts an hour in and ends with a jump back by an hour (the viewer's cache is full by
 // then if SECONDS is 600). SUBS_PATH (optional) is served beside the movie; E2E_HDR=ignore plays although
 // Chrome reports the HDR picture as unsupported. About two and a half minutes.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -541,6 +542,7 @@ async function main() {
     }
     if (process.env.REPORTS) await context.addInitScript(() => { window.__trace = []; });
     const page = await context.newPage();
+    await page.addInitScript(letIn);
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => {
       const url = m.location()?.url ?? '';

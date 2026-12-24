@@ -71,7 +71,14 @@ export interface TurnedAwayMsg { v: 1; t: 'turned-away'; client: string; name: s
 /** page: sent as the page goes away (closed or reloading), not by Leave: the seat is kept for a few seconds. */
 export interface ByeMsg { v: 1; t: 'bye'; page?: true }
 
-export type CoreMessage = HelloMsg | PingMsg | ReqMsg | CancelMsg | WindowDoneMsg | ProgressMsg | ErrorMsg | RoomFullMsg | TurnedAwayMsg | ByeMsg | LaneMsg;
+/** Who is there, and whether they may come in (door.ts). Before hello. */
+export type DoorMsg = { v: 1; t: 'door' } & (
+  | { k: 'commit'; commit: string }
+  | { k: 'open'; key: string; nonce: string; client: string; name: string; role: Role; sig: string }
+  | { k: 'yes' | 'no' | 'wait' }
+);
+
+export type CoreMessage = DoorMsg | HelloMsg | PingMsg | ReqMsg | CancelMsg | WindowDoneMsg | ProgressMsg | ErrorMsg | RoomFullMsg | TurnedAwayMsg | ByeMsg | LaneMsg;
 export type CoreType = CoreMessage['t'];
 
 /** A later message type (sync, chat, dev tools) carried in v1: { v: 1, t: '<type>', ...fields }. */
@@ -98,6 +105,11 @@ const isStr = (x: unknown, max: number): x is string => typeof x === 'string' &&
 const TYPE_RE = /^[a-z][a-z0-9.-]{0,31}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const CLIENT_RE = /^[0-9a-f]{8,64}$/;
+/** 65, 16 and 64 bytes in base64url. */
+const KEY_RE = /^[A-Za-z0-9_-]{87}$/;
+const NONCE_RE = /^[A-Za-z0-9_-]{22}$/;
+const SIG_RE = /^[A-Za-z0-9_-]{86}$/;
+const is = (x: unknown, re: RegExp): x is string => typeof x === 'string' && re.test(x);
 const isClient = (x: unknown): x is string => typeof x === 'string' && CLIENT_RE.test(x);
 
 function validCore(m: Obj): CoreMessage | null {
@@ -106,6 +118,12 @@ function validCore(m: Obj): CoreMessage | null {
     case 'hello-ack':
       return isClient(m.client) && isStr(m.name, MAX_NAME_CHARS) && (m.role === 'host' || m.role === 'viewer') && isId(m.sid)
         ? { v: 1, t: m.t, client: m.client, name: m.name, role: m.role, sid: m.sid }
+        : null;
+    case 'door':
+      if (m.k === 'yes' || m.k === 'no' || m.k === 'wait') return { v: 1, t: 'door', k: m.k };
+      if (m.k === 'commit') return is(m.commit, HEX64_RE) ? { v: 1, t: 'door', k: 'commit', commit: m.commit } : null;
+      return m.k === 'open' && is(m.key, KEY_RE) && is(m.nonce, NONCE_RE) && is(m.sig, SIG_RE) && isClient(m.client) && isStr(m.name, MAX_NAME_CHARS) && (m.role === 'host' || m.role === 'viewer')
+        ? { v: 1, t: 'door', k: 'open', key: m.key, nonce: m.nonce, client: m.client, name: m.name, role: m.role, sig: m.sig }
         : null;
     case 'ping':
     case 'pong':
@@ -156,7 +174,7 @@ function validCore(m: Obj): CoreMessage | null {
   }
 }
 
-const CORE_TYPES: ReadonlySet<string> = new Set<CoreType>(['hello', 'hello-ack', 'ping', 'pong', 'req', 'cancel', 'window-done', 'progress', 'error', 'room-full', 'turned-away', 'bye', 'lane']);
+const CORE_TYPES: ReadonlySet<string> = new Set<CoreType>(['door', 'hello', 'hello-ack', 'ping', 'pong', 'req', 'cancel', 'window-done', 'progress', 'error', 'room-full', 'turned-away', 'bye', 'lane']);
 
 /** Parses and validates one control channel message. Never throws. */
 export function parseControl(data: unknown, extensions?: Extensions): ParseResult {

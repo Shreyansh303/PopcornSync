@@ -6,6 +6,7 @@
 //   node scripts/screen-check.mjs [showing|controls|ending|failing]     only that part
 //   node scripts/screen-check.mjs numbers [720|1080|1440] [30|60]       what arrives, measured for 20 s
 //   LINE=5g node scripts/screen-check.mjs numbers                       the same over a pretend line (net-emu.mjs)
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +68,7 @@ async function room({ w = 1280, h = 720, tone = false } = {}) {
   const browser = await chrome();
   const laptop = async (who) => {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] })).newPage();
+    await page.addInitScript(letIn);
     if (line) await line.attach(page, who === 'Ann' ? 'a' : 'b');
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && !/^WebSocket connection to 'wss:/.test(m.text()) && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()} ${m.location().url}`));

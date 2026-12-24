@@ -7,7 +7,7 @@ import { type SafeError, safeMessage } from './errors.ts';
 /** What a value may be: a number, a yes or no, one of these words, or a shape with nothing free in it. */
 type Rule = 'num' | 'bool' | 'codec' | readonly string[] | { readonly [key: string]: Rule };
 
-const PHASES = ['idle', 'waiting', 'connecting', 'connected', 'reconnecting', 'room-full', 'elsewhere', 'taken-over', 'left'] as const;
+const PHASES = ['idle', 'waiting', 'connecting', 'connected', 'reconnecting', 'room-full', 'shut', 'elsewhere', 'taken-over', 'left'] as const;
 const ROLES = ['host', 'viewer'] as const;
 const SYNC_PHASES = ['paused', 'playing', 'starting', 'countdown', 'seeking', 'catching-up', 'reconnecting', 'dropped-out', 'ended'] as const;
 const PLAYER_STATES = ['loading', 'playing', 'paused', 'waiting', 'seeking', 'ended', 'error'] as const;
@@ -78,7 +78,7 @@ const CHAT: Rule = { sent: 'num', acked: 'num', resent: 'num', duplicates: 'num'
 
 /** The room's log: these events, with these facts about them. */
 const LOG_TYPES = [
-  'attempt', 'channel-error', 'connection-kind', 'connection-state', 'control-dropped', 'control-send-error', 'control-too-long', 'elsewhere',
+  'attempt', 'channel-error', 'door-answer', 'door-answered', 'door-failed', 'door-said', 'door-visitor', 'connection-kind', 'connection-state', 'control-dropped', 'control-send-error', 'control-too-long', 'elsewhere',
   'error', 'gave-way', 'hello-slow', 'joined', 'left', 'link-closed', 'link-lost', 'listener-error', 'peer-arrived', 'peer-connected',
   'peer-error', 'peer-left', 'peer-left-signaling', 'relay-list', 'relay-wake', 'relays', 'relays-back', 'relays-ignored', 'retrying',
   'room-full', 'room-full-retry', 'seat-kept', 'send-error', 'signaling-error', 'status', 'taken-over', 'use-this-tab', 'version-mismatch',
@@ -86,12 +86,13 @@ const LOG_TYPES = [
 ];
 const LOG_DATA: Readonly<Record<string, Rule>> = {
   n: 'num', count: 'num', attempt: 'num', inMs: 'num', afterMs: 'num', ms: 'num', open: 'num', total: 'num', ours: 'num', theirs: 'num',
+  letIn: 'bool', answer: ['yes', 'no', 'wait'],
   relayed: 'bool', restored: 'bool', muted: 'bool', deaf: 'bool', track: 'bool', fallback: 'bool',
   role: ROLES, phase: PHASES, family: FAMILIES, side: ['rejected-us', 'rejected-other'],
   state: [...MIC, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'],
   code: ['peer-connect-failed', 'join-error', 'password-mismatch', 'relay-error', 'unknown'],
   where: ['signaling.leave', 'getStats', 'send', 'movie-sink'],
-  reason: ['bye', 'lost', 'replaced', 'room-full'],
+  reason: ['no key', 'could not be checked', 'the signature does not fit', 'shows something else than announced', 'bye', 'lost', 'replaced', 'room-full'],
   how: ['addTrack', 'replaceTrack', 'none'],
 };
 

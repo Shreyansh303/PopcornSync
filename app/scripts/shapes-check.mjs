@@ -5,6 +5,7 @@
 // after `npm run build`; needs playwright-core. About a minute. SHOTS=<dir> saves a picture of each.
 //
 //   node scripts/shapes-check.mjs [alone|together]
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -130,6 +131,7 @@ function pageSetup() {
 }
 async function laptop(browser, who) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(letIn);
   await context.addInitScript(pageSetup);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));

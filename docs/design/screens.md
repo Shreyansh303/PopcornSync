@@ -75,6 +75,14 @@ The same rule everywhere but in the player: once, and only what someone needs ri
 - **Right**: chat, chat history, settings. A number on the chat icon, in the other person's colour, counts their messages since the chat or its history was last open. It starts again at none after a movie or a reload.
 - **Left**: the name, and Rooms (not on the end screen). Where the bar itself is under 760 px wide (a small window, or a panel open beside it) the ticket goes below the row.
 
+### 3c. The door
+
+Someone comes on a laptop the room does not know (`app/src/ui/screens/Door.tsx`). In the lobby, on the page with the new link and
+on the end screen: a ticket over the page, with the closed door in a picture of its own, someone behind one of the windows, and
+the door number. The focus goes to its title, not to a button, because it comes unasked. During a movie or a shared screen: a strip at the
+top, in the black bar if there is one. The movie is not touched. Outside: the closed, lit door with the same number on it; after
+a no it is dark, and one can knock again.
+
 ### 4. Watching — [watching.html](mockups/watching.html)
 
 | State | Frame | Notes |

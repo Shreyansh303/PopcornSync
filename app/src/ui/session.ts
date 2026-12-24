@@ -3,7 +3,8 @@
 
 import { withChat } from '../chat/index.ts';
 import { withReactions } from '../chat/reactions.ts';
-import { joinRoom, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
+import type { LaptopKey } from '../net/laptop.ts';
+import { joinRoom, type DoorView, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
 import { withSubs } from '../subs/index.ts';
 import { withVoice } from '../voice/index.ts';
 import { WATCH_EXTENSIONS } from '../watch/index.ts';
@@ -19,6 +20,8 @@ export interface SessionWant {
   /** The maker hosts; the other one views. */
   role: 'maker' | 'joiner';
   name: string;
+  /** Laptops of the other person that may come in without asking. */
+  laptops?: readonly string[];
 }
 
 export interface SessionState {
@@ -33,6 +36,12 @@ export interface SessionState {
   relay?: boolean;
   /** When this side was last with someone, or joined (Date.now()). */
   aloneSince: number;
+  /** Someone is at the door, or this side is. */
+  door?: DoorView | null;
+  /** Laptops that belong to the room since this page joined it. */
+  laptops?: readonly string[];
+  /** The other side has a page open from before there was a door. */
+  oldPage?: boolean;
 }
 
 /** What the later parts (voice, chat, sync, subtitles) need to attach to a room. */
@@ -62,8 +71,11 @@ export class RoomSession {
   private readonly makeNight: ((joined: Joined) => Night) | null;
   private nightNow: Night | null = null;
 
-  /** options: tests pass a fake signaling and tabs. night: the movie night of each room joined. */
-  constructor(options: Partial<RoomOptions> = {}, night: ((joined: Joined) => Night) | null = null) {
+  private readonly laptop: (() => Promise<LaptopKey>) | null;
+
+  /** options: tests pass a fake signaling and tabs. night: the movie night of each room joined. laptop: this one's key; without it there is no door. */
+  constructor(options: Partial<RoomOptions> = {}, night: ((joined: Joined) => Night) | null = null, laptop: (() => Promise<LaptopKey>) | null = null) {
+    this.laptop = laptop;
     this.options = options;
     this.makeNight = night;
   }
@@ -110,6 +122,10 @@ export class RoomSession {
     if (this.want && clean) this.enter({ ...this.want, name: clean });
   }
 
+  answerDoor(laptop: string, letIn: boolean): void {
+    this.joined?.room.answerDoor(laptop, letIn);
+  }
+
   leave(): Promise<void> {
     this.want = null;
     this.generation++;
@@ -154,6 +170,7 @@ export class RoomSession {
     const role = want.role === 'maker' ? 'host' : 'viewer';
     const room = joinRoom(names.roomName, names.passphrase, want.name, {
       ...this.options,
+      ...(this.laptop ? { door: { key: this.laptop(), known: want.laptops ?? [] } } : {}),
       role,
       // All of them now: the maps cannot be added after joining.
       extensions: withScreen(withNight(withSubs(withChat(withReactions(withVoice(WATCH_EXTENSIONS)))))),
@@ -176,12 +193,22 @@ export class RoomSession {
       const peerName = cleanText(room.stats().peer?.name, MAX_NAME) || this.state.peerName;
       const aloneSince = this.state.present && !present ? Date.now() : this.state.aloneSince;
       const relay = present && Boolean(room.stats().connection?.relayed);
-      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince, relay });
+      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince, relay, door: room.door, oldPage: this.state.oldPage && !present });
     };
     const offs = [
       room.events.on('status', update),
       room.events.on('peer-connected', update),
       room.events.on('peer-left', update),
+      room.events.on('door', update),
+      room.events.on('laptop-known', ({ laptop }) => {
+        if (this.joined?.room !== room) return;
+        const laptops = [...(this.state.laptops ?? []), laptop];
+        if (this.want) this.want.laptops = [...(this.want.laptops ?? []), laptop]; // for joining again
+        this.set({ ...this.state, laptops });
+      }),
+      room.events.on('error', ({ code }) => {
+        if (code === 'version-mismatch' && this.joined?.room === room) this.set({ ...this.state, oldPage: true });
+      }),
       room.events.on('elsewhere', () => {
         if (!this.takeOver) return;
         this.takeOver = false;

@@ -6,6 +6,7 @@ import { fromDrop, fromFileList, pickFolder } from '../../views/pickFiles.ts';
 import { idleSnapshot, type Night } from '../night/engine.ts';
 import { watched } from '../firstNight.ts';
 import { t } from '../strings.ts';
+import { DoorScreen, KnockStrip, KnockTicket } from './Door.tsx';
 import { LobbyScreen, type LobbyProps } from './Lobby.tsx';
 import type { Choose } from './Marquee.tsx';
 import { subsPrefs } from '../panels/prefs.ts';
@@ -131,6 +132,11 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
   useEffect(() => {
     if (open === 'rooms' && !inLobby) close();
   }, [open, inLobby, close]);
+  const { door } = lobby.session;
+  const answer = (letIn: boolean) => door && lobby.onDoor(door.laptop, letIn);
+  /** The movie or their screen is on: nothing may lie over it. */
+  const strip = !inLobby && snapshot.stage !== 'ended';
+  if (door && door.side !== 'in' && inLobby) return <DoorScreen door={door} onLeave={lobby.onLeave} onAgain={lobby.onRetry} />;
   return (
     <PanelsContext.Provider value={{ ...panels, ...data }}>
       {night && snapshot.stage === 'ended' && !snapshot.needFile ? <EndScreen night={night} snapshot={snapshot} name={name} record={lobby.record} session={lobby.session} />
@@ -142,6 +148,7 @@ export function NightScreen({ night, rooms, linkOf, onOpenRoom, onRemoveRoom, on
             <SidePanel />
           </div>
         )}
+      {door?.side === 'in' && (strip ? <KnockStrip door={door} onAnswer={answer} /> : <KnockTicket key={door.laptop} door={door} onAnswer={answer} />)}
       <input ref={input} className="movie-input" type="file" multiple hidden onChange={onFiles} />
       <input ref={subsInput} className="subs-input" type="file" accept=".srt" multiple hidden onChange={(e) => {
         const files = [...(e.target.files ?? [])].map((file) => ({ name: file.name, file }));

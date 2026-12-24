@@ -6,6 +6,7 @@
 //
 // The full disk is a real one as far as the browser goes: its storage allowance for the site is taken
 // away through DevTools while the viewer's cache is writing.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -138,6 +139,7 @@ async function chrome() {
 
 async function laptop(browser, who, standIn) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(letIn);
   await context.addInitScript(pageSetup, { speed: 10e6, size: [3840, 1608], ...standIn });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));

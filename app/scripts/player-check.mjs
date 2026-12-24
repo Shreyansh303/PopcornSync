@@ -5,6 +5,7 @@
 // with its own Chrome and room, side by side. Run after `npm run build`; needs playwright-core. About a
 // minute and a half (one part waits out the 60 s a silent drop takes). SHOTS=<folder> also saves
 // pictures of the design's states at 1440x900 and 1280x720.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -100,6 +101,7 @@ async function chrome() {
 
 async function laptop(browser, who, { size = [3840, 1608], viewport = { width: 1280, height: 720 } } = {}) {
   const context = await browser.newContext({ viewport });
+  await context.addInitScript(letIn);
   await context.addInitScript(videoSupport);
   await context.addInitScript((s) => (window.popcornStandIn = { speed: 10e6, size: s }), size);
   const page = await context.newPage();

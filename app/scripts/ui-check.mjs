@@ -3,6 +3,7 @@
 // the key shows up in no address, request, socket message or console line. No movie and no window (set
 // E2E_HEADLESS=0 to watch). Independent parts, each with its own Chrome and rooms, run side by side.
 // Run after `npm run build`; needs playwright-core. Takes under a minute.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +84,7 @@ async function chrome() {
 /** A browser profile of its own. */
 async function laptop(browser, who, { playable = true, ...options } = {}) {
   const context = await browser.newContext(options);
+  await context.addInitScript(letIn);
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin }).catch(() => {});
   if (playable !== null) await context.addInitScript(videoSupport, playable);
   context.on('request', (r) => outward.push(`request ${r.url()} ${r.postData() ?? ''}`));
@@ -122,7 +124,7 @@ async function makeRoom(context, me, them, note) {
   const link = await page.locator('#invite-link').inputValue();
   const key = (await saved(page)).key;
   keys.add(key);
-  check(`${me}: the link holds the key after the #, the name and the note`, link === `${base}?ui=1#k=${key}&n=${encodeURIComponent(me)}&t=${encodeURIComponent(them)}${note ? `&m=${encodeURIComponent(note)}` : ''}`, link.replaceAll(key, '<key>'));
+  check(`${me}: the link holds the key after the #, the name and the note`, link.replace(/&d=[\w-]{22}(?=&)/, '') === `${base}?ui=1#k=${key}&n=${encodeURIComponent(me)}&t=${encodeURIComponent(them)}${note ? `&m=${encodeURIComponent(note)}` : ''}`, link.replaceAll(key, '<key>'));
   return { page, link, key };
 }
 
@@ -282,7 +284,7 @@ async function several() {
   const thirdKey = (await saved(ann)).key;
   keys.add(thirdKey);
   const thirdLink = await ann.locator('#invite-link').inputValue();
-  check('made with what was typed, and nothing of the first room', thirdLink.endsWith(`#k=${thirdKey}&n=Annie&t=Cyrus&m=Saturday%20then`), thirdLink.slice(thirdLink.indexOf('&')));
+  check('made with what was typed, and nothing of the first room', thirdLink.replace(/&d=[\w-]{22}(?=&)/, '').endsWith(`#k=${thirdKey}&n=Annie&t=Cyrus&m=Saturday%20then`), thirdLink.slice(thirdLink.indexOf('&')));
   check('the first room stays in the list', same(await listed(ann), [thirdKey, newKey]));
   await ann.getByRole('button', { name: 'To the lobby' }).press('Enter');
   await status(ann, 'Cyrus isn’t here yet');

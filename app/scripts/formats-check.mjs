@@ -6,6 +6,7 @@
 //
 //   node scripts/formats-check.mjs [name ...]     only the films whose name has one of these in it
 //   FILMS=a.avi;b.ts node scripts/formats-check.mjs     these files instead
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -246,6 +247,7 @@ async function room(bos = null) {
   const browser = await chrome();
   const laptop = async (who) => {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['microphone'] })).newPage();
+    await page.addInitScript(letIn);
     page.on('crash', () => errors.push(`${who}'s page crashed`));
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && !/^WebSocket connection to 'wss:/.test(m.text()) && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()}`));

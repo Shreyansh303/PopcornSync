@@ -154,7 +154,7 @@ For someone with no room and no invite. Phones, tablets and narrow windows get f
 | created.linkLabel | Invite link |
 | created.copy | Copy link |
 | created.copied | Copied |
-| created.linkHint | Anyone with this link can join and read your chat, so send it only to {name}. |
+| created.linkHint | Anyone with this link can knock, so send it only to {name}. You decide who comes in. |
 | created.next | To the lobby |
 
 ## Lobby
@@ -648,7 +648,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.keyShowLabel | Show the room key (its accessible name) |
 | settings.keyHideLabel | Hide the room key (its accessible name) |
 | settings.keyHide | Hide |
-| settings.keyHint | Anyone with the link or the key can join and read your chat. |
+| settings.keyHint | Anyone with the link or the key can knock. You decide who comes in. |
 | settings.chatCount | {count} messages |
 | settings.chatOne | 1 message |
 | settings.chatDelete | Delete chat history |
@@ -734,3 +734,26 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | crash.reload | Reload |
 | crash.copy | Copy details |
 | crash.copied | Details copied. They don’t include your chat or names. |
+
+## The door
+
+| Key | Text |
+| --- | --- |
+| knock.title | {name} is at the door |
+| knock.someone | your friend |
+| knock.body | They came with your link, on a laptop this room hasn’t seen before. |
+| knock.check | Ask {name} for their door number. If it isn’t this one, it isn’t {name}. |
+| knock.strip | New laptop. Their door number should be |
+| knock.no | Keep it shut |
+| knock.later | Not now |
+| knock.yes | Let {name} in |
+| knock.yesShort | Let in |
+| outside.sign | {name}’s room |
+| outside.title | {name} has to let you in |
+| outside.body | Only the first time on this laptop. If {name} asks, your door number is {number}. |
+| outside.shut | The door stayed shut |
+| outside.shutBody | Tell {name} you’re here, then knock again. You’ll get a new door number. |
+| outside.leave | Leave |
+| outside.again | Knock again |
+| status.atDoor | {name} is at the door |
+| lobby.oldPage | The other laptop still has an older version of PopcornSync open. Reload the page there. |

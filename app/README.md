@@ -242,6 +242,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 `npm run build`, then:
 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
+- `node scripts/door-check.mjs [asked|stranger|impostor]` (port 4226): the door ([The door](#the-door)): asked once and known from then on, kept out, another laptop during a movie, and what a stranger with the link can try. Its relays are a stand-in, so it needs no network. About a minute; `SHOTS=<folder>` takes pictures. The other checks open a room with two new laptops and let the second one in with `let-in.mjs`.
 - `node scripts/rejoin-check.mjs [viewer|host|both]` (port 4219): back in the movie after a reload, how long each step takes, mute and deafen kept. A minute; `TIMES=3` repeats it.
 - `node scripts/leftovers-check.mjs` (port 4221): what a killed Chrome leaves goes without the site being opened. 6 to 7 minutes.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
@@ -355,9 +356,38 @@ movie windows. What a window contains is up to the caller (bytes in, the same by
   then 15 s. Signaling stays joined during that wait (the other side can still find this one, and a link
   that comes up meanwhile cancels the retry); the new attempt starts right after the old one leaves.
   With nobody seen at all there is nothing to retry: the room stays joined (unless every relay is down).
+### The door
+
+Having a room's link is not enough to come in (`door.ts`, `laptop.ts`; `RoomOptions.door`, which the designed app
+always passes and the dev panels never do). Each browser profile has an ECDSA P-256 key pair in IndexedDB
+(`popcornsync-laptop`), and the private key cannot be exported. On every new connection, before `hello`:
+
+1. Each side sends a `door` message with a hash of what it is about to show (`commit`), and once it has the other's,
+   its public key, a random number, its name and role, with a signature (`open`). The signature covers both
+   hashes, the room's name and the DTLS certificates of this connection as both sides see them, so it is worth nothing on
+   another connection, for example to someone in the middle.
+2. Each side answers `yes`, `no` or `wait` (a person is being asked). `hello` counts only after a `yes` from both. Until
+   then everything but `door`, `room-full` and `bye` is dropped unread.
+
+A laptop that this side has let in before (`laptops` in the room's record), or that the link names (`d=`, the
+laptop it was sent from), gets a `yes` by itself. So whoever joins knows the right person inside, and a stranger cannot pose
+as them. A room from before there was a door names nobody: its joiner takes whoever made the room and lets them in, and
+remembers that laptop. For any other the person is asked, once per laptop. After three times no, the page says no
+by itself until it is reloaded.
+
+Both screens show the same three figures, worked out from what both sides showed. Because of the hashes nobody can
+choose theirs to fit, so one try in 900 would match by chance. They are for telling by phone whether it is really them.
+
+While someone is being asked, neither side gives up or rejoins. Someone at the door takes nobody's seat: the rules
+below run at `hello`, and before anyone is asked the room only looks whether there would be a place. The seat belongs to a
+client id *and* a laptop. A page from before there was a door says `hello` at once; it stays out, and the lobby says that
+it has to be reloaded.
+
+### Seats and phases
+
 - **Exactly two, and who gets the seat** (the place of the other person). Each side decides when
   someone says hello:
-  1. The seat holder's client id: that person on a newer link takes over their own seat.
+  1. The seat holder's client id, from the same laptop: that person on a newer link takes over their own seat.
   2. Never someone with this side's own role while the seat holds the other role.
   3. If the seat holds this side's own role (two viewers or two hosts: no pair), someone with the other
      role takes it at once. The one dropped gets `room-full` on its live link, which means "keep

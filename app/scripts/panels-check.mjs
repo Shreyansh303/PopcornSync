@@ -6,6 +6,7 @@
 // stand-in players. Independent parts, each with its own Chrome and room, run side by side.
 // Run after `npm run build`; needs playwright-core. About a minute. SHOTS=<folder> also writes pictures
 // at 1440x900, 1280x720 and 200% zoom.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -107,6 +108,7 @@ async function chrome() {
 
 async function laptop(browser, who, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
+  await context.addInitScript(letIn);
   await context.grantPermissions(['clipboard-read', 'clipboard-write', 'microphone'], { origin: new URL(base).origin }).catch(() => {});
   await context.addInitScript(videoSupport);
   await context.addInitScript(() => (window.popcornStandIn = { speed: 10e6 }));

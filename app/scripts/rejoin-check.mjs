@@ -3,6 +3,7 @@
 // deafen are kept. Run after `npm run build`; needs playwright-core. About a minute, muted.
 //
 //   node scripts/rejoin-check.mjs [viewer|host|both ...]     TIMES=3 repeats the reload; LOG=1 prints the rooms' logs
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -64,6 +65,7 @@ async function watching(file) {
     const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: true, args: ['--mute-audio', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--enable-gpu'] });
     browsers.push(browser);
     const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['microphone'] })).newPage();
+    await p.addInitScript(letIn);
     p.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
     p.on('console', (m) => m.type() === 'error' && !/^WebSocket connection to 'wss:/.test(m.text()) && !m.location().url.endsWith('favicon.ico') && errors.push(`${who}: ${m.text()}`));
     return p;

@@ -13,6 +13,7 @@
 // the other person and a hash of the room name are stored; never the passphrase.
 
 import { randomId, realClock, type Clock } from './channel.ts';
+import { isLaptop } from './laptop.ts';
 import type { Role } from './protocol.ts';
 
 const CLIENT_KEY = 'popcornsync.client';
@@ -28,6 +29,8 @@ export interface TabSeat {
   client: string;
   role: Role;
   name: string;
+  /** Their laptop (door.ts). */
+  laptop?: string;
 }
 
 /** Holding a room in this tab. */
@@ -214,16 +217,16 @@ export class BrowserTabs implements Tabs {
     try {
       const raw = this.read(SEAT_KEY);
       if (!raw) return null;
-      const s = JSON.parse(raw) as { room?: unknown; client?: unknown; role?: unknown; name?: unknown };
+      const s = JSON.parse(raw) as { room?: unknown; client?: unknown; role?: unknown; name?: unknown; laptop?: unknown };
       if (s.room !== roomTag(room) || typeof s.client !== 'string' || !CLIENT_RE.test(s.client) || !isRole(s.role) || typeof s.name !== 'string') return null;
-      return { client: s.client, role: s.role, name: s.name.slice(0, 64) };
+      return { client: s.client, role: s.role, name: s.name.slice(0, 64), ...(isLaptop(s.laptop) ? { laptop: s.laptop } : {}) };
     } catch {
       return null;
     }
   }
 
   setSeat(room: string, seat: TabSeat | null): void {
-    this.write(SEAT_KEY, seat ? JSON.stringify({ room: roomTag(room), client: seat.client, role: seat.role, name: seat.name }) : null);
+    this.write(SEAT_KEY, seat ? JSON.stringify({ room: roomTag(room), client: seat.client, role: seat.role, name: seat.name, laptop: seat.laptop }) : null);
   }
 
   private roomLock(room: string): string {

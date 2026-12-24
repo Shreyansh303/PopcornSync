@@ -5,6 +5,7 @@
 // time (src/ui/night/standin.ts). Independent parts, each with its own Chrome and room, run side by
 // side. Run after `npm run build`; needs playwright-core. About a minute.
 // `node scripts/night-check.mjs bar` runs one part.
+import { letIn } from './let-in.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -86,6 +87,7 @@ async function chrome({ asks = false } = {}) {
 /** A browser profile of its own, with one page. speed: what its connection test reports, bytes a second. */
 async function laptop(browser, who, { playable = true, speed = 10e6, duration = 600 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(letIn);
   await context.addInitScript(videoSupport, playable);
   await context.addInitScript((s) => (window.popcornStandIn = s), { speed, duration });
   const page = await context.newPage();

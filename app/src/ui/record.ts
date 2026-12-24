@@ -1,5 +1,6 @@
 // The room this laptop is in: one versioned record in localStorage, checked on every read. All its rooms: rooms.ts.
 
+import { isLaptop } from '../net/laptop.ts';
 import { isKey } from './key.ts';
 import { isProof } from './link.ts';
 import { cleanText, MAX_NAME, MAX_NOTE } from './text.ts';
@@ -21,15 +22,24 @@ export interface RoomRecord {
   past?: string[];
   /** For the invite: proofs that this room's maker had those rooms (panels/carry.ts). */
   proofs?: string[];
+  /** The other person's laptops, let in before (net/door.ts), the newest last. */
+  laptops?: string[];
 }
 
 /** Most earlier rooms remembered. */
 export const MAX_PAST = 4;
+export const MAX_LAPTOPS = 8;
 
 export interface Store {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+}
+
+/** Each once; the oldest go when there are too many. */
+export function withLaptops(list: readonly unknown[]): Pick<RoomRecord, 'laptops'> {
+  const laptops = [...new Set(list.filter(isLaptop))].slice(-MAX_LAPTOPS);
+  return laptops.length ? { laptops } : {};
 }
 
 /** What was stored, as a record; null when anything about it is wrong. */
@@ -47,6 +57,7 @@ export function toRecord(x: unknown): RoomRecord | null {
     v: 1, key: r.key, me, them: cleanText(r.them, MAX_NAME), role: r.role, note: cleanText(r.note, MAX_NOTE),
     ...(past.length ? { past } : {}),
     ...(proofs.length ? { proofs } : {}),
+    ...withLaptops(Array.isArray(r.laptops) ? r.laptops : []),
   };
 }
 
@@ -112,6 +123,14 @@ export function setTabInside(): void {
     window.sessionStorage.setItem(INSIDE_KEY, '1');
   } catch {
     // Blocked: a reload shows the rooms, or the link in the address bar.
+  }
+}
+
+export function leaveTabInside(): void {
+  try {
+    window.sessionStorage.removeItem(INSIDE_KEY);
+  } catch {
+    // Blocked: nothing was kept.
   }
 }
 

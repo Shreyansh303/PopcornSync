@@ -56,6 +56,12 @@ export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
   };
 }
 
+/** All the certificates a description allows, so that none can be slipped in beside the real one. */
+export function fingerprints(sdp: string): string {
+  const all = [...sdp.matchAll(/^a=fingerprint:(\S+) (\S+)/gm)].map((m) => `${m[1]} ${m[2]}`.toLowerCase());
+  return [...new Set(all)].sort().join(',');
+}
+
 function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
   const base = { negotiated: true, ordered: true } as const;
   let control: RTCDataChannel;
@@ -83,5 +89,9 @@ function openOn(pc: RTCPeerConnection, wantPriority: boolean): PeerChannels {
     media: mediaOf(pc),
     openLane: () => openLane(pc.getConfiguration()),
     configuration: () => pc.getConfiguration(),
+    certificates: () => {
+      const [own, theirs] = [pc.localDescription, pc.remoteDescription].map((d) => fingerprints(d?.sdp ?? ''));
+      return own && theirs ? { own, theirs } : null;
+    },
   };
 }

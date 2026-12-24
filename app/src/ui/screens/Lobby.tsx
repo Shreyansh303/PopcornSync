@@ -88,6 +88,10 @@ export interface LobbyProps {
   onPanel?: (panel: PanelName) => void;
   /** Try again (C9, F3): leave and join. */
   onRetry: () => void;
+  /** This person's answer about someone at the door. */
+  onDoor: (laptop: string, letIn: boolean) => void;
+  /** Gone from the door, back to the rooms. */
+  onLeave: () => void;
 }
 
 export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot: NightSnapshot; choose: Choose }) {
@@ -116,8 +120,8 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const full = session.phase === 'room-full';
   const waited = useLongWait(!maker && !present && !full && session.phase !== 'idle', session.aloneSince);
   // Between two attempts the room says "waiting" for a moment: that is still the same struggle.
-  const seen = useHeld(!present && session.phase === 'connecting', NO_ROUTE_AFTER_MS);
-  const noRoute = useAfter(!present && seen, NO_ROUTE_AFTER_MS);
+  const seen = useHeld(!present && session.phase === 'connecting' && !session.door, NO_ROUTE_AFTER_MS);
+  const noRoute = useAfter(!present && seen && !session.door, NO_ROUTE_AFTER_MS);
   const offline = !online && !present;
   // A link being repaired is not someone who isn't online.
   const here = present || session.phase === 'reconnecting';
@@ -163,6 +167,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
     : present && s.speed.testing ? ['busy', t('status.testing')]
     : present && session.relay ? [level, t('status.relay')]
     : present ? [level, t('status.connected', { name })]
+    : session.door?.side === 'in' ? ['away', t('status.atDoor', { name: session.door.name || name })]
     : session.phase === 'connecting' ? ['busy', t('status.connecting', { name })]
     : session.phase === 'reconnecting' ? ['busy', t('status.reconnecting', { name })]
     : ['away', t(maker ? 'status.away' : 'status.offlineThem', { name })];
@@ -189,6 +194,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       ) : (
         <main className="screen__main lobby">
           {full && <div className="banner lobby-width" role="alert"><Icon name="warning" /><p className="banner__text">{t('lobby.roomFull')}</p></div>}
+          {session.oldPage && <div className="banner lobby-width" role="alert"><Icon name="refresh" /><p className="banner__text">{t('lobby.oldPage')}</p></div>}
           {(noVideo || (s.role === 'viewer' && s.canPlay.you === false)) && (
             <div className="banner lobby-width" role="status"><Icon name="warning" /><p className="banner__text">{t(noVideo ? 'lobby.noVideo' : 'lobby.cantPlay', { name })}</p></div>
           )}

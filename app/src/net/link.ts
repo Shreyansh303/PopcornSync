@@ -3,6 +3,7 @@
 // It knows nothing about trystero: Room makes a new Link (with a fresh session id) for every connection
 // attempt, and tests run it on fake channels.
 
+import { Door, type DoorOptions, type Visitor } from './door.ts';
 import { Lanes, type LaneConn } from './lanes.ts';
 import { Emitter, every, errText, randomU32, realClock, type ChannelLike, type Clock } from './channel.ts';
 import {
@@ -50,6 +51,8 @@ export interface PeerHello {
   role: Role;
   /** The peer's session id for this link. */
   sid: number;
+  /** The laptop it proved to be (door.ts); absent on a link without a door. */
+  laptop?: string;
 }
 
 export type LinkState = 'opening' | 'linked' | 'closed';
@@ -58,6 +61,10 @@ export type LogData = Record<string, string | number | boolean | null>;
 
 export interface LinkEvents {
   linked: PeerHello;
+  /** They have shown who they are: answerDoor(). */
+  visitor: Visitor;
+  /** What they say about this side. */
+  'door-answer': 'yes' | 'no' | 'wait';
   closed: { reason: string };
   /** The other side asked for a window. It is already queued: call supply(id, bytes) or failRequest(id, ...). */
   request: { id: number; index: number; urgent: boolean };
@@ -91,6 +98,8 @@ export interface LinkOptions {
   decide?: (peer: PeerHello) => HelloDecision;
   /** Ids for this side's requests. Room passes one counter for all its links, so an id never repeats in a room. Default: 1, 2, 3, ... per link. */
   nextRequestId?: () => number;
+  /** Nothing is said or heard before both sides have let each other in (door.ts). */
+  door?: Pick<DoorOptions, 'key' | 'certificates' | 'room'>;
   /** Makes an extra connection to the same person (lanes.ts). Left out: the movie goes over `bulk` only. */
   openLane?: () => LaneConn;
   lanes?: number;
@@ -167,7 +176,11 @@ export class Link {
   private readonly rttSamples: { at: number; ms: number }[] = [];
   private controlDropped = 0;
   private versionReported = false;
+  /** Something was heard at the door. */
+  private knocked = false;
   private lanes: Lanes | null = null;
+  private readonly door: Door | null;
+  private readonly beforeOpen: WithoutV<CoreMessage>[] = [];
   /** Per lane: bytes received, and how many of them the other side was told of. */
   private readonly laneRx = new Map<number, { bytes: number; told: number }>();
   private pingAt = -Infinity;
@@ -201,7 +214,34 @@ export class Link {
       },
     });
 
-    const onCtlOpen = () => this.startHello();
+    const { door } = opts;
+    this.door = !door ? null : new Door({
+      ...door,
+      self: { ...opts.self, name: opts.self.name.slice(0, MAX_NAME_CHARS) },
+      // Chrome can bring their first message before it says that the channel is open. Each answer is given only once.
+      send: (m) => {
+        if (this.control.readyState === 'open') this.sendCore(m);
+        else this.beforeOpen.push(m);
+      },
+      onVisitor: (v) => {
+        this.log('door-visitor', { role: v.role });
+        this.events.emit('visitor', v);
+      },
+      onAnswer: (a) => {
+        this.log('door-answer', { answer: a });
+        this.events.emit('door-answer', a);
+        this.afterDoor();
+      },
+      onFailed: (reason) => {
+        this.log('door-failed', { reason });
+        this.close('not known at the door');
+      },
+    });
+
+    const onCtlOpen = () => {
+      for (const m of this.beforeOpen.splice(0)) this.sendCore(m);
+      this.startHello();
+    };
     const onCtlMsg = (e: Event) => this.onControl((e as MessageEvent).data);
     const onBulkMsg = (e: Event) => this.onBulk((e as MessageEvent).data);
     const onClose = () => this.close('channel closed');
@@ -230,9 +270,35 @@ export class Link {
     if (this.control.readyState === 'open') this.clock.setTimeout(() => this.startHello(), 0);
   }
 
+  /** Neither closed nor turning this peer away. */
+  get live(): boolean {
+    return this.state !== 'closed' && !this.rejecting;
+  }
+
   /** Linked and usable (not turning this peer away). */
   get linked(): boolean {
     return this.state === 'linked' && !this.rejecting;
+  }
+
+  // ---- the door ---------------------------------------------------------------------------------
+
+  /** Who is there, once they have shown it; null on a link without a door. */
+  get visitor(): Visitor | null {
+    return this.door?.visitor ?? null;
+  }
+
+  /** 'no' also ends the link. */
+  answerDoor(answer: 'yes' | 'no' | 'wait'): void {
+    if (this.state !== 'opening' || this.rejecting) return;
+    this.door?.answer(answer);
+    this.log('door-said', { answer });
+    if (answer === 'no') this.turnAway('not let in');
+    else this.afterDoor();
+  }
+
+  private afterDoor(): void {
+    // The other side says hello as well, but it may be waiting behind another link.
+    if (this.door?.passed && this.state === 'opening' && this.opts.active !== false) this.sendCore(this.helloMsg('hello'));
   }
 
   // ---- handshake --------------------------------------------------------------------------------
@@ -248,7 +314,7 @@ export class Link {
     // hello until it is answered: every 500 ms for 30 s, then every 2 s.
     const started = this.clock.now();
     let slow = false;
-    const send = () => this.sendCore(this.helloMsg('hello'));
+    const send = () => (this.door && !this.door.passed ? this.door.knock() : this.sendCore(this.helloMsg('hello')));
     send();
     let stop = every(this.clock, HELLO_INTERVAL_MS, () => {
       if (this.state !== 'opening') return this.stopHello?.();
@@ -280,7 +346,9 @@ export class Link {
 
   private onHello(msg: HelloMsg): void {
     if (this.rejecting) return;
-    const peer: PeerHello = { client: msg.client, name: msg.name, role: msg.role, sid: msg.sid };
+    // Who they are was settled at the door, and does not change afterwards.
+    const v = this.visitor;
+    const peer: PeerHello = v ? { client: v.client, name: v.name, role: v.role, sid: msg.sid, laptop: v.laptop } : { client: msg.client, name: msg.name, role: msg.role, sid: msg.sid };
     this.heard = peer;
     if (this.state === 'linked') {
       // The peer missed our ack and said hello again.
@@ -305,14 +373,18 @@ export class Link {
    */
   rejectRoomFull(): void {
     if (this.state === 'closed' || this.rejecting) return;
+    this.turnAway('room full (sent)', () => this.sendCore({ t: 'room-full' }));
+  }
+
+  private turnAway(reason: string, say?: () => void): void {
     this.rejecting = true;
     this.stopHello?.();
     this.stopPing?.();
     this.scheduler?.close();
     this.lanes?.close();
     this.reassembler.close('link-lost');
-    this.sendCore({ t: 'room-full' });
-    this.clock.setTimeout(() => this.close('room full (sent)'), 1000);
+    say?.();
+    this.clock.setTimeout(() => this.close(reason), 1000);
   }
 
   private markLinked(peer: PeerHello): void {
@@ -382,6 +454,7 @@ export class Link {
       }
       return;
     }
+    if (this.door && !this.door.passed && !(r.kind === 'core' && this.atDoor(r.msg))) return;
     if (r.kind === 'ext') {
       if (this.state === 'linked') this.events.emit('message', r.msg);
       return;
@@ -390,7 +463,23 @@ export class Link {
     this.scheduler?.pump();
   }
 
+  /** What counts from someone who is not in yet. */
+  private atDoor(msg: CoreMessage): boolean {
+    if (msg.t === 'door') this.knocked = true;
+    else if (msg.t === 'hello' && !this.knocked && !this.versionReported) {
+      // A page from before there was a door: it comes in once it is reloaded.
+      this.versionReported = true;
+      this.log('version-mismatch', { ours: PROTOCOL_VERSION, theirs: PROTOCOL_VERSION });
+      this.events.emit('version-mismatch', { ours: PROTOCOL_VERSION, theirs: PROTOCOL_VERSION });
+    }
+    return msg.t === 'door' || msg.t === 'room-full' || msg.t === 'bye';
+  }
+
   private onCore(msg: CoreMessage): void {
+    if (msg.t === 'door') {
+      if (!this.rejecting && this.state === 'opening') this.door?.onMessage(msg);
+      return;
+    }
     if (this.state === 'linked' && msg.t !== 'hello' && msg.t !== 'room-full' && msg.t !== 'turned-away') {
       this.confirmed = true;
       this.startLanes();
@@ -401,7 +490,9 @@ export class Link {
         this.onHello(msg);
         return;
       case 'room-full':
-        this.events.emit('room-full', undefined);
+        // From someone still at the door: only once it is known who they are.
+        if (this.door && this.state === 'opening') this.door.after(() => this.events.emit('room-full', undefined));
+        else this.events.emit('room-full', undefined);
         return;
       case 'bye':
         this.events.emit('bye', { page: msg.page === true });
@@ -670,6 +761,7 @@ export class Link {
   close(reason: string): void {
     if (this.state === 'closed') return;
     this.state = 'closed';
+    this.door?.close();
     this.stopHello?.();
     this.stopPing?.();
     if (this.progressTimer !== null) this.clock.clearTimeout(this.progressTimer);

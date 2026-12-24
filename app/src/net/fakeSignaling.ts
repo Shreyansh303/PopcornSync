@@ -15,6 +15,7 @@
 
 import { realClock, randomId, type Clock } from './channel.ts';
 import type { StatsLike } from './candidates.ts';
+import type { Certificates } from './door.ts';
 import { FakeWire, type FakeChannel } from './fakeChannel.ts';
 import type { MediaConnection } from './media.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError, SignalingFactory } from './signaling.ts';
@@ -37,6 +38,8 @@ export interface FakeHubOptions {
    * pairing ends (cut, leave or vanish). Without it the channels have no media.
    */
   mediaPair?: () => { a: MediaConnection; b: MediaConnection; close(): void };
+  /** What the door sees of a connection (door.ts); a test of someone in the middle changes it. */
+  certificates?: (own: string, theirs: string) => Certificates;
 }
 
 interface Pairing {
@@ -150,6 +153,7 @@ export class FakeSignalingHub {
         return () => set.delete(fn);
       },
       controlPriority: null,
+      certificates: () => this.opts.certificates?.(m.id, peerId) ?? { own: `cert of ${m.id}`, theirs: `cert of ${peerId}` },
     };
   }
 
