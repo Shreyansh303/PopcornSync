@@ -77,30 +77,74 @@ export function drawFrame(cv: HTMLCanvasElement, t: number): void {
   x.restore();
 }
 
-/** A home seen through its window: someone in front of their laptop, in the light of the film. who: the left home or the right. */
-export function drawHome(cv: HTMLCanvasElement, t: number, who: 0 | 1, playing: boolean): void {
-  const [W, H, x] = [cv.width, cv.height, cv.getContext('2d')];
-  if (!x) return;
-  const s = Math.min(W / 150, H / 200), mid = W / 2, sw = Math.min(W * .86, 172 * s), sh = sw / 1.7, top = Math.max(H * .2, H * .56 - sh), desk = top + sh + 12 * s;
-  x.fillStyle = who ? '#170d12' : '#1a0a0b'; x.fillRect(0, 0, W, H);
-  const lit = .5 + .06 * Math.sin(t * 1.3) + .03 * Math.sin(t * 3.1), glow = x.createRadialGradient(mid, top + sh / 2, sh * .3, mid, top + sh / 2, H * .8);
-  glow.addColorStop(0, `rgba(222,104,76,${lit + .15})`); glow.addColorStop(1, 'rgba(222,104,76,0)'); x.fillStyle = glow; x.fillRect(0, 0, W, H);
-  // A lamp on the right, books on the left
-  x.fillStyle = '#0c0405';
-  if (who) { const lx = mid + sw * .26; x.fillRect(lx, top - 24 * s, 3 * s, 24 * s); x.beginPath(); x.moveTo(lx - 14 * s, top - 14 * s); x.lineTo(lx - 7 * s, top - 34 * s); x.lineTo(lx + 10 * s, top - 34 * s); x.lineTo(lx + 17 * s, top - 14 * s); x.fill(); }
-  else { x.fillRect(mid - sw * .42, top - 16 * s, 36 * s, 3 * s); [15, 19, 12, 17].forEach((h, i) => x.fillRect(mid - sw * .42 + (4 + i * 7) * s, top - (16 + h) * s, 5 * s, h * s)); }
-  const table = x.createLinearGradient(0, desk, 0, H); table.addColorStop(0, '#6b2a22'); table.addColorStop(1, '#1d0a0a'); x.fillStyle = table; x.fillRect(0, desk, W, H - desk);
-  x.fillStyle = '#050203'; x.beginPath(); x.roundRect(mid - sw / 2 - 4 * s, top - 4 * s, sw + 8 * s, sh + 8 * s, 5 * s); x.fill();
-  x.fillRect(mid - sw / 2 - 9 * s, desk - 4 * s, sw + 18 * s, 5 * s);
-  x.save(); x.translate(mid - sw / 2, top); film(x, sw, sh, t, sw / 480);
-  if (!playing) { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, 0, sw, sh); x.fillStyle = '#fff'; const b = sh * .17; x.fillRect(sw / 2 - b * .95, sh * .4 - b, b * .6, b * 2); x.fillRect(sw / 2 + b * .35, sh * .4 - b, b * .6, b * 2); }
-  x.restore();
-  // The one watching, from behind, with the film's light round them
-  const hx = mid + (who ? -16 : 14) * s, hy = desk + 8 * s, r = 16 * s;
+/** The drawing in CSS pixels, on a canvas in the screen's own. */
+function paper(cv: HTMLCanvasElement): [CanvasRenderingContext2D, number, number] | null {
+  const [x, W, H] = [cv.getContext('2d'), cv.clientWidth, cv.clientHeight];
+  if (!x || !W || !H) return null;
+  x.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  return [x, W, H];
+}
+const flicker = (t: number) => .5 + .06 * Math.sin(t * 1.3) + .04 * Math.sin(t * 3.1);
+function pauseSign(x: CanvasRenderingContext2D, W: number, H: number, s: number): void {
+  x.fillStyle = 'rgba(0,0,0,.42)'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.fillRect(W / 2 - s * .8, H / 2 - s, s * .55, s * 2); x.fillRect(W / 2 + s * .25, H / 2 - s, s * .55, s * 2);
+}
+
+/** Someone watching, from behind, with the film's light round them. bun: hair up. */
+function person(x: CanvasRenderingContext2D, hx: number, hy: number, r: number, light: number, bun: boolean): void {
   const back = () => {
     x.beginPath(); x.ellipse(hx, hy, r, r * 1.14, 0, 0, 7); x.fill();
-    if (who) { x.beginPath(); x.arc(hx + 2 * s, hy - r * 1.3, r * .55, 0, 7); x.fill(); }
-    x.beginPath(); x.moveTo(hx - 46 * s, H); x.bezierCurveTo(hx - 46 * s, hy + 26 * s, hx - 26 * s, hy + 24 * s, hx - 8 * s, hy + 18 * s); x.lineTo(hx + 8 * s, hy + 18 * s); x.bezierCurveTo(hx + 26 * s, hy + 24 * s, hx + 46 * s, hy + 26 * s, hx + 46 * s, H); x.fill();
+    if (bun) { x.beginPath(); x.arc(hx + r * .1, hy - r * 1.3, r * .55, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(hx - 2.7 * r, hy + 5 * r); x.bezierCurveTo(hx - 2.7 * r, hy + 1.7 * r, hx - 1.6 * r, hy + 1.5 * r, hx - .5 * r, hy + 1.1 * r); x.lineTo(hx + .5 * r, hy + 1.1 * r); x.bezierCurveTo(hx + 1.6 * r, hy + 1.5 * r, hx + 2.7 * r, hy + 1.7 * r, hx + 2.7 * r, hy + 5 * r); x.fill();
   };
-  x.save(); x.translate(0, -1.6 * s); x.fillStyle = `rgba(240,150,110,${lit + .15})`; back(); x.restore(); x.fillStyle = '#080203'; back();
+  x.save(); x.translate(0, -1.7); x.fillStyle = `rgba(245,160,118,${light + .3})`; back(); x.restore(); x.fillStyle = '#080203'; back();
+}
+
+/** The room behind the phone's door: your brick wall on the left, theirs of wood on the right, one screen across both. */
+export function drawRoom(cv: HTMLCanvasElement, t: number, playing: boolean): void {
+  const p = paper(cv);
+  if (!p) return;
+  const [x, W, H] = p, mid = W / 2, floor = H * .7, light = flicker(t);
+  x.fillStyle = '#4d0606'; x.fillRect(0, 0, mid, H); x.fillStyle = 'rgba(0,0,0,.24)';
+  for (let j = 0; j * 13 < floor; j++) { x.fillRect(0, j * 13, mid, 1.5); for (let i = 0; i * 32 < mid + 32; i++) x.fillRect(i * 32 - (j % 2) * 16, j * 13, 1.5, 13); }
+  x.fillStyle = '#2c1a1e'; x.fillRect(mid, 0, mid, H); x.fillStyle = 'rgba(0,0,0,.28)'; for (let i = 0; i * 15 < mid; i++) x.fillRect(mid + i * 15, 0, 1.5, floor);
+  x.fillStyle = '#2a0c0a'; x.fillRect(0, floor, mid, H); x.fillStyle = '#1b0f12'; x.fillRect(mid, floor, mid, H);
+  const hy = H * .66, r = Math.min(W * .056, H * .085), sw = W * .74, sh = Math.min(sw / 1.95, H * .44), sx = mid - sw / 2, sy = Math.max(H * .09, (hy - r * 1.2 - sh) * .6);
+  const glow = x.createRadialGradient(mid, sy + sh / 2, sh * .3, mid, sy + sh / 2, W * .75);
+  glow.addColorStop(0, `rgba(236,120,84,${light + .12})`); glow.addColorStop(.6, 'rgba(200,80,60,.16)'); glow.addColorStop(1, 'rgba(0,0,0,.42)'); x.fillStyle = glow; x.fillRect(0, 0, W, H);
+  // Books on the left, a lamp on the right
+  const shelf = sy + sh * .62, lx = W * .94;
+  x.fillStyle = '#0c0405'; x.fillRect(W * .02, shelf, W * .085, 3); [15, 19, 13].forEach((h, i) => x.fillRect(W * .025 + i * 8, shelf - h, 6, h));
+  x.fillRect(lx - 1, sy + sh * .5, 3, floor - sy - sh * .5); x.beginPath(); x.moveTo(lx - 14, sy + sh * .56); x.lineTo(lx - 7, sy + sh * .3); x.lineTo(lx + 8, sy + sh * .3); x.lineTo(lx + 15, sy + sh * .56); x.fill();
+  x.beginPath(); x.roundRect(sx - 5, sy - 5, sw + 10, sh + 10, 5); x.fill();
+  x.save(); x.translate(sx, sy); film(x, sw, sh, t, sw / 640); if (!playing) pauseSign(x, sw, sh, 15); x.restore();
+  for (const theirs of [false, true]) {
+    const cx = W * (theirs ? .73 : .27), top = hy + r * 1.75, w = W * .38, round = theirs ? 20 : 7;
+    person(x, cx, hy, r, light, theirs);
+    // the chair, its edge in the light
+    [[theirs ? '#9b5a61' : '#7a1420', 0], [theirs ? '#6d3a42' : '#560a13', 3]].forEach(([colour, down]) => { x.fillStyle = colour as string; x.beginPath(); x.roundRect(cx - w / 2, top + (down as number), w, H, round); x.fill(); });
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(cx - 1, top + 12, 2, H);
+  }
+}
+
+/** The three portholes beside the steps: the link going out, a reel, the film. */
+export function drawHole(cv: HTMLCanvasElement, t: number, step: number): void {
+  const p = paper(cv);
+  if (!p) return;
+  const [x, W, H] = p;
+  if (step === 2) { film(x, W, H, t, W / 330); return; }
+  x.save(); x.fillStyle = '#23090a'; x.fillRect(0, 0, W, H);
+  if (step === 1) {
+    x.translate(W / 2, H / 2); x.rotate(t * Math.PI / 8); // three whole turns in the film's 48 s, so its end meets its start
+    for (const [r, colour] of [[44, '#efe4e0'], [38, '#8e1b2c'], [33, '#efe4e0']] as const) { x.fillStyle = colour; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill(); }
+    x.fillStyle = '#23090a'; for (let i = 0; i < 5; i++) { const a = i * Math.PI * .4; x.beginPath(); x.arc(Math.cos(a) * 20, Math.sin(a) * 20, 8, 0, 7); x.fill(); }
+    x.beginPath(); x.arc(0, 0, 4, 0, 7); x.fill();
+  } else {
+    const g = x.createRadialGradient(W / 2, H / 2, 5, W / 2, H / 2, W * .6); g.addColorStop(0, '#7a2620'); g.addColorStop(1, '#1c0506'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.translate(W / 2, H / 2 + Math.sin(t * Math.PI / 2) * 2); x.rotate(-.16); x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-41, -23, 82, 46, 4); x.fill();
+    x.fillStyle = '#5a1512'; for (const y of [-23, 23]) { x.beginPath(); x.arc(16, y, 5, 0, 7); x.fill(); }
+    x.strokeStyle = '#550000'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(16, -16); x.lineTo(16, 18); x.stroke(); x.setLineDash([]);
+    x.lineWidth = 4; for (const s of [-1, 1]) { x.save(); x.translate(-13 + s * 6.5, s * -3); x.rotate(-.5); x.beginPath(); x.roundRect(-10, -5.5, 20, 11, 5.5); x.stroke(); x.restore(); }
+  }
+  x.restore();
 }

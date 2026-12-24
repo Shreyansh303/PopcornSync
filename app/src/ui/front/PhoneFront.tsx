@@ -1,10 +1,12 @@
-// The front page on phones and tablets, and in a narrow window: one picture, one sentence, one button. The rest is
-// shorter than on a big screen, and folded away.
+// The front page on phones and tablets, and in a narrow window: the door under the lit sign, one
+// sentence, one button. Under it the steps in portholes, and what to bring on a notice on the wall.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import logo from '../../../../docs/design/brand/popcornsync-logo.svg';
 import { SiteLinks } from '../parts.tsx';
 import { t, type StringKey } from '../strings.ts';
-import { Homes } from './Homes.tsx';
+import { Door } from './Door.tsx';
+import { drawHole } from './scene.ts';
+import { useTryout } from './tryout.ts';
 import './phone.css';
 
 /** The headline in two lines, as big as fits: the marquee letters are another font on an iPhone, and wider. */
@@ -25,39 +27,46 @@ function Headline() {
   return <h1 ref={el} className="mq"><span>{words.slice(0, 2).join(' ')}</span> <span>{words.slice(2).join(' ')}</span></h1>;
 }
 
-const STEPS: readonly [StringKey, StringKey, ReactNode][] = [
-  ['front.step1', 'front.step1Body', <path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.700l-1.2 1.200M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.700l1.2-1.2" />],
-  ['front.step2', 'front.step2Body', <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M7.5 4v16M16.5 4v16M3 9h4.500M3 15h4.500M16.5 9H21M16.5 15H21" /></>],
-  ['front.step3', 'front.step3Body', <path d="M7 4.500v15l12-7.500z" />],
-];
+const STEPS: readonly [StringKey, StringKey][] = [['front.step1', 'front.step1Phone'], ['front.step2', 'front.step2Phone'], ['front.step3', 'front.step3Phone']];
+const NOTICE: readonly [StringKey, StringKey][] = [['front.laptops', 'front.laptopsBody'], ['front.file', 'front.fileBody'], ['front.upload', 'front.uploadBody'], ['front.private', 'front.privateBody']];
 
-export function PhoneFront({ go, note, facts, join }: {
+function Steps() {
+  const root = useRef<HTMLOListElement>(null);
+  useTryout(root, drawHole);
+  return (
+    <ol ref={root}>
+      {STEPS.map(([title, body]) => <li key={title}><span className="ph-hole"><canvas aria-hidden="true" /></span><div><h3 className="mq">{t(title)}</h3><p>{t(body)}</p></div></li>)}
+    </ol>
+  );
+}
+
+export function PhoneFront({ go, note, join }: {
   /** The button, and what stands under it. */
   go: ReactNode;
   note: StringKey;
-  facts: readonly (readonly [StringKey, StringKey])[];
   join?: ReactNode;
 }) {
   return (
     <div className="fp-top ph">
       <main>
-        <div className="ph-hero">
+        <div className="ph-hall">
           <div className="ph-brand mq"><img src={logo} alt="" />{t('brand.name')}</div>
-          <Headline />
-          <Homes />
-          <p className="ph-say">{t('front.sayPhone')}</p>
-          <div className="ph-do">{go}<small>{t(note)}</small>{join}</div>
+          <div className="ph-sign"><Headline /></div>
+          <Door />
+          <div className="ph-floor">
+            <p className="ph-say">{t('front.sayPhone')}</p>
+            <div className="ph-do">{go}<small>{t(note)}</small>{join}</div>
+          </div>
         </div>
-        <section className="ph-part">
-          <h2 className="mq">{t('front.how')}</h2>
-          <ol className="ph-steps">
-            {STEPS.map(([title, body, icon]) => <li key={title}><svg viewBox="0 0 24 24" aria-hidden="true">{icon}</svg><div><h3 className="mq">{t(title)}</h3><p>{t(body)}</p></div></li>)}
-          </ol>
+        <section className="ph-steps">
+          <h2 className="sr-only">{t('front.how')}</h2>
+          <Steps />
         </section>
-        <section className="ph-part ph-know">
-          <h2 className="mq">{t('front.know')}</h2>
-          {facts.map(([title, body], i) => <details key={title} open={i === 0}><summary className="mq">{t(title)}</summary><p>{t(body)}</p></details>)}
+        <section className="ph-notice">
+          <h2 className="mq">{t('front.notice')}</h2>
+          <dl>{NOTICE.map(([title, body]) => <div key={title}><dt className="mq">{t(title)}</dt><dd>{t(body)}</dd></div>)}</dl>
         </section>
+        <div className="ph-do ph-last">{go}</div>
       </main>
       <footer className="ph-foot"><span>{t('brand.owner')}</span><SiteLinks source /></footer>
     </div>

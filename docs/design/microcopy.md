@@ -25,7 +25,7 @@ Every string in version 1, grouped by screen. Keys are suggestions for the React
 
 ## The front page
 
-For someone with no room and no invite. Phones, tablets and narrow windows get front.sayPhone in place of front.say, and the tap words in place of front.try. A phone also gets front.send and front.freePhone in place of front.make and front.free.
+For someone with no room and no invite. Phones, tablets and narrow windows get front.sayPhone in place of front.say, and the tap words in place of front.try; their steps are the front.step…Phone lines, and the notice from front.notice to front.uploadBody, with front.private, stands in place of front.know. A phone also gets front.send and front.freePhone in place of front.make and front.free.
 
 | Where | Text |
 |---|---|
@@ -63,6 +63,16 @@ For someone with no room and no invite. Phones, tablets and narrow windows get f
 | front.step2Body | Most movie files work, like MKV, MP4 and AVI. Subtitles come along. |
 | front.step3 | Press start |
 | front.step3Body | It starts on both laptops at once. When one of you pauses, it pauses for both. |
+| front.step1Phone | Make a room on your laptop. The link opens the same room every time. |
+| front.step2Phone | Most movie files work, with their subtitles. 4K HDR stays 4K HDR. |
+| front.step3Phone | It starts on both at once. Pause, and it pauses for both. |
+| front.notice | Before you come in |
+| front.laptops | Bring two laptops |
+| front.laptopsBody | One each, Windows or Mac, with Chrome. It’s free, with no account. |
+| front.file | Bring the movie |
+| front.fileBody | As a file, like MKV, MP4 or AVI. Netflix and other streaming services block sharing. |
+| front.upload | Check your upload |
+| front.uploadBody | Whoever has the movie needs about 10 Mbps for 1080p, and 25 for 4K. |
 | front.know | Good to know |
 | front.picture | Full quality |
 | front.pictureBody | Your friend gets the movie itself, not a blurry video call of it. 4K HDR stays 4K HDR. |

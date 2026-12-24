@@ -594,16 +594,17 @@ async function front() {
   await pocket.addInitScript(() => { navigator.share = async (what) => { window.shared = what; }; });
   const p = await open(pocket);
   await shows(p, 'movie night from two homes');
-  const inSight = await p.evaluate(() => [...document.querySelectorAll('.ph-window, [data-send]')].map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }));
-  check('a phone shows both homes and the button without scrolling', same(inSight, [true, true, true]), inSight);
-  const pictures = (q) => q.evaluate(() => [...document.querySelectorAll('.ph-window canvas')].map((c) => c.toDataURL()));
-  const moves = async (q) => { const a = await pictures(q); await sleep(400); const b = await pictures(q); return a.map((x, i) => x !== b[i]); };
-  check('the film runs in both homes', same(await moves(p), [true, true]));
-  await p.locator('.ph-window').nth(1).tap();
+  const inSight = await p.evaluate(() => [...document.querySelectorAll('.ph-half, .ph-floor [data-send]')].map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }));
+  check('a phone shows the room behind the door and the button without scrolling', same(inSight, [true, true, true]), inSight);
+  check('the door opens by itself', await until(async () => (await p.locator('.ph-door[data-open]').count()) === 1, 3000));
+  const roomPicture = (q) => q.evaluate(() => document.querySelector('.ph-room canvas').toDataURL());
+  const moves = async (q) => { const a = await roomPicture(q); await sleep(400); return a !== await roomPicture(q); };
+  check('the film runs in the room', await moves(p));
+  await p.locator('.ph-half button').nth(1).tap();
   const chips = await p.locator('.ph-chip').allInnerTexts();
-  check('a tap on one window pauses both, and says who it was', same(chips, ['Alex paused']) && same(await moves(p), [false, false]), chips);
-  await p.locator('.ph-window').first().tap();
-  check('a tap on the other goes on, in both', await until(async () => same(await moves(p), [true, true]), 3000));
+  check('a tap on their half pauses it, and says who it was', same(chips, ['Alex paused']) && !(await moves(p)), chips);
+  await p.locator('.ph-half button').first().tap();
+  check('a tap on the other half goes on', await until(() => moves(p), 3000));
   check('the headline stays in its two lines in a wider font', await p.evaluate(async () => {
     const h = document.querySelector('h1');
     h.style.fontFamily = 'Arial Black, Arial';

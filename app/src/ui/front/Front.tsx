@@ -48,10 +48,7 @@ function SendButton() {
 }
 
 const STEPS: readonly [StringKey, StringKey][] = [['front.step1', 'front.step1Body'], ['front.step2', 'front.step2Body'], ['front.step3', 'front.step3Body']];
-const NEED = ['front.need', 'front.needBody'] as const;
-const FACTS = [['front.picture', 'front.pictureBody'], ['front.talk', 'front.talkBody'], ['front.private', 'front.privateBody'], NEED, ['front.cant', 'front.cantBody']] as const;
-/** On a phone only the first is open, so that is what they need. */
-const PHONE_FACTS = [NEED, ...FACTS.filter((f) => f !== NEED)];
+const FACTS = [['front.picture', 'front.pictureBody'], ['front.talk', 'front.talkBody'], ['front.private', 'front.privateBody'], ['front.need', 'front.needBody'], ['front.cant', 'front.cantBody']] as const;
 
 export function FrontPage({ phone, canJoin, onMake, onLink }: {
   phone: boolean;
@@ -65,7 +62,7 @@ export function FrontPage({ phone, canJoin, onMake, onLink }: {
   const go = phone ? <SendButton /> : <button type="button" className="btn btn--primary" data-make onClick={onMake}><Big>{t('front.make')}</Big></button>;
   const join = canJoin && !phone && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setJoining(true)}>{t('home.join')}</button>;
   const dialog = joining && <JoinDialog onClose={() => setJoining(false)} onLink={onLink} />;
-  if (phone || narrow) return <><PhoneFront go={go} note={phone ? 'front.freePhone' : 'front.free'} facts={PHONE_FACTS} join={join} />{dialog}</>;
+  if (phone || narrow) return <><PhoneFront go={go} note={phone ? 'front.freePhone' : 'front.free'} join={join} />{dialog}</>;
   return (
     <div className="fp-top fp">
       <header className="topbar">

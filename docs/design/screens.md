@@ -10,7 +10,7 @@ What PopcornSync is, shown by its try-out: two laptops on one page that share on
 
 - **Make a room** leads to the form (section 2), one step in the tab's history: Back returns here. In Safari and Firefox it leads to A4.
 - **Join with a link** opens the same dialog as on the doors (section 2b). Not in Safari and Firefox.
-- **A phone, a tablet or a narrow window** gets a layout of its own ([front-phone.html](mockups/front-phone.html), "windows"): two homes at night, the same film in both. A tap on either window pauses both, and the chip in it says who did. One sentence, one button, all in the first view; the steps are short and the facts folded, with what you need open. On a phone the button is "Share the link": the share menu, or else the clipboard, or else the address to read.
+- **A phone, a tablet or a narrow window** gets a layout of its own ([front-phone-2.html](mockups/front-phone-2.html), "door"): the corridor's door under a lit sign. It opens by itself after 0.9 s, or at a tap, on one room that is half yours and half your friend's, with one film across both. A tap on either half pauses it, and a chip says who did. One sentence and one button, all in the first view; under it the steps in portholes on the door's leather, a white notice with what to bring, and the button again. With reduced motion the door is open from the start. On a phone the button is "Share the link": the share menu, or else the clipboard, or else the address to read.
 - Whoever has a room never sees it: they start at their doors. Removing the last room leads here.
 - At the bottom, and under the doors: Privacy (`privacy.html`, which works without JavaScript) and Report a problem (GitHub's form), both in a new tab.
 

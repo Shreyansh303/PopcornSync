@@ -1,5 +1,5 @@
 // What the front page's two pictures share: where the little film is and whether it runs. On a big screen they are
-// two laptops (Demo.tsx), on a phone two homes (Homes.tsx).
+// two laptops (Demo.tsx), on a phone the two halves of a room behind a door (Door.tsx).
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { chatAt, LENGTH_SEC } from './scene.ts';
 
