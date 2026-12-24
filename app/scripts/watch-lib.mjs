@@ -199,7 +199,7 @@ const FAULT_SCRIPT = () => {
   const WS = window.WebSocket;
   window.WebSocket = class extends WS {
     constructor(url, protocols) {
-      super(fault.cut ? 'ws://127.0.0.1:9/' : url, protocols);
+      super(fault.cut ? 'wss://127.0.0.1:9/' : url, protocols); // wss: the site's own rules allow no ws:
       sockets.add(this);
     }
   };

@@ -284,7 +284,11 @@ async function end() {
   check('and the button unmutes', await until(() => bo.getByRole('button', { name: 'Mute (M)', exact: true }).isVisible(), 3000));
 
   await bo.reload();
-  check('a reload on the end screen comes back to it, and it is still true', (await says(bo, 'that’s a wrap', 30_000)) && (await says(bo, 'have been deleted', 10_000)) && (await stored(bo)).length === 0);
+  const reloaded = Date.now();
+  const back = await says(bo, 'that’s a wrap', 45_000); // over the public relays, which now and then take their time
+  const after = Date.now() - reloaded;
+  check('a reload on the end screen comes back to it, and it is still true', back && (await says(bo, 'have been deleted', 10_000)) && (await stored(bo)).length === 0,
+    [after, await stored(bo), (await bo.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200), JSON.stringify(await bo.evaluate(() => (window.popcornNight?.netLog?.() ?? []).slice(-8).map((e) => [Math.round(e.at), e.type]))).slice(0, 300)]);
 
   await ann.getByRole('button', { name: 'Watch again' }).click();
   check('“Watch again” plays on both from the beginning', (await moving(ann)) && (await moving(bo)) && (await sync(bo)).pos < 12, [await sync(ann), await sync(bo)]);

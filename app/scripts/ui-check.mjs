@@ -552,9 +552,15 @@ async function front() {
   check('the front page’s door opens by itself', await until(async () => (await isOpen(page)) === 1, 3000));
   check('the film runs behind it', await until(() => moves(page), 5000));
   const plays = page.locator('.fp-plate [data-play]');
+  // The words stay for 1.8 s, which a slow runner can miss: so they are written down as they come.
+  await page.evaluate(() => {
+    const seen = (window.toldThere = ['', '']);
+    const look = () => document.querySelectorAll('.fp-plate').forEach((plate, i) => { seen[i] ||= plate.querySelector('em')?.textContent ?? ''; });
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await plays.nth(1).press('Enter');
-  // The words first: they stay for 1.8 s, which a slow runner needs to see whether the film runs.
-  const told = await page.locator('.fp-plate em').allInnerTexts();
+  await until(async () => (await page.evaluate(() => window.toldThere)).some(Boolean), 3000);
+  const told = await page.evaluate(() => window.toldThere);
   check('a pause on one side pauses both, and says who it was', same(told, ['', 'Alex paused']) && same(await plays.allInnerTexts(), ['Play on both', 'Play on both']) && !(await moves(page)), told);
   const before = await roomPicture(page);
   await page.locator('.fp-plate [data-pop]').first().click();

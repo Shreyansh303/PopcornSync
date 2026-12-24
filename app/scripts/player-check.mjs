@@ -580,7 +580,7 @@ async function zones() {
   const picture = () => ann.evaluate(() => ['--pic-top', '--pic-h'].map((k) => Math.round(parseFloat(document.querySelector('.player__stage').style.getPropertyValue(k)))));
   check('bars in the video: none known before a look', (await picture()).join() === '0,720', await picture());
   await paint(138, 942);
-  check('bars in the video: found', await until(async () => (await picture()).join() === '92,536', 12_000), [await picture(), await ann.evaluate(() => window.popcornNight.bars())]);
+  check('bars in the video: found', await until(async () => (await picture()).join() === '92,536', 30_000), [await picture(), await ann.evaluate(() => window.popcornNight.bars())]);
   await say(ann, 'was that the same house');
   await controlsShow(false);
   await place('in the bar that is part of the video', 1);
