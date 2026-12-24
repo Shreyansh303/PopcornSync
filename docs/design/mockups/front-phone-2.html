@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PopcornSync, the front page on a phone: four new directions</title>
+<!-- One at a time: #door, #reel, #chat or #hills in the address. Made for upright phones, 360 to 430 px wide.
+     ?bare hides the grey switch at the top, which is not part of the design. -->
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+body { background: #000; color: #fff; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overflow-x: clip; }
+button.tap { appearance: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+canvas { display: block; width: 100%; height: 100%; }
+.pick { --pick: 48px; display: grid; grid-template-columns: repeat(4, 1fr); height: 48px; background: #333; font-size: 14px; }
+.pick a { display: grid; place-items: center; color: #ddd; text-decoration: none; } .pick a[aria-current] { background: #fff; color: #000; font-weight: 600; }
+.bare .pick { display: none; }
+.v { display: none; --hero: calc(100svh - 48px); } .bare .v { --hero: 100svh; }
+[data-v=door] .v-door, [data-v=reel] .v-reel, [data-v=chat] .v-chat, [data-v=hills] .v-hills { display: block; }
+.mark { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 14px; font-size: 17px; } .mark img { width: 26px; height: 26px; }
+.head { font-size: min(11.4vw, 52px); line-height: 1; text-align: center; white-space: nowrap; } .head span { display: block; width: max-content; margin: 0 auto; }
+.go { width: 100%; height: 58px; padding: 0 12px; font-size: 27px; }
+.lap { font-size: 15px; line-height: 1.4; text-align: center; color: var(--color-text-muted); }
+.say { font-size: 18px; line-height: 1.4; text-align: center; }
+.foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; padding: 26px 20px 28px; font-size: 14px; color: var(--color-text-subtle); text-align: center; }
+.foot a { padding: 13px 0; color: #fff; text-underline-offset: 4px; } .foot span { flex-basis: 100%; }
+
+/* ---------- 1. The door: the app's own cinema door, as tall as a phone. It opens on a room that is half yours, half theirs. */
+.v-door { background: #0b0708; }
+.hall1 { position: relative; display: flex; flex-direction: column; min-height: min(var(--hero), 800px); padding: 0 18px; overflow: clip; background: linear-gradient(#0b0708, #150b0c 70%, #0b0708); }
+.sign { position: relative; z-index: 2; margin: 14px 0 12px; padding: 15px 8px 13px; border-radius: 4px; background: var(--color-burgundy); box-shadow: 0 0 0 2px #fff, 0 0 44px rgba(232,160,166,.5); }
+.sign .head { font-size: min(10.6vw, 48px); }
+.pair { position: relative; z-index: 1; display: block; flex: 1; width: 100%; min-height: 250px; padding: 8px 8px 0; border-radius: 4px 4px 0 0; background: #1f1a1a; perspective: 1000px; }
+.pair .room { position: absolute; inset: 8px 8px 0; overflow: hidden; background: #000; }
+.plates { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; font-size: 18px; }
+.plates span { padding: 7px 0 6px; background: #fff; color: #550000; text-align: center; } .plates span + span { background: var(--color-rose); color: var(--color-burgundy-deep); }
+.wing { position: absolute; top: 8px; bottom: 0; width: calc(50% - 9px); background-color: #4a0000; box-shadow: inset 0 0 0 3px #2a0000; transition: transform 1100ms cubic-bezier(.45,.05,.2,1);
+  background-image: radial-gradient(circle, #1d0000 0 2.5px, transparent 3px), linear-gradient(135deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%), linear-gradient(45deg, transparent 49.2%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.8%); background-size: 32px 32px; }
+.wing.l { left: 8px; transform-origin: left; } .wing.r { right: 8px; transform-origin: right; }
+.wing::before { content: ""; position: absolute; left: 50%; top: 15%; width: 48%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: #ffe9cf; box-shadow: 0 0 0 5px #b9a6a6, 0 0 0 7px #2a0000, 0 0 40px 8px rgba(255,226,196,.35); }
+.wing::after { content: ""; position: absolute; top: 48%; height: 24%; width: 14px; border-radius: 2px; background: #b9a6a6; } .wing.l::after { right: 12px; } .wing.r::after { left: 12px; }
+.is-open .wing.l { transform: rotateY(-78deg); } .is-open .wing.r { transform: rotateY(78deg); }
+.spill { position: relative; margin: 0 -18px; padding: 18px 18px 22px; }
+.spill::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(240,150,110,.42), rgba(240,150,110,.05)); clip-path: polygon(7% 0, 93% 0, 118% 100%, -18% 100%); opacity: 0; transition: opacity 1100ms; }
+.is-open ~ .spill::before { opacity: 1; }
+.spill > * { position: relative; } .spill .say { padding-bottom: 16px; } .spill .lap { padding-top: 11px; color: #d8d0c8; }
+.holes { padding: 44px 20px 48px; background-color: #3a0000; background-image: radial-gradient(circle, #220000 0 2.5px, transparent 3px), linear-gradient(135deg, transparent 49.4%, rgba(0,0,0,.26) 49.7% 50.3%, transparent 50.6%), linear-gradient(45deg, transparent 49.4%, rgba(0,0,0,.26) 49.7% 50.3%, transparent 50.6%); background-size: 40px 40px; }
+.holes ol { display: grid; gap: 34px; } .holes li { display: grid; grid-template-columns: 128px 1fr; gap: 20px; align-items: center; }
+.hole { width: 128px; height: 128px; border-radius: 50%; overflow: hidden; border: 6px solid #b9a6a6; box-shadow: 0 0 0 3px #1d0000, 0 0 34px rgba(255,226,196,.22); background: #000; }
+.holes h3 { font-size: 28px; padding-bottom: 6px; } .holes p { font-size: 16px; line-height: 1.45; color: var(--color-on-marquee-muted); }
+.bill { margin: 44px 20px 30px; padding: 24px 20px 10px; border-radius: 3px; background: #fff; color: var(--color-ticket-text); } .bill h2 { padding-bottom: 14px; font-size: 32px; color: #550000; }
+.bill dl > div { padding: 13px 0 14px; border-top: 2px solid #550000; } .bill dt { font-size: 21px; color: #550000; padding-bottom: 3px; } .bill dd { font-size: 16px; line-height: 1.45; }
+.v-door .last { padding: 0 20px; }
+
+/* ---------- 2. The seek bar: the page is the movie. Scrolling runs both screens through the evening. */
+.v-reel .head { padding: 14px 0 16px; }
+.stage { position: sticky; top: 0; z-index: 2; background: #000; }
+.scr { position: relative; height: 38.5vw; max-height: 170px; overflow: hidden; background: #000; }
+.strip { display: flex; align-items: center; gap: 12px; height: 30px; padding: 0 14px 0 0; font-size: 15px; } .strip b { align-self: stretch; display: grid; place-items: center; min-width: 62px; padding: 0 10px; background: #fff; color: #550000; font-size: 17px; } .strip.o b { background: var(--color-rose); color: var(--color-burgundy-deep); }
+.strip span { margin-left: auto; font-weight: 600; opacity: 0; transition: opacity 240ms; } .strip span.on { opacity: 1; } .strip span i { font-style: normal; color: var(--color-rose); }
+.seek { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; height: 40px; padding: 0 16px; font-size: 14px; color: var(--color-text-muted); }
+.seek div { position: relative; height: 4px; border-radius: 2px; background: #4a4a4a; } .seek i { position: absolute; inset: 0 auto 0 0; background: #fff; border-radius: 2px; } .seek i::after { content: ""; position: absolute; right: -8px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.stage::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 34px; background: linear-gradient(#000, #0000); pointer-events: none; } .stage.at-top::after { content: none; }
+.reel-go { padding: 14px 20px 0; } .reel-go .lap { padding-top: 11px; }
+.beat { display: flex; flex-direction: column; justify-content: center; min-height: 64svh; padding: 0 26px; text-align: center; opacity: .22; transition: opacity 260ms; } .beat.on { opacity: 1; }
+.beat h2 { font-size: min(10vw, 40px); padding-bottom: 10px; text-wrap: balance; } .beat p { font-size: 18px; line-height: 1.45; color: #d6d6d6; text-wrap: balance; }
+.credits { padding: 40px 20px 34px; } .credits dl { display: grid; gap: 20px; } .credits dl > div { display: grid; grid-template-columns: 2fr 3fr; gap: 18px; } .credits dt { text-align: right; font-size: 16px; line-height: 1.4; color: var(--color-text-subtle); } .credits dd { font-size: 23px; line-height: 1.08; } .credits dd small { display: block; padding-top: 5px; font: 15px/1.4 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--color-text-muted); }
+
+/* ---------- 3. The chat: the whole page is what two friends say to each other. */
+.v-chat .mark { justify-content: flex-start; padding: 14px 18px 0; } .v-chat .head { padding: 14px 18px 22px; text-align: left; } .v-chat .head span { margin: 0; }
+.thread { display: flex; flex-direction: column; gap: 8px; padding: 0 18px 26px; }
+.m { max-width: 82%; width: fit-content; padding: 10px 15px 11px; border-radius: 5px; font-size: 18px; line-height: 1.35; text-wrap: balance; } .m.a { background: var(--color-rose); color: var(--color-burgundy-deep); } .m.y { align-self: flex-end; background: #fff; color: var(--color-ticket-text); }
+.m.a + .m.y, .m.y + .m.a, .m + .inv, .inv + .m, .m + .film, .film + .m { margin-top: 8px; }
+.told { align-self: center; padding: 12px 0; font-size: 15px; color: var(--color-text-muted); } .big { align-self: flex-end; font-size: 46px; line-height: 1.2; font-family: var(--font-emoji); }
+.inv { align-self: flex-end; display: grid; grid-template-columns: 66px 1fr; width: 88%; border-radius: 5px; background: #fff; color: var(--color-ticket-text); -webkit-mask: radial-gradient(circle 9px at 66px 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at 66px 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; mask: radial-gradient(circle 9px at 66px 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at 66px 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; }
+.inv > div:first-child { display: grid; place-items: center; border-right: 3px dashed #550000; } .inv img { width: 42px; height: 42px; } .inv > div + div { padding: 14px 14px 13px; } .inv b { display: block; font-size: min(5.8vw, 24px); color: #550000; } .inv small { display: block; padding-top: 3px; font-size: 15px; color: var(--color-ticket-muted); }
+.film { position: relative; align-self: stretch; margin: 0 -18px; } .film .pic { position: relative; height: 46vw; max-height: 210px; } .film .pic canvas { position: absolute; inset: 0; }
+.film .who { position: absolute; bottom: 10px; padding: 5px 11px 4px; font-size: 17px; border-radius: 3px; background: #fff; color: #550000; left: 14px; } .film .who + .who { left: auto; right: 14px; background: var(--color-rose); color: var(--color-burgundy-deep); }
+.v-chat h2 { padding: 34px 18px 20px; font-size: min(9.4vw, 40px); }
+.bar { position: sticky; bottom: 0; z-index: 3; padding: 12px 18px max(12px, env(safe-area-inset-bottom)); background: #000; border-top: 1px solid var(--color-line); } .bar .lap { padding-top: 8px; font-size: 14px; }
+.m, .inv, .film, .told, .big { transition: opacity 260ms, transform 320ms var(--ease-out); } .wait { opacity: 0; transform: translateY(14px); }
+
+/* ---------- 4. Two houses: seen from outside, both windows show the same moment. The string of bulbs is the link. */
+.v-hills { background: #0b0507; }
+.land { position: relative; display: flex; flex-direction: column; min-height: min(var(--hero), 820px); }
+.land > canvas { position: absolute; inset: 0; } .land > :not(canvas, .tag) { position: relative; } .land .head { padding-top: 14px; text-shadow: 0 0 24px #0d060d; }
+.land .hit { flex: 1; min-height: 300px; width: 100%; } .tag { position: absolute; padding: 5px 10px 4px; border-radius: 3px; background: #fff; color: #550000; font-size: 17px; transform: translate(-50%, 0); white-space: nowrap; } .tag.o { background: var(--color-rose); color: var(--color-burgundy-deep); }
+.land .low { padding: 6px 20px 20px; } .land .say { padding-bottom: 16px; } .land .lap { padding-top: 11px; }
+.str { position: relative; padding: 24px 22px 10px 100px; } .str svg { position: absolute; left: 0; top: 0; width: 100px; height: 100%; overflow: visible; } .str circle { fill: #4b2620; transition: fill 300ms; } .str circle.on { fill: #ffe3b0; filter: drop-shadow(0 0 7px #ffb45f); }
+.str li { min-height: 176px; } .str h3 { font-size: 32px; padding-bottom: 8px; } .str p { font-size: 17px; line-height: 1.5; color: #d9cbc6; }
+.plain { padding: 26px 22px 34px; } .plain h2 { padding-bottom: 18px; font-size: min(9vw, 38px); } .plain p { padding-bottom: 14px; font-size: 17px; line-height: 1.5; color: #d9cbc6; } .plain b { color: #fff; font-weight: 600; }
+.v-hills .last { padding: 0 20px; }
+</style>
+</head>
+<body>
+<nav class="pick" aria-label="Mockups"><a href="#door">1 Door</a><a href="#reel">2 Seek bar</a><a href="#chat">3 Chat</a><a href="#hills">4 Houses</a></nav>
+
+<div class="v v-door"><main>
+  <div class="hall1">
+    <div class="mark mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+    <div class="sign"><h1 class="head mq"><span>Movie night</span> <span>from two homes</span></h1></div>
+    <button class="tap pair" aria-label="The door"><span class="room"><canvas data-c="room"></canvas><span class="plates mq"><span>You</span><span>Alex</span></span></span><i class="wing l"></i><i class="wing r"></i></button>
+    <div class="spill"><p class="say">Watch a movie together in sync,<br>and talk while it plays.</p><button class="btn btn--primary go">Share the link</button><p class="lap">It runs in Chrome on a laptop.<br>Send yourself the link and open it there.</p></div>
+  </div>
+  <section class="holes" aria-label="How it works"><ol>
+    <li><div class="hole"><canvas data-c="h1"></canvas></div><div><h3 class="mq">Send the link</h3><p>Make a room on your laptop. The link opens the same room every time.</p></div></li>
+    <li><div class="hole"><canvas data-c="h2"></canvas></div><div><h3 class="mq">Choose a movie</h3><p>Any movie file on your laptop, with its subtitles.</p></div></li>
+    <li><div class="hole"><canvas data-c="h3"></canvas></div><div><h3 class="mq">Press start</h3><p>It starts on both at once. Pause, and it pauses for both.</p></div></li>
+  </ol></section>
+  <section class="bill"><h2 class="mq">Before you come in</h2><dl>
+    <div><dt class="mq">Bring two laptops</dt><dd>One each, Windows or Mac, with Chrome.</dd></div>
+    <div><dt class="mq">Bring the movie</dt><dd>MKV, MP4, AVI and most other files. Netflix and the like block sharing.</dd></div>
+    <div><dt class="mq">Check your upload</dt><dd>About 10 Mbps for 1080p, 25 for 4K.</dd></div>
+    <div><dt class="mq">Nobody else gets in</dt><dd>Movie, voice and chat go straight from one laptop to the other.</dd></div>
+  </dl></section>
+  <div class="last"><button class="btn btn--primary go">Share the link</button></div>
+</main><footer class="foot"><a href="#door">Source on GitHub</a><a href="#door">Privacy</a><a href="#door">Report a problem</a><span>© 2026 Shreyansh Jain</span></footer></div>
+
+<div class="v v-reel"><main>
+  <div class="mark mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+  <h1 class="head mq"><span>Movie night</span> <span>from two homes</span></h1>
+  <div class="track">
+    <div class="stage">
+      <div class="scr"><canvas data-c="s0"></canvas></div><div class="strip"><b class="mq">You</b><span data-say="0"></span></div>
+      <div class="scr"><canvas data-c="s1"></canvas></div><div class="strip o"><b class="mq">Alex</b><span data-say="1"></span></div>
+      <div class="seek"><div><i></i></div><span class="tnum">0:00:00</span></div>
+    </div>
+    <div class="reel-go" data-beat="0"><button class="btn btn--primary go">Share the link</button><p class="lap">It runs in Chrome on a laptop.<br>Send yourself the link and open it there.</p></div>
+    <section class="beat" data-beat="1"><h2 class="mq">Send Alex the link</h2><p>Make a room on your laptop and choose a movie file. Alex opens the link.</p></section>
+    <section class="beat" data-beat="2"><h2 class="mq">Press start</h2><p>It starts on both laptops at the same moment.</p></section>
+    <section class="beat" data-beat="3"><h2 class="mq">Alex wants snacks</h2><p>One of you pauses, and it pauses for both.</p></section>
+    <section class="beat" data-beat="4"><h2 class="mq">Talk through it</h2><p>You hear each other. Chat stays under the picture, never on it.</p></section>
+    <section class="beat" data-beat="5"><h2 class="mq">Throw popcorn</h2><p>It lands on both screens.</p></section>
+    <section class="beat" data-beat="6"><h2 class="mq">Nothing like a call</h2><p>Alex gets the movie itself. 4K HDR stays 4K HDR.</p></section>
+  </div>
+  <section class="credits"><dl>
+    <div><dt>Starring</dt><dd class="mq">You and one friend</dd></div>
+    <div><dt>Shot on</dt><dd class="mq">Two laptops<small>Windows or Mac, with Chrome</small></dd></div>
+    <div><dt>Movies</dt><dd class="mq">Your own files<small>MKV, MP4, AVI and most others</small></dd></div>
+    <div><dt>Upload speed</dt><dd class="mq">10 Mbps<small>for 1080p, and 25 for 4K</small></dd></div>
+    <div><dt>Audience</dt><dd class="mq">Nobody else<small>It goes straight from laptop to laptop</small></dd></div>
+    <div><dt>Not appearing</dt><dd class="mq">Netflix<small>Streaming services block sharing</small></dd></div>
+    <div><dt>Tickets</dt><dd class="mq">Free<small>No account, nothing to install</small></dd></div>
+  </dl></section>
+  <div class="reel-go"><button class="btn btn--primary go">Share the link</button></div>
+</main><footer class="foot"><a href="#reel">Source on GitHub</a><a href="#reel">Privacy</a><a href="#reel">Report a problem</a><span>© 2026 Shreyansh Jain</span></footer></div>
+
+<div class="v v-chat"><main>
+  <div class="mark mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+  <h1 class="head mq"><span>Movie night</span> <span>from two homes</span></h1>
+  <div class="thread">
+    <p class="m a">movie tonight?</p>
+    <p class="m y">you moved 900 km away</p>
+    <p class="m a">so?</p>
+    <div class="inv"><div><img src="../brand/popcornsync-logo.svg" alt=""></div><div><b class="mq">Your seat is ready</b><small>A room for the two of us</small></div></div>
+    <p class="told">Alex is here</p>
+    <div class="film"><button class="tap pic" style="width:100%" aria-label="Pause on both"><canvas data-c="card"></canvas></button><span class="who mq">You</span><span class="who mq">Alex</span></div>
+    <p class="told" data-told>Playing on both laptops</p>
+    <p class="m a">wait is this 4K</p>
+    <p class="m y">it’s the actual file, not a video call</p>
+    <p class="told">Alex paused</p>
+    <p class="m a">snacks, 2 min</p>
+    <p class="m y">it paused on mine too, nice</p>
+    <p class="big">🍿🍿🍿</p>
+  </div>
+  <h2 class="mq">Alex has questions</h2>
+  <div class="thread">
+    <p class="m a">do i need an account</p><p class="m y">no, and it’s free</p>
+    <p class="m a">does it run on my mac</p><p class="m y">any laptop with Chrome</p>
+    <p class="m a">can we do netflix</p><p class="m y">no, they block it. it has to be a movie file, MKV and MP4 and most others work</p>
+    <p class="m a">is my wifi good enough</p><p class="m y">you’re fine. i’m the one sending, so i need 10 Mbps upload, or 25 for 4K</p>
+    <p class="m a">can anyone else watch us</p><p class="m y">no. it goes straight from my laptop to yours</p>
+    <p class="m a">ok 9pm</p><p class="m a">bring popcorn</p>
+  </div>
+  </main><footer class="foot"><a href="#chat">Source on GitHub</a><a href="#chat">Privacy</a><a href="#chat">Report a problem</a><span>© 2026 Shreyansh Jain</span></footer>
+  <div class="bar"><button class="btn btn--primary go">Share the link</button><p class="lap">Send it to yourself, and open it on a laptop.</p></div>
+</div>
+
+<div class="v v-hills"><main>
+  <div class="land"><canvas data-c="land"></canvas>
+    <div class="mark mq"><img src="../brand/popcornsync-logo.svg" alt="">PopcornSync</div>
+    <h1 class="head mq"><span>Movie night</span> <span>from two homes</span></h1>
+    <button class="tap hit" aria-label="Pause on both"></button>
+    <span class="tag mq" data-tag="0">You</span><span class="tag o mq" data-tag="1">Alex</span>
+    <div class="low"><p class="say">Watch a movie together in sync,<br>and talk while it plays.</p><button class="btn btn--primary go">Share the link</button><p class="lap">It runs in Chrome on a laptop.<br>Send yourself the link and open it there.</p></div>
+  </div>
+  <section class="str" aria-label="How it works"><svg aria-hidden="true"></svg><ol>
+    <li><h3 class="mq">Send the link</h3><p>Make a room on your laptop. The link opens the same room every time.</p></li>
+    <li><h3 class="mq">Choose a movie</h3><p>Any movie file on your laptop, with its subtitles.</p></li>
+    <li><h3 class="mq">Press start</h3><p>It starts on both at once. Pause, and it pauses for both.</p></li>
+  </ol></section>
+  <section class="plain"><h2 class="mq">Good to know</h2>
+    <p><b>You each need a laptop</b> with Chrome, Windows or Mac. It’s free, with no account.</p>
+    <p><b>You need the movie as a file,</b> like MKV or MP4. Netflix and the like block sharing.</p>
+    <p><b>It’s the movie itself,</b> not a video call of it. That takes about 10 Mbps of upload for 1080p, and 25 for 4K.</p>
+    <p><b>Nobody else is in the room.</b> Movie, voice and chat go straight from one laptop to the other.</p></section>
+  <div class="last"><button class="btn btn--primary go">Share the link</button></div>
+</main><footer class="foot"><a href="#hills">Source on GitHub</a><a href="#hills">Privacy</a><a href="#hills">Report a problem</a><span>© 2026 Shreyansh Jain</span></footer></div>
+
+<script type="module">
+// ---------- The film, as in app/src/ui/front/scene.ts
+// The little movie on the front page: a car at night. Every frame is drawn from its time alone, so two pictures
+// given the same time show the same moment, wherever it was jumped to. Nothing to download.
+const LENGTH_SEC = 48;
+/** by: whose laptop it was typed on, the left (0) or the right (1). */
+const noise = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function ridge(x, W, H, off, base, height, step, seed, colour) {
+  x.fillStyle = colour; x.beginPath(); x.moveTo(0, H);
+  const at = (i) => base - height * (0.25 + 0.75 * noise(i + seed));
+  const first = Math.floor(off / step);
+  for (let i = first - 1; i * step - off < W + 2 * step; i++) {
+    const [a, b] = [i * step - off, (i + 1) * step - off];
+    if (i === first - 1) x.lineTo(a, at(i));
+    x.bezierCurveTo(a + step / 2, at(i), b - step / 2, at(i + 1), b, at(i + 1));
+  }
+  x.lineTo(W, H); x.fill();
+}
+/** The film's picture at `t` seconds, in a box of W by H at the canvas's corner. u: how big things are in it. */
+function film(x, W, H, t, u) {
+  const up = H * .13; // room for the subtitles under the car
+  x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip();
+  const sky = x.createLinearGradient(0, 0, 0, H * 0.8);
+  for (const [at, colour] of [[0, '#0d060d'], [0.42, '#3d0f1c'], [0.72, '#93302b'], [1, '#e08a55']]) sky.addColorStop(at, colour);
+  x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,235,220,${(.25 + .55 * noise(i + 9)) * (1 - noise(i + 40) * .8)})`; const r = (0.6 + noise(i + 77)) * u; x.fillRect(noise(i) * W, noise(i + 40) * H * .42, r, r); }
+  const mx = W * (.74 - t * .0011), my = H * (.24 + t * .0006), glow = x.createRadialGradient(mx, my, 20 * u, mx, my, 130 * u);
+  glow.addColorStop(0, 'rgba(255,236,205,.42)'); glow.addColorStop(.3, 'rgba(255,236,205,.16)'); glow.addColorStop(.65, 'rgba(255,236,205,.04)'); glow.addColorStop(1, 'rgba(255,236,205,0)');
+  x.fillStyle = glow; x.fillRect(0, 0, W, H); x.fillStyle = '#fff0d6'; x.beginPath(); x.arc(mx, my, 27 * u, 0, 7); x.fill();
+  ridge(x, W, H, t * 6 * u, H * .72 - up, H * .3, 210 * u, 3, '#5a1a22');
+  ridge(x, W, H, t * 17 * u, H * .78 - up, H * .2, 150 * u, 50, '#33101a');
+  for (let i = Math.floor(t * 17 / 260) - 1; i < t * 17 / 260 + 5; i++) if (noise(i + 5) > .35) { x.fillStyle = '#ffcf87'; const hx = (i * 260 + 90 - t * 17) * u; x.fillRect(hx, H * .745 - up, 5 * u, 5 * u); x.fillRect(hx + 9 * u, H * .745 - up, 5 * u, 5 * u); }
+  ridge(x, W, H, t * 60 * u, H * .87 - up, H * .09, 120 * u, 90, '#1a090f');
+  x.fillStyle = '#0b0507'; x.fillRect(0, H * .86 - up, W, H * .14 + up);
+  x.fillStyle = '#6d3a34'; for (let i = 0; i < 14; i++) x.fillRect((((i * 90 - t * 230) % 1260) + 1260) % 1260 * u - 100 * u, H * .945 - up * .8, 42 * u, 2.4 * u);
+  // the car
+  const cx = W * .36 + Math.sin(t * .35) * 26 * u, cy = H * .872 - up + Math.sin(t * 9) * .5 * u;
+  const beam = x.createLinearGradient(cx + 60 * u, 0, cx + 420 * u, 0); beam.addColorStop(0, 'rgba(255,226,170,.62)'); beam.addColorStop(1, 'rgba(255,226,170,0)');
+  x.fillStyle = beam; x.beginPath(); x.moveTo(cx + 60 * u, cy + 1 * u); x.lineTo(cx + 420 * u, cy - 20 * u); x.lineTo(cx + 420 * u, cy + 44 * u); x.lineTo(cx + 60 * u, cy + 9 * u); x.fill();
+  x.fillStyle = '#050203'; x.beginPath(); x.moveTo(cx - 62 * u, cy + 16 * u); x.lineTo(cx - 62 * u, cy - 2 * u); x.lineTo(cx - 44 * u, cy - 5 * u); x.lineTo(cx - 28 * u, cy - 22 * u); x.lineTo(cx + 12 * u, cy - 22 * u); x.lineTo(cx + 32 * u, cy - 5 * u); x.lineTo(cx + 60 * u, cy); x.lineTo(cx + 63 * u, cy + 16 * u); x.fill();
+  x.fillStyle = '#c9743f'; x.beginPath(); x.moveTo(cx - 24 * u, cy - 6 * u); x.lineTo(cx - 14 * u, cy - 18 * u); x.lineTo(cx - 6 * u, cy - 18 * u); x.lineTo(cx - 6 * u, cy - 6 * u); x.moveTo(cx - 2 * u, cy - 6 * u); x.lineTo(cx - 2 * u, cy - 18 * u); x.lineTo(cx + 9 * u, cy - 18 * u); x.lineTo(cx + 22 * u, cy - 6 * u); x.fill();
+  x.fillStyle = '#050203'; for (const h of [-15, 4]) { x.beginPath(); x.arc(cx + h * u, cy - 10 * u, 4.2 * u, 0, 7); x.fill(); }
+  for (const w of [-38, 38]) { x.fillStyle = '#050203'; x.beginPath(); x.arc(cx + w * u, cy + 16 * u, 11 * u, 0, 7); x.fill(); x.fillStyle = '#4a3030'; x.beginPath(); x.arc(cx + w * u, cy + 16 * u, 4 * u, 0, 7); x.fill(); }
+  x.fillStyle = '#ff5a48'; x.fillRect(cx - 63 * u, cy + 1 * u, 4 * u, 6 * u); x.fillStyle = '#fff2cf'; x.fillRect(cx + 58 * u, cy + 2 * u, 5 * u, 6 * u);
+  // poles going by, close
+  x.fillStyle = '#050203'; for (let i = 0; i < 3; i++) { const px = ((((i * 620 - t * 330) % 1860) + 1860) % 1860 - 200) * u; x.fillRect(px, H * .1, 7 * u, H); x.fillRect(px - 26 * u, H * .16, 59 * u, 5 * u); }
+  x.restore();
+}
+/** A laptop's screen: the film between its black bars. */
+// ---------- The mockups
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t = 13, playing = true, shown = '';
+document.documentElement.classList.toggle('bare', location.search.includes('bare'));
+
+/** The canvas in the pixels of this screen, drawn in CSS pixels. */
+function on(name, draw) {
+  const cv = $(`[data-c=${name}]`), W = cv.offsetWidth, H = cv.offsetHeight, d = Math.min(devicePixelRatio || 1, 2);
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+  const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); draw(x, W, H);
+}
+const glint = () => .5 + .06 * Math.sin(t * 1.3) + .04 * Math.sin(t * 3.1);
+function pauseSign(x, W, H, s) { x.fillStyle = 'rgba(0,0,0,.42)'; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; x.fillRect(W / 2 - s * .8, H / 2 - s, s * .55, s * 2); x.fillRect(W / 2 + s * .25, H / 2 - s, s * .55, s * 2); }
+function kernel(x, cx, cy, r, turn) {
+  x.save(); x.translate(cx, cy); x.rotate(turn); x.scale(r / 24, r / 24);
+  for (const [grow, colour] of [[3.500, '#1a0606'], [0, '#fff']]) { x.fillStyle = colour; for (const [a, b, c] of [[0, 3, 17], [-12, -7, 11], [0, -13, 11], [12, -7, 11], [-14, 7, 9], [14, 7, 9]]) { x.beginPath(); x.arc(a, b, c + grow, 0, 7); x.fill(); } }
+  x.strokeStyle = '#d9b98f'; x.lineWidth = 2.6; x.lineCap = 'round'; x.beginPath(); x.arc(-3, -3, 7, .3, 1.9); x.stroke(); x.restore();
+}
+/** Someone from behind, with the film's light round them. bun: hair up. */
+function person(x, hx, hy, r, bun) {
+  const back = () => {
+    x.beginPath(); x.ellipse(hx, hy, r, r * 1.14, 0, 0, 7); x.fill();
+    if (bun) { x.beginPath(); x.arc(hx + r * .1, hy - r * 1.3, r * .55, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(hx - 2.7 * r, hy + 5 * r); x.bezierCurveTo(hx - 2.7 * r, hy + 1.7 * r, hx - 1.6 * r, hy + 1.5 * r, hx - .5 * r, hy + 1.1 * r); x.lineTo(hx + .5 * r, hy + 1.1 * r); x.bezierCurveTo(hx + 1.6 * r, hy + 1.5 * r, hx + 2.7 * r, hy + 1.7 * r, hx + 2.7 * r, hy + 5 * r); x.fill();
+  };
+  x.save(); x.translate(0, -1.7); x.fillStyle = `rgba(245,160,118,${glint() + .3})`; back(); x.restore(); x.fillStyle = '#080203'; back();
+}
+
+// ---------- 1. The room behind the door: your wall on the left, theirs on the right, one screen across both
+function room(x, W, H) {
+  const m = W / 2, floor = H * .7;
+  x.fillStyle = '#4d0606'; x.fillRect(0, 0, m, H); x.fillStyle = 'rgba(0,0,0,.24)';
+  for (let j = 0; j * 13 < floor; j++) { x.fillRect(0, j * 13, m, 1.5); for (let i = 0; i * 32 < m + 32; i++) x.fillRect(i * 32 - (j % 2) * 16, j * 13, 1.5, 13); }
+  x.fillStyle = '#2c1a1e'; x.fillRect(m, 0, m, H); x.fillStyle = 'rgba(0,0,0,.28)'; for (let i = 0; i * 15 < m; i++) x.fillRect(m + i * 15, 0, 1.5, floor);
+  const sw = W * .74, sh = Math.min(sw / 1.95, H * .44), sx = m - sw / 2, sy = H * .09;
+  x.fillStyle = '#2a0c0a'; x.fillRect(0, floor, m, H); x.fillStyle = '#1b0f12'; x.fillRect(m, floor, m, H);
+  const g = x.createRadialGradient(m, sy + sh / 2, sh * .3, m, sy + sh / 2, W * .75); g.addColorStop(0, `rgba(236,120,84,${glint() + .12})`); g.addColorStop(.6, 'rgba(200,80,60,.16)'); g.addColorStop(1, 'rgba(0,0,0,.42)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#0c0405'; x.fillRect(W * .02, sy + sh * .62, W * .085, 3); [15, 19, 13].forEach((h, i) => x.fillRect(W * .025 + i * 8, sy + sh * .62 - h, 6, h));
+  const lx = W * .94; x.fillRect(lx - 1, sy + sh * .5, 3, floor - sy - sh * .5); x.beginPath(); x.moveTo(lx - 14, sy + sh * .56); x.lineTo(lx - 7, sy + sh * .3); x.lineTo(lx + 8, sy + sh * .3); x.lineTo(lx + 15, sy + sh * .56); x.fill();
+  x.beginPath(); x.roundRect(sx - 5, sy - 5, sw + 10, sh + 10, 5); x.fill();
+  x.save(); x.translate(sx, sy); film(x, sw, sh, t, sw / 640); if (!playing) { x.beginPath(); x.rect(0, 0, sw, sh); x.clip(); pauseSign(x, sw, sh, 15); } x.restore();
+  for (const s of [0, 1]) {
+    const cx = W * (s ? .73 : .27), r = W * .056, hy = H * .66;
+    person(x, cx, hy, r, s === 1);
+    const top = hy + r * 1.75, w = W * .38;
+    x.fillStyle = s ? '#9b5a61' : '#7a1420'; x.beginPath(); x.roundRect(cx - w / 2, top, w, H, s ? 20 : 7); x.fill();
+    x.fillStyle = s ? '#6d3a42' : '#560a13'; x.beginPath(); x.roundRect(cx - w / 2, top + 3, w, H, s ? 20 : 7); x.fill();
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(cx - 1, top + 12, 2, H);
+  }
+}
+function hole1(x, W, H) { // the invite, going out
+  const g = x.createRadialGradient(W / 2, H / 2, 5, W / 2, H / 2, W * .6); g.addColorStop(0, '#7a2620'); g.addColorStop(1, '#1c0506'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.save(); x.translate(W / 2, H / 2 + Math.sin(t * 1.6) * 2); x.rotate(-.16); x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-41, -23, 82, 46, 4); x.fill();
+  x.fillStyle = '#5a1512'; for (const y of [-23, 23]) { x.beginPath(); x.arc(16, y, 5, 0, 7); x.fill(); }
+  x.strokeStyle = '#550000'; x.lineWidth = 2; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(16, -16); x.lineTo(16, 18); x.stroke(); x.setLineDash([]);
+  x.lineWidth = 4; x.lineCap = 'round'; for (const s of [-1, 1]) { x.save(); x.translate(-13 + s * 6.5, s * -3); x.rotate(-.5); x.beginPath(); x.roundRect(-10, -5.5, 20, 11, 5.5); x.stroke(); x.restore(); } x.restore();
+}
+function hole2(x, W, H) { // a reel, turning
+  x.fillStyle = '#23090a'; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H / 2); x.rotate(playing ? t * .5 : 0); x.fillStyle = '#efe4e0'; x.beginPath(); x.arc(0, 0, 44, 0, 7); x.fill(); x.fillStyle = '#8e1b2c'; x.beginPath(); x.arc(0, 0, 38, 0, 7); x.fill(); x.fillStyle = '#efe4e0'; x.beginPath(); x.arc(0, 0, 33, 0, 7); x.fill();
+  x.fillStyle = '#23090a'; for (let i = 0; i < 5; i++) { const a = i * Math.PI * .4; x.beginPath(); x.arc(Math.cos(a) * 20, Math.sin(a) * 20, 8, 0, 7); x.fill(); } x.beginPath(); x.arc(0, 0, 4, 0, 7); x.fill(); x.restore();
+}
+const pair = $('.pair');
+pair.onclick = () => { if (!pair.classList.contains('is-open')) pair.classList.add('is-open'); else playing = !playing; };
+
+// ---------- 2. The two screens, and the bar that follows the page
+let beat = 0, beatAt = 0, reelT = 0;
+const film0 = document.createElement('canvas');
+function reelScreen(x, W, H, side) {
+  const since = performance.now() / 1000 - beatAt;
+  if (beat === 1 && side) { x.fillStyle = '#0a0506'; x.fillRect(0, 0, W, H); x.fillStyle = '#9a9a9a'; x.font = '600 16px system-ui'; x.textAlign = 'center'; x.fillText('Waiting for Alex', W / 2, H / 2 + 5); return; }
+  film(x, W, H, reelT % LENGTH_SEC, W / 700);
+  if (beat === 1) { x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, 0, W, H); }
+  if (beat === 2 && since < 2.1) { x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `700 84px ${getComputedStyle(document.documentElement).getPropertyValue('--font-marquee')}`; x.fillText(String(3 - Math.floor(since / .7)), W / 2, H / 2 + 30); }
+  if (beat === 3) pauseSign(x, W, H, 22);
+  if (beat === 5) for (let i = 0; i < 16; i++) { const a = (since * .55 + noise(i)) % 1, up = Math.sin(a * Math.PI); kernel(x, W * (.08 + .84 * noise(i + 30)) + (noise(i + 8) - .5) * 60 * a, H * 1.15 - up * H * (.55 + .6 * noise(i + 60)), 11 + 8 * noise(i + 3), i + a * 5); }
+  if (beat === 6 && side) { // left of the line as a call would send it, right of it as it is
+    const cut = W * (.5 + .32 * Math.cos(since * .9)), d = 1 / 7; film0.width = Math.ceil(W * d); film0.height = Math.ceil(H * d); const y = film0.getContext('2d'); y.scale(d, d); film(y, W, H, reelT % LENGTH_SEC, W / 700);
+    x.save(); x.beginPath(); x.rect(0, 0, cut, H); x.clip(); x.imageSmoothingEnabled = false; x.drawImage(film0, 0, 0, film0.width / d, film0.height / d); x.restore();
+    x.fillStyle = '#fff'; x.fillRect(cut - 1.5, 0, 3, H); x.font = '600 14px system-ui'; for (const [s, a, px] of [['A video call', 'right', cut - 10], ['Here', 'left', cut + 10]]) { x.textAlign = a; x.lineWidth = 4; x.strokeStyle = '#000'; x.lineJoin = 'round'; x.strokeText(s, px, 22); x.fillText(s, px, 22); }
+  }
+}
+function reel(dt) {
+  const beats = $$('.v-reel [data-beat]'), stage = $('.stage').getBoundingClientRect(), mid = (stage.bottom + innerHeight) / 2;
+  let near = 0, best = 1e9; for (const b of beats) { const r = b.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - mid); if (d < best) { best = d; near = +b.dataset.beat; } }
+  if (scrollY < 60) near = 0;
+  if (near !== beat) { beat = near; beatAt = performance.now() / 1000; for (const b of beats) b.classList.toggle('on', +b.dataset.beat === beat); }
+  $('.stage').classList.toggle('at-top', beat === 0);
+  const trk = $('.track').getBoundingClientRect(), part = Math.min(1, Math.max(0, -(trk.top - 0) / (trk.height - innerHeight))), sec = Math.round(part * 6720), stop = beat === 1 || beat === 3 || (beat === 2 && performance.now() / 1000 - beatAt < 2.1);
+  if (!stop) reelT += dt;
+  $('.seek i').style.width = `${part * 100}%`; $('.seek span').textContent = `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  const since = performance.now() / 1000 - beatAt;
+  const say = beat === 3 ? ['Alex paused', 'Paused'] : beat === 4 ? [since > .5 && 'they are SO lost', since > 1.5 && 'haha yes'] : ['', ''];
+  $$('[data-say]').forEach((el, i) => { if (say[i]) el.textContent = say[i]; el.classList.toggle('on', !!say[i]); });
+  on('s0', (x, W, H) => reelScreen(x, W, H, 0)); on('s1', (x, W, H) => reelScreen(x, W, H, 1));
+}
+
+// ---------- 3. The chat: what is on the first screen comes one after the other, the rest when it is reached
+const lines = $$('.v-chat :is(.m, .inv, .film, .told, .big)'); let queue = Promise.resolve();
+const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); queue = queue.then(() => new Promise((r) => { e.target.classList.remove('wait'); setTimeout(r, scrollY < 40 ? 520 : 130); })); } }, { rootMargin: '0px 0px -90px' });
+if (!still && !location.search.includes('all')) for (const l of lines) { l.classList.add('wait'); seen.observe(l); }
+$('.film .pic').onclick = () => { playing = !playing; $('[data-told]').textContent = playing ? 'Playing on both laptops' : 'Paused on both laptops'; };
+
+// ---------- 4. The two houses
+function house(x, cx, base, s, who) {
+  const w = 132 * s, h = 92 * s, L = cx - w / 2, top = base - h, ww = (who ? 74 : 86) * s, wh = 50 * s, wx = cx - ww / 2, wy = top + 18 * s, lit = playing ? glint() + .3 : .4;
+  // light falling out of the window onto the ground
+  const g = x.createLinearGradient(0, base, 0, base + 60 * s); g.addColorStop(0, `rgba(240,140,96,${lit * .5})`); g.addColorStop(1, 'rgba(240,140,96,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(wx, base); x.lineTo(wx + ww, base); x.lineTo(wx + ww + 34 * s, base + 60 * s); x.lineTo(wx - 34 * s, base + 60 * s); x.fill();
+  const body = () => { x.beginPath(); if (who) { x.rect(L, top - 6 * s, w, h + 10 * s); x.moveTo(L - 8 * s, top - 6 * s); x.lineTo(L + w * .16, top - 46 * s); x.lineTo(L + w * .84, top - 46 * s); x.lineTo(L + w + 8 * s, top - 6 * s); } else { x.rect(L, top, w, h + 6 * s); x.rect(L + w * .72, top - 52 * s, 15 * s, 40 * s); x.moveTo(L - 11 * s, top + 3 * s); x.lineTo(cx, top - 58 * s); x.lineTo(L + w + 11 * s, top + 3 * s); } x.fill(); };
+  x.save(); x.translate(0, -1.6); x.fillStyle = '#d3705066'; body(); x.restore(); x.fillStyle = who ? '#1c0a10' : '#17070a'; body();
+  x.save(); x.shadowColor = `rgba(255,150,100,${lit})`; x.shadowBlur = 40 * s * 2; x.fillStyle = who ? '#e8a0a6' : '#fff'; x.beginPath(); if (who) x.roundRect(wx - 4 * s, wy - 4 * s, ww + 8 * s, wh + 8 * s, [26 * s, 26 * s, 2 * s, 2 * s]); else x.rect(wx - 4 * s, wy - 4 * s, ww + 8 * s, wh + 8 * s); x.fill(); x.restore();
+  x.save(); x.translate(wx, wy); x.beginPath(); if (who) x.roundRect(0, 0, ww, wh, [22 * s, 22 * s, 0, 0]); else x.rect(0, 0, ww, wh); x.clip(); film(x, ww, wh, t, ww / 330); if (!playing) pauseSign(x, ww, wh, 10 * s);
+  x.restore();
+  return who ? [cx - w * .1, top - 46 * s] : [cx + w * .06, top - 53 * s];
+}
+function land(x, W, H) {
+  const hit = $('.hit'), y0 = hit.offsetTop, h = hit.offsetHeight, end = y0 + h, sky = x.createLinearGradient(0, 0, 0, end);
+  for (const [a, c] of [[0, '#0d060d'], [.3, '#2a0b18'], [.58, '#7a2429'], [.84, '#d9774d'], [1, '#e08a55']]) sky.addColorStop(a, c);
+  x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(255,235,220,${(.25 + .6 * noise(i + 9)) * (1 - noise(i + 40) * .7)})`; const r = .8 + noise(i + 77) * 1.1; x.fillRect(noise(i) * W, noise(i + 40) * end * .5, r, r); }
+  const mx = W * .24, my = y0 + h * .17, g = x.createRadialGradient(mx, my, 12, mx, my, 110); g.addColorStop(0, 'rgba(255,236,205,.42)'); g.addColorStop(.35, 'rgba(255,236,205,.12)'); g.addColorStop(1, 'rgba(255,236,205,0)'); x.fillStyle = g; x.fillRect(0, 0, W, end); x.fillStyle = '#fff0d6'; x.beginPath(); x.arc(mx, my, 21, 0, 7); x.fill();
+  ridge(x, W, end, 40, y0 + h * .66, h * .28, 120, 3, '#8a2f2c'); ridge(x, W, end, 10, y0 + h * .76, h * .24, 150, 21, '#5a1a22');
+  const hill = (pts, colour) => { x.fillStyle = colour; x.beginPath(); x.moveTo(pts[0][0] * W, pts[0][1]); for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], m = (a[0] + b[0]) / 2 * W; x.bezierCurveTo(m, a[1], m, b[1], b[0] * W, b[1]); } x.lineTo(W * 1.05, H); x.lineTo(-W * .05, H); x.fill(); };
+  const by = y0 + h * .56, ay = y0 + h * .9, s = Math.min(1.15, h / 300);
+  hill([[-.05, y0 + h * .86], [.3, y0 + h * .8], [.76, by - 2], [1.05, y0 + h * .66]], '#33101a');
+  const B = house(x, W * .765, by + 3, .62 * s, 1);
+  hill([[-.05, ay - 6], [.33, ay - 4], [.75, y0 + h * 1.04], [1.05, y0 + h * 1.0]], '#0b0507');
+  const A = house(x, W * .31, ay + 1, 1.12 * s, 0);
+  const low = x.createLinearGradient(0, ay, 0, H); low.addColorStop(0, 'rgba(11,5,7,0)'); low.addColorStop(.25, '#0b0507'); x.fillStyle = low; x.fillRect(0, ay, W, H);
+  // the string of bulbs: a light runs from yours to theirs, and one back
+  const C = [(A[0] + B[0]) / 2 + 6, Math.max(A[1], B[1]) + 34 * s], at = (p) => [0, 1].map((k) => (1 - p) ** 2 * A[k] + 2 * p * (1 - p) * C[k] + p * p * B[k]);
+  x.strokeStyle = '#1a0609'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(...A); x.quadraticCurveTo(...C, ...B); x.stroke();
+  for (let i = 1; i < 12; i++) { const p = i / 12, [bx, b] = at(p), r = 4.6 - 2 * p, run = playing ? Math.max(0, 1 - Math.abs(p - (t * .45) % 1.4) * 5, 1 - Math.abs(1 - p - (t * .45 + .7) % 1.4) * 5) : 0; x.save(); x.shadowColor = '#ffb45f'; x.shadowBlur = 8 + 22 * run; x.fillStyle = run > .05 ? '#fff6e2' : '#f5bf78'; x.beginPath(); x.arc(bx, b + r + 1, r * (1 + .3 * run), 0, 7); x.fill(); x.restore(); }
+  const tag = (n, px, py) => { const el = $(`[data-tag="${n}"]`); el.style.left = `${px}px`; el.style.top = `${py}px`; };
+  tag(0, W * .31, ay - 17); tag(1, W * .765, by + 12);
+}
+$('.hit').onclick = () => { playing = !playing; $('[data-tag="1"]').textContent = playing ? 'Alex' : 'Paused too'; $('[data-tag="0"]').textContent = playing ? 'You' : 'You paused'; };
+function string() {
+  const box = $('.str'), svg = $('svg', box), H = box.offsetHeight; if (!H) return; const n = Math.round(H / 34);
+  if (svg.childElementCount !== n + 1) { const px = (p) => 48 + Math.sin(p * Math.PI * 3 + .4) * 19, pts = Array.from({ length: 61 }, (_, i) => `${px(i / 60).toFixed(1)} ${(i / 60 * H).toFixed(1)}`); svg.innerHTML = `<path d="M${pts.join('L')}" fill="none" stroke="#3b1c1a" stroke-width="2"/>` + Array.from({ length: n }, (_, i) => { const p = (i + .5) / n; return `<circle cx="${(px(p)).toFixed(1)}" cy="${(p * H + 4).toFixed(1)}" r="6"/>`; }).join(''); }
+  const reach = innerHeight * .72 - box.getBoundingClientRect().top; $$('circle', svg).forEach((c) => c.classList.toggle('on', +c.getAttribute('cy') < reach));
+}
+
+// ---------- All of them
+const draw = {
+  door() { on('room', room); on('h1', hole1); on('h2', hole2); on('h3', (x, W, H) => { film(x, W, H, t, W / 330); if (!playing) pauseSign(x, W, H, 15); }); },
+  reel, chat() { on('card', (x, W, H) => { film(x, W, H, t, W / 640); if (!playing) pauseSign(x, W, H, 22); }); },
+  hills() { on('land', land); string(); },
+};
+/** The headline as big as fits: the marquee letters are another font on an iPhone, and wider. */
+function fit() { for (const h of $$('.head')) { h.style.fontSize = ''; const c = getComputedStyle(h), room = h.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), w = Math.max(...[...h.children].map((l) => l.offsetWidth)); if (room > 0 && w > room) h.style.fontSize = `${Math.floor(parseFloat(c.fontSize) * room / w * 10) / 10}px`; } }
+function show() {
+  shown = ['door', 'reel', 'chat', 'hills'].find((v) => location.hash === `#${v}`) ?? 'door'; document.body.dataset.v = shown; playing = true; scrollTo(0, 0); fit();
+  $$('.pick a').forEach((a) => a.toggleAttribute('aria-current', a.hash === `#${shown}`));
+  if (shown === 'door') { pair.classList.remove('is-open'); setTimeout(() => pair.classList.add('is-open'), still ? 0 : 900); }
+}
+addEventListener('hashchange', show); addEventListener('resize', fit); show();
+let last = performance.now();
+(function frame(now) { const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; if (playing && !still) t = (t + dt) % LENGTH_SEC; draw[shown](still ? 0 : dt); requestAnimationFrame(frame); })(last);
+</script>
+</body>
+</html>
