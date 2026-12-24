@@ -101,7 +101,7 @@ async function edges(page) {
     const [W, H] = [innerWidth, innerHeight], scale = Math.min(W / v.videoWidth, H / v.videoHeight);
     const [w, h] = [v.videoWidth * scale * 0.3, v.videoHeight * scale * 0.2]; // clear of the notes at the top
     const x = new OffscreenCanvas(W, H).getContext('2d');
-    x.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), 0, 0, W, H);
+    x.drawImage(await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' })), 0, 0, W, H);
     return [[0, -h], [w, 0], [0, h], [-w, 0]].map(([dx, dy]) => {
       const [r, g, b] = x.getImageData(Math.round(W / 2 + dx), Math.round(H / 2 + dy), 1, 1).data;
       return r > 150 && b < 90 ? 'red' : b > 150 && r < 90 ? 'blue' : `${r},${g},${b}`;

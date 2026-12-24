@@ -2,6 +2,7 @@
 // and its sound. The numbers behind the choices here were measured (docs in app/README.md, "Sharing a screen").
 import type { NightRoom } from '../ui/night/share.ts';
 import { localStore } from '../voice/browser.ts';
+import { MAX_EARLY } from '../net/lanes.ts';
 import type { Surface } from './messages.ts';
 import { SpeedGuard } from './guard.ts';
 import { boxOf, byLossOnly, inStereo, maxBps, scaleFor, startFast, type Quality } from './quality.ts';
@@ -151,7 +152,7 @@ function connect(config: RTCConfiguration, from: Capture | null, first: Quality)
     },
     addCandidate: (c) => {
       if (ready) add(c);
-      else early.push(c);
+      else if (early.length < MAX_EARLY) early.push(c);
     },
     state: () => pc.connectionState,
     read: async (): Promise<Reading | null> => {

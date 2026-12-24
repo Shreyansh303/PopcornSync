@@ -31,6 +31,8 @@ export interface LaneConn {
 }
 
 export const LANE_COUNT = 16;
+/** Addresses kept for a connection whose description is not there yet; a laptop has a handful. */
+export const MAX_EARLY = 64;
 /** Offers go out this many at a time, so that the first lanes are up soon and nothing is swamped. */
 const BATCH = 4;
 const BATCH_EVERY_MS = 250;

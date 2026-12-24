@@ -645,7 +645,7 @@ async function main() {
   const shown = await stretch('controls shown', host, viewer);
   await controls(both, false);
   const hidden = await stretch('controls hidden', host, viewer);
-  for (const page of both) await page.addStyleTag({ content: '.player__stage > :not(.player__video) { display: none !important; }' });
+  for (const page of both) await page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets.push(s); }, '.player__stage > :not(.player__video) { display: none !important; }');
   const bare = await stretch('bare picture', host, viewer);
   // A frame or two either way is the laptop, not the screen.
   check('no more frames dropped with the player than with the bare picture', shown <= bare + 5 && hidden <= bare + 5, { shown, hidden, bare });

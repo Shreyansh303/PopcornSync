@@ -345,7 +345,7 @@ async function several() {
   check('the other tab stays in its room', await status(bo2, 'Connected to Annie', 2000));
   await hall.close();
   // macOS has a wider marquee font than Windows, so the letters are measured. Here the ticket is made narrower.
-  await bo2.addStyleTag({ content: '.long { grid-template-columns: 118px 1fr 250px !important; }' });
+  await bo2.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets.push(s); }, '.long { grid-template-columns: 118px 1fr 250px !important; }');
   const onTicket = () => bo2.evaluate(() => {
     const name = document.querySelector('.long__end--a .long__name');
     const line = document.createRange();

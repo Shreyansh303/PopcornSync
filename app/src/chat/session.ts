@@ -29,6 +29,12 @@ const SYNC_RETRY_MS = 2000;
 const ACK_TIMEOUT_MS = 10_000;
 /** A new message goes out once it is stored, or after this long if storage hangs. */
 const STORE_WAIT_MS = 1000;
+/**
+ * What the other side says of this side's own numbers counts up to here, and their times up to a day ahead.
+ * Beyond that every later message of this side would be past the protocol's limits, and refused for good.
+ */
+const MAX_CLAIM = 1e9;
+const DAY_MS = 86_400_000;
 /** "is typing" goes by itself if the other side says nothing more. */
 export const TYPING_EXPIRE_MS = 4000;
 
@@ -387,7 +393,7 @@ export class ChatSession {
     const arrived = [...this.byId.values()].filter((m) => !m.delivered && this.peerHas(m));
     this.delivered(arrived);
     // After lost storage writes, never reuse a number they have seen.
-    for (const [, last] of w.have[this.self] ?? []) this.seq = Math.max(this.seq, last);
+    for (const [, last] of w.have[this.self] ?? []) if (last <= MAX_CLAIM) this.seq = Math.max(this.seq, last);
     this.saveMeta();
     if (w.need) this.sendSync(false);
     this.pump();
@@ -439,12 +445,14 @@ export class ChatSession {
   // ---- history ---------------------------------------------------------------------------------
 
   private applyCleared(other: Cleared, byPeer: boolean): void {
-    const newer = other.at > this.cleared.at;
+    const at = byPeer ? Math.min(other.at, this.now() + DAY_MS) : other.at;
+    const newer = at > this.cleared.at;
     const upto = { ...this.cleared.upto };
     for (const [a, n] of Object.entries(other.upto)) {
+      if (byPeer && a === this.self && n > Math.max(this.seq, MAX_CLAIM)) continue;
       if (upto[a] !== undefined || Object.keys(upto).length < MAX_AUTHORS) upto[a] = Math.max(upto[a] ?? 0, n);
     }
-    this.cleared = { at: Math.max(this.cleared.at, other.at), upto };
+    this.cleared = { at: Math.max(this.cleared.at, at), upto };
     this.lastTs = Math.max(this.lastTs, this.cleared.at);
     this.seq = Math.max(this.seq, upto[this.self] ?? 0);
     const gone = [...this.byId.values()].filter((m) => isDeleted(m, this.cleared)).map((m) => m.id);
@@ -465,8 +473,8 @@ export class ChatSession {
 
   private bump(m: ChatMessage): void {
     // A wildly wrong clock on the other side must not drag this side's along.
-    if (m.ts <= this.now() + 86_400_000) this.lastTs = Math.max(this.lastTs, m.ts);
-    if (m.from === this.self) this.seq = Math.max(this.seq, m.seq);
+    if (m.ts <= this.now() + DAY_MS) this.lastTs = Math.max(this.lastTs, m.ts);
+    if (m.from === this.self && m.seq <= MAX_CLAIM) this.seq = Math.max(this.seq, m.seq);
   }
 
   private save(messages: StoredMessage[]): void {

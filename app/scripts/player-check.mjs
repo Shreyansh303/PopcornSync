@@ -157,7 +157,7 @@ const shot = async (page, name) => {
   if (wasFull) await page.evaluate(() => document.exitFullscreen());
   for (const [w, h] of [[1440, 900], [1280, 720]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.addStyleTag({ content: '.player__video > div { position: absolute; inset: 0; background: linear-gradient(160deg, #3b4a5a, #6b5346 55%, #1d2622) no-repeat center var(--pic-top) / 100% var(--pic-h); }' });
+    await page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets.push(s); }, '.player__video > div { position: absolute; inset: 0; background: linear-gradient(160deg, #3b4a5a, #6b5346 55%, #1d2622) no-repeat center var(--pic-top) / 100% var(--pic-h); }');
     await sleep(600);
     await page.screenshot({ path: path.join(shots, `${name}-${w}.png`) });
   }

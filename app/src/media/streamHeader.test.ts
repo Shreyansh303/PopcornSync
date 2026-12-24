@@ -53,6 +53,15 @@ describe('stream header serialization', () => {
     expect(() => decodeStreamHeader(bad)).toThrow(/Unsupported/);
   });
 
+  it('refuses numbers that are none, windows out of order and too many of them', () => {
+    const row = { startSec: 0, durationSec: 4, sourceBytes: 1 };
+    const wrong: Record<string, unknown>[] = [
+      { durationSec: 'long' }, { durationSec: -1 }, { offsetSec: null }, { width: 1e9 }, { bitrate: {} }, { colour: { primaries: 'x' } }, { colour: 7 },
+      { windows: [null] }, { windows: [{ ...row, startSec: '0' }] }, { windows: [{ ...row, startSec: 4 }, row] }, { windows: Array.from({ length: 100_001 }, () => row) },
+    ];
+    for (const w of wrong) expect(() => decodeStreamHeader(encodeStreamHeader({ ...sample(), ...w } as never)), JSON.stringify(w).slice(0, 60)).toThrow(/Unsupported/);
+  });
+
   it('derives MIME types from the codec strings', () => {
     expect(videoMimeType(sample())).toBe('video/mp4; codecs="hvc1.2.4.L150.90"');
     expect(audioMimeType(sample())).toBe('audio/mp4; codecs="mp4a.40.2"');

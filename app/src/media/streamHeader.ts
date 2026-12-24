@@ -78,7 +78,26 @@ export function encodeStreamHeader(h: StreamHeader): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Inverse of encodeStreamHeader. Throws on a truncated or foreign buffer. */
+/** More windows than any movie has: at 4 s each, over four days. */
+const MAX_WINDOWS = 100_000;
+const MAX_SEC = 1e6;
+const num = (x: unknown, lo: number, hi: number): boolean => typeof x === 'number' && x >= lo && x <= hi;
+
+/** It comes from the other laptop: every number is one, and the windows are in order. */
+function sound(i: StreamHeaderInfo): boolean {
+  if (!num(i.offsetSec, -MAX_SEC, MAX_SEC) || !num(i.durationSec, 0, MAX_SEC) || !num(i.width, 0, 20000) || !num(i.height, 0, 20000)) return false;
+  if (!num(i.frameRate, 0, 1000) || !num(i.bitrate, 0, 1e10) || i.windows.length > MAX_WINDOWS) return false;
+  const c: unknown = i.colour;
+  if (c !== null && (typeof c !== 'object' || ![i.colour!.primaries, i.colour!.transfer, i.colour!.matrix].every((x) => num(x, 0, 255)))) return false;
+  let from = -MAX_SEC;
+  return i.windows.every((w) => {
+    if (typeof w !== 'object' || w === null || !num(w.startSec, from, MAX_SEC) || !num(w.durationSec, 0, MAX_SEC) || !num(w.sourceBytes, 0, 1e12)) return false;
+    from = w.startSec;
+    return true;
+  });
+}
+
+/** Inverse of encodeStreamHeader. Throws on a truncated, foreign or senseless buffer. */
 export function decodeStreamHeader(buf: Uint8Array): StreamHeader {
   if (buf.length < 16 || MAGIC.some((b, i) => buf[i] !== b)) throw new Error('Not a stream header.');
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -87,7 +106,7 @@ export function decodeStreamHeader(buf: Uint8Array): StreamHeader {
   const aLen = dv.getUint32(12);
   if (16 + jsonLen + vLen + aLen !== buf.length) throw new Error('Stream header has the wrong length.');
   const info = JSON.parse(new TextDecoder().decode(buf.subarray(16, 16 + jsonLen))) as StreamHeaderInfo;
-  if (info.version !== 1 || !Array.isArray(info.windows) || typeof info.videoCodec !== 'string' || typeof info.audioCodec !== 'string') {
+  if (typeof info !== 'object' || info === null || info.version !== 1 || !Array.isArray(info.windows) || typeof info.videoCodec !== 'string' || typeof info.audioCodec !== 'string' || !sound(info)) {
     throw new Error('Unsupported stream header.');
   }
   return {

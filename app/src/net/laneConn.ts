@@ -1,5 +1,5 @@
 // A lane (lanes.ts) on a real RTCPeerConnection: one data channel, and the addresses go one by one.
-import type { LaneConn } from './lanes.ts';
+import { MAX_EARLY, type LaneConn } from './lanes.ts';
 
 /** `like`: the first connection's configuration, so a lane finds its way through the same servers. */
 export function openLane(like: RTCConfiguration): LaneConn {
@@ -45,7 +45,7 @@ export function openLane(like: RTCConfiguration): LaneConn {
     },
     addCandidate: (c) => {
       if (ready) add(c);
-      else early.push(c);
+      else if (early.length < MAX_EARLY) early.push(c);
     },
     onFailed: (fn) => {
       pc.addEventListener('connectionstatechange', () => {

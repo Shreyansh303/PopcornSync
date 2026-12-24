@@ -41,6 +41,30 @@ async function setup() {
 const texts = (c: ChatSession) => c.messages().map((m) => m.text);
 
 describe('ChatSession', () => {
+  it('claims at the limits do not make this side\'s later messages impossible', async () => {
+    const claims = [
+      (me: string) => ({ have: {}, cleared: { at: 4e12, upto: {} }, me }),
+      (me: string) => ({ have: { [me]: [[1, 0x7fffffff]] }, cleared: { at: 0, upto: {} } }),
+      (me: string) => ({ have: {}, cleared: { at: 0, upto: { [me]: 0x7fffffff } } }),
+    ];
+    for (const claim of claims) {
+      const { clock, side, host, viewer, linked } = await setup();
+      host.chat.send('before');
+      const { have, cleared } = claim(host.chat.selfId);
+      viewer.room.send({ t: 'chat', k: 'sync', self: viewer.chat.selfId, have, cleared, need: false });
+      viewer.room.send({ t: 'chat', k: 'msg', msgs: [{ id: 'c'.repeat(32), from: host.chat.selfId, seq: 0x7fffffff, ts: 5, text: 'far ahead', at: null }] });
+      await clock.run(3000);
+      await host.chat.flush();
+      void host.room.leave();
+      const back = await side('host', host.store, 'aaaaaaaaaaaaaaaa');
+      await linked(back, viewer);
+      back.chat.send('after');
+      await clock.run(3000);
+      expect(texts(viewer.chat)).toContain('after');
+      expect(texts(back.chat)).toContain('after');
+    }
+  });
+
   it('delivers both ways, in the same order, with acknowledgements', async () => {
     const { clock, host, viewer } = await setup();
     host.chat.send('  one  ');
