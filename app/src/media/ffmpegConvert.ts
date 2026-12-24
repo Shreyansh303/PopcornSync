@@ -1,9 +1,13 @@
 // The page's converter for convert.ts: a few ffmpeg.wasm workers with the movie's file mounted, so that
 // each reads from the disk only what it needs.
+import filmURL from '../../converter/film.js?url';
+import filmWasmURL from '../../converter/film.wasm?url';
 import type { ConvertJob, Converter } from './convert.ts';
-import { FfmpegWorker } from './ffmpegAudio.ts';
+import { type Core, FfmpegWorker } from './ffmpegAudio.ts';
 import { type EncoderEngine, RecyclingEncoder } from './recyclingEncoder.ts';
 
+/** The big one: fetched only once a film has to be converted. */
+const FILM: Core = { js: filmURL, wasm: filmWasmURL };
 const DIR = '/movie';
 const NAME = 'film';
 const RECYCLE_EVERY = 60;
@@ -12,7 +16,7 @@ const TIMEOUT_MS = 60_000;
 class ConvertEngine extends FfmpegWorker implements EncoderEngine<ConvertJob> {
   private readonly blob: Blob;
   constructor(blob: Blob) {
-    super([]);
+    super(FILM, []);
     this.blob = blob;
   }
 

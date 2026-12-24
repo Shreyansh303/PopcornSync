@@ -52,6 +52,7 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
   let src: NodeByteSource;
   let core: FFmpegCore;
   let lines: string[];
+  let sound: NodeCoreEncoder;
   let plan: MoviePlan;
   let remuxer: Remuxer;
   let first: number;
@@ -61,8 +62,10 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
   beforeAll(async () => {
     src = new NodeByteSource(MOVIE_PATH);
     ({ core, lines } = await loadCore());
+    const own = await loadCore({ which: 'sound' });
+    sound = new NodeCoreEncoder(own.core, own.lines);
     plan = await openMovie(src);
-    remuxer = new Remuxer(src, plan, new NodeCoreEncoder(core, lines));
+    remuxer = new Remuxer(src, plan, sound);
     const n = plan.windows.length;
     // three consecutive windows about a fifth in, then a late one that is not the final flush
     // (the first past 4 GiB if that comes later, else the second to last)
@@ -154,7 +157,7 @@ describe.skipIf(!movieAvailable)('pipeline on the real movie from MOVIE_PATH', (
   });
 
   it('gives a window the same bytes with the real encoder whether produced in sequence or alone after a jump', async () => {
-    const fresh = new Remuxer(src, plan, new NodeCoreEncoder(core, lines));
+    const fresh = new Remuxer(src, plan, sound);
     const alone = await fresh.produceWindow(first + 1);
     expect(fresh.prerollReads).toBe(1);
     const seq = results[1];

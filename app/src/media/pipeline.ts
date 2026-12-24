@@ -20,14 +20,13 @@ export const WINDOW_TARGET_SEC = 4;
 /** mfhd sequence numbers: window N's video segment is N * SEQ_PER_WINDOW + 1, its audio chunks follow. */
 const SEQ_PER_WINDOW = 512;
 /**
- * The single-thread ffmpeg.wasm core corrupts its heap after ~148 exec() calls in one instance
- * (measured in Node: "memory access out of bounds" on call 148, every trial). Replace the worker
- * with a fresh one well before that.
+ * Every run leaves a little on the converter's stack. @ffmpeg/core, with 64 KB of it, broke after about 148;
+ * ours has 5 MB and did 1500 in a row (measured in Node). A fresh worker now and then costs next to nothing, so that stays.
  */
 export const FFMPEG_RECYCLE_EVERY = 60;
 /** An audio encode (about 8 s of audio, normally ~0.4 s) that takes longer than this counts as hung. */
 export const FFMPEG_ENCODE_TIMEOUT_MS = 15_000;
-/** Loading a worker includes fetching the 32 MB wasm the first time, so allow for a slow connection. */
+/** Loading a worker includes fetching its files the first time, so allow for a slow connection. */
 export const FFMPEG_LOAD_TIMEOUT_MS = 120_000;
 /** Refuse windows bigger than this, so one window can never blow the memory budget. */
 export const MAX_WINDOW_BYTES = 150e6;

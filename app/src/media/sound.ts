@@ -106,6 +106,13 @@ function frameSeconds(t: MkvTrack): number | undefined {
   if (id === 'A_AC3' || id === 'A_EAC3') return 1536 / rate;
   if (id === 'A_MPEG/L3') return (rate < 32000 ? 576 : 1152) / rate;
   if (id === 'A_MPEG/L2') return 1152 / rate;
+  if (id === 'A_MPEG/L1') return 384 / rate;
+  if (id === 'A_ALAC' && t.codecPrivate && t.codecPrivate.length >= 24) {
+    // Its codec data starts with the samples in a frame, in an MP4 after the 12 bytes of a box.
+    const p = t.codecPrivate.length >= 36 ? 12 : 0;
+    const n = (t.codecPrivate[p + 2] << 8) | t.codecPrivate[p + 3];
+    if (n) return n / rate;
+  }
   if (id === 'A_DTS') return 512 / rate;
   if (id === 'A_TRUEHD') return 1 / 1200;
   return undefined;

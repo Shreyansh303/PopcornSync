@@ -1,7 +1,7 @@
-// Small films in the formats people have, made by the app's own ffmpeg core, taken apart and put together
-// again as the page does it. The sound is compared with the film's own, decoded in one go.
+// Small films in the formats people have, made by a whole ffmpeg, taken apart and put together again by the
+// page's own two converters, as the page does it. The sound is compared with the film's own, decoded in one go.
 import { describe, expect, it } from 'vitest';
-import { type FFmpegCore, loadCore } from '../../scripts/ffmpeg-node.mjs';
+import { type FFmpegCore, type Which, loadCore } from '../../scripts/ffmpeg-node.mjs';
 import type { Converter } from './convert.ts';
 import { MemorySource } from '../test/synthMkv.ts';
 import { type AudioEncoder, type AudioJob, Remuxer, audioEncodeArgs, openMovie } from './pipeline.ts';
@@ -25,9 +25,13 @@ class Tool {
   core!: FFmpegCore;
   lines: string[] = [];
   private uses = 0;
+  private readonly which: Which;
+  constructor(which: Which = 'tools') {
+    this.which = which;
+  }
   /** A core corrupts its memory after about 150 runs, and some encoders leave it in a bad state. */
   async run(args: string[], files: Record<string, Uint8Array>, out?: string): Promise<Uint8Array> {
-    if (this.uses++ % 40 === 0) ({ core: this.core, lines: this.lines } = await loadCore());
+    if (this.uses++ % 40 === 0) ({ core: this.core, lines: this.lines } = await loadCore({ which: this.which }));
     for (const [name, data] of Object.entries(files)) this.core.FS.writeFile(name, data);
     this.lines.length = 0;
     const code = this.core.exec(...args);
@@ -43,7 +47,7 @@ class Tool {
 
 /** The converter of the page, with one worker and the film in memory. */
 const converterOf = (film: Uint8Array): Converter => {
-  const tool = new Tool();
+  const tool = new Tool('film');
   let queue: Promise<unknown> = Promise.resolve();
   return {
     path: '/film',
@@ -76,6 +80,10 @@ const cases: [name: string, codec: RegExp, args: string[]][] = [
   ['mp3.mkv', /^avc1\./, [...PICTURE, ...sound(44100), ...X264, '-c:a', 'libmp3lame']],
   ['vorbis.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'libvorbis']],
   ['pcm.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'pcm_s24le']],
+  ['float.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'pcm_f32le']],
+  ['opus.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'opus', '-strict', '-2']],
+  ['mp2.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'mp2']],
+  ['alac.mkv', /^avc1\./, [...PICTURE, ...sound(), ...X264, '-c:a', 'alac']],
   ['silent.mp4', /^avc1\./, [...PICTURE, ...X264]],
   // Converted: the picture is one Chrome can't decode, or the file has no list of its frames.
   ['xvid-mp3.avi', /^avc1\./, [...PICTURE, ...sound(), '-c:v', 'mpeg4', '-bf', '2', '-g', '200', '-c:a', 'libmp3lame']],
@@ -89,7 +97,8 @@ describe.concurrent('films in the formats people have', () => {
   it.each(cases)('%s', { timeout: 60_000 }, async (name, codec, args) => {
     const tool = new Tool();
     const film = await tool.run(['-hide_banner', '-loglevel', 'error', ...args, name], {}, name);
-    const encoder: AudioEncoder = { encode: (job: AudioJob) => tool.run(audioEncodeArgs('/in.mka', job, '/out.aac'), { '/in.mka': job.input }, '/out.aac') };
+    const sound = new Tool('sound');
+    const encoder: AudioEncoder = { encode: (job: AudioJob) => sound.run(audioEncodeArgs('/in.mka', job, '/out.aac'), { '/in.mka': job.input }, '/out.aac') };
     const src = new MemorySource(film);
     const plan = await openMovie(src, async () => converterOf(film));
     expect(plan.videoCodec).toMatch(codec);
@@ -163,8 +172,9 @@ describe.concurrent('films in the formats people have', () => {
     const measured = `${best[1]} samples late, off by ${(best[0] * 100).toFixed(1)}%, at the seams ${seams.slice(0, -1).map((s) => (off(s, best[1]) * 100).toFixed(1)).join(' ')}%`;
     expect(Math.abs(best[1] / rate), measured).toBeLessThan(0.001);
     for (const s of seams.slice(0, -1)) {
-      if (!name.endsWith('.asf')) expect(off(s, best[1]), measured).toBeLessThan(0.05);
+      if (!/asf$|^opus/.test(name)) expect(off(s, best[1]), measured).toBeLessThan(0.05);
       // WMV files keep time in whole milliseconds, so each side of a seam may sit a few samples off by itself.
+      // With Opus it is the film decoded in one go that wavers by a millisecond; the windows keep to one time.
       else for (const t of [s - 0.013, s + 0.013]) expect(Math.min(...Array.from({ length: 49 }, (_, i) => off(t, best[1] + i - 24, 0.024))), measured).toBeLessThan(0.05);
     }
   });

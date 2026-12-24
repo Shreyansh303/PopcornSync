@@ -31,7 +31,7 @@ class NodeEncoder implements AudioEncoder {
   private static readonly RECYCLE = 60;
   async encode(job: AudioJob): Promise<Uint8Array> {
     if (!this.core || this.calls % NodeEncoder.RECYCLE === 0) {
-      ({ core: this.core, lines: this.lines } = await loadCore());
+      ({ core: this.core, lines: this.lines } = await loadCore({ which: 'sound' }));
       this.loads++;
     }
     const core = this.core;
