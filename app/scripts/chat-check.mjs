@@ -121,6 +121,8 @@ async function screen() {
   await ann.keyboard.press('h');
   const dialog = panel(ann).getByRole('alertdialog');
   const ask = () => panel(ann).getByRole('button', { name: 'Delete chat history', exact: true }).click();
+  const last = (await ann.locator('.stage').count()) ? 'in full screen' : null;
+  if (last) await until(async () => (await texts(ann)).some((x) => x.includes(last))); // the list has just opened
   const all = await texts(ann);
   await ask();
   const focus = () => ann.evaluate(() => document.activeElement?.textContent?.slice(0, 40));

@@ -263,12 +263,15 @@ async function ending() {
   await askToShare(bo);
   check('the choice is kept', await bo.evaluate(() => [...document.querySelectorAll('dialog input:checked')].map((i) => i.value).join()) === '720,30');
   await bo.keyboard.press('Escape');
-  // Both at the same moment: Ann made the room.
+  // Both at the same moment: whoever is first shows, and Ann, who made the room, when it is a tie.
   for (const page of [ann, bo]) await askToShare(page);
-  await Promise.all([ann, bo].map((page) => button(page, 'Choose what to share').click()));
-  check('both at once: one of them shows, the other watches', (await is(ann, (s) => s.role === 'sharing' && s.live)) && (await watching(bo)));
-  await ann.context().close();
-  check('the tab is closed: over', await is(bo, (s) => s.role === null, 40_000));
+  // The slower one's dialog may be gone before the click: they are watching already.
+  await Promise.all([ann, bo].map((page) => button(page, 'Choose what to share').click({ timeout: 5000 }).catch(() => {})));
+  const roles = async () => (await Promise.all([ann, bo].map(state))).map((s) => (s?.screen?.live ? s.screen.role : null)).join();
+  check('both at once: one of them shows, the other watches', await until(async () => ['sharing,watching', 'watching,sharing'].includes(await roles())), await roles());
+  const [shows, watches] = (await roles()) === 'watching,sharing' ? [bo, ann] : [ann, bo];
+  await shows.context().close();
+  check('the tab is closed: over', await is(watches, (s) => s.role === null, 40_000));
 }
 
 async function failing() {
