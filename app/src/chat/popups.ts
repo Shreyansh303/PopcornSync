@@ -5,6 +5,9 @@ import { textLength } from './messages.ts';
 
 export const POPUP_MAX = 3;
 export const POPUP_FADE_MS = 600;
+/** Of the other side's, at most this many in this long: the rest is in the history. */
+export const POPUP_MOST = 30;
+export const POPUP_MOST_MS = 30_000;
 export const popupMs = (text: string): number => Math.min(12_000, 5000 + 60 * textLength(text));
 
 export interface Popup {
@@ -22,6 +25,7 @@ interface Entry extends Popup {
 
 export class PopupLane {
   private entries: Entry[] = [];
+  private came: number[] = [];
   private held = false;
   private readonly clock: Clock;
   private readonly onChange: (list: Popup[]) => void;
@@ -35,7 +39,13 @@ export class PopupLane {
     return this.entries.map(({ id, fading }) => ({ id, fading }));
   }
 
-  add(id: string, text: string): void {
+  add(id: string, text: string, theirs = false): void {
+    if (theirs) {
+      const now = this.clock.now();
+      this.came = this.came.filter((at) => now - at < POPUP_MOST_MS);
+      if (this.came.length >= POPUP_MOST) return;
+      this.came.push(now);
+    }
     const showMs = popupMs(text);
     const e: Entry = { id, fading: false, showMs, left: showMs, since: this.clock.now(), timer: null };
     this.entries.push(e);

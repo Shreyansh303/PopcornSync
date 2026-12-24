@@ -78,7 +78,7 @@ export function ChatPanel({ session, peerName, video }: { session: ChatSession; 
     lane.current = l;
     const offs = [
       session.events.on('change', () => setVersion((v) => v + 1)),
-      session.events.on('popup', (m) => l.add(m.id, m.text)),
+      session.events.on('popup', (m) => l.add(m.id, m.text, !session.isMine(m))),
       session.events.on('cleared', ({ byPeer }) => {
         l.retain((id) => Boolean(session.message(id)));
         setConfirming(false); // nothing left to confirm

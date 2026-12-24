@@ -1,6 +1,7 @@
 // The chat history over "Make a new room".
 import { describe, expect, it } from 'vitest';
 import { withChat } from '../../chat/index.ts';
+import { sealOf } from '../../chat/seal.ts';
 import { ChatSession } from '../../chat/session.ts';
 import { MemoryChatStore, type ChatStore, type StoredMessage } from '../../chat/store.ts';
 import { FakeClock } from '../../net/fakeClock.ts';
@@ -15,11 +16,15 @@ const ME = 'aaaaaaaaaaaaaaaa';
 const FRIEND = 'bbbbbbbbbbbbbbbb';
 const STRANGER = 'cccccccccccccccc';
 const id = (n: number) => n.toString(16).padStart(32, '0');
-const message = (n: number, from: string, more: Partial<StoredMessage> = {}): StoredMessage => ({ id: id(n), from, seq: n, ts: 1000 + n, text: `message ${n}`, at: null, delivered: true, ...more });
+const secret = (who: string) => `what ${who} seals with`;
+const message = (n: number, from: string, more: Partial<StoredMessage> = {}): StoredMessage => {
+  const said = { id: id(n), from, seq: n, ts: 1000 + n, text: `message ${n}`, at: null };
+  return { ...said, seal: sealOf(secret(from), said), delivered: true, ...more };
+};
 
 async function oldRoom(): Promise<MemoryChatStore> {
   const store = new MemoryChatStore();
-  await store.setMeta({ self: ME, seq: 3, lastTs: 1004, cleared: { at: 0, upto: {} }, peer: FRIEND });
+  await store.setMeta({ self: ME, seq: 3, lastTs: 1004, cleared: { at: 0, upto: {} }, peer: FRIEND, secret: secret(ME) });
   await store.put([message(1, ME), message(2, FRIEND), message(3, ME, { delivered: false })]);
   return store;
 }
@@ -32,6 +37,7 @@ describe('moving the history', () => {
     expect(await carryHistory(from, to)).toBe(true);
     expect(held(to)).toEqual(moved);
     expect(to.meta).toEqual(from.meta);
+    expect(to.meta!.secret).toBe(secret(ME)); // or what this side wrote could not come back later
   });
 
   it('done twice is done once', async () => {
@@ -124,7 +130,7 @@ describe('a moved history in a room', () => {
     const [mine, moving] = [new MemoryChatStore(), await oldRoom()];
     await carryHistory(moving, mine);
     const theirs = new MemoryChatStore();
-    await theirs.setMeta({ self: friendId, seq: 0, lastTs: 0, cleared: { at: 0, upto: {} }, peer: null });
+    await theirs.setMeta({ self: friendId, seq: 0, lastTs: 0, cleared: { at: 0, upto: {} }, peer: null, secret: secret(friendId) });
     const side = (role: 'host' | 'viewer', store: ChatStore) => {
       const room = joinRoom('new-room', 'correct horse battery staple 42', role, { role, signaling: hub.factory, clock, relayUrls: ['wss://relay.example'], extensions: withChat(new Map()), tabs: null });
       const chat = new ChatSession({ room, store, clock, now: () => 1_700_000_000_000 + clock.now(), movie: () => 'The Quiet Orchard' });

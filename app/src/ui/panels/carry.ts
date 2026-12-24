@@ -82,6 +82,7 @@ export async function carryHistory(from: ChatStore, to: ChatStore): Promise<bool
     lastTs: Math.max(old.lastTs, now?.lastTs ?? 0),
     cleared,
     peer: now?.peer ?? old.peer,
+    secret: old.secret ?? now?.secret,
   });
   const have = new Set(target.messages.map((m) => m.id));
   const add = source.messages

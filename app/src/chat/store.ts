@@ -19,6 +19,8 @@ export interface ChatMeta {
   cleared: Cleared;
   /** The other side's identity, once known. */
   peer: string | null;
+  /** What this side seals its own messages with (seal.ts). Never sent. Missing in histories from before there was one. */
+  secret?: string;
 }
 
 export interface ChatStore {

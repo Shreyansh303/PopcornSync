@@ -5,7 +5,7 @@ import { FakeSignalingHub } from '../net/fakeSignaling.ts';
 import { joinRoom, type Room } from '../net/room.ts';
 import { withChat } from './index.ts';
 import type { ChatMessage } from './messages.ts';
-import { ChatSession, TYPING_EXPIRE_MS } from './session.ts';
+import { ChatSession, KEEP, KEEP_SLACK, TYPING_EXPIRE_MS } from './session.ts';
 import { chatDbName, MemoryChatStore, type ChatStore } from './store.ts';
 
 const PASS = 'correct horse battery staple 42';
@@ -176,6 +176,102 @@ describe('ChatSession', () => {
     await clock.run(500);
     expect(texts(viewer.chat)).toEqual(['ok']);
     expect(viewer.chat.stats().rejected).toBe(6);
+  });
+
+  it('nobody else can write as this side, and what it did write comes back after a loss', async () => {
+    const { clock, side, host, viewer, linked } = await setup();
+    host.chat.send('really mine');
+    host.chat.send('lost here later');
+    await clock.run(1000);
+    const [real, lost] = [viewer.chat.messages()[0]!, viewer.chat.messages()[1]!];
+    expect(real.seal).toMatch(/^[0-9a-f]{32}$/);
+    const as = (n: number, more: Partial<ChatMessage>) => ({ id: String(n).repeat(32), from: host.chat.selfId, seq: 100 + n, ts: real.ts + n, text: `forged ${n}`, at: null, fresh: true, ...more });
+    viewer.room.send({ t: 'chat', k: 'msg', msgs: [
+      as(1, {}), // no seal
+      as(2, { seal: 'f'.repeat(32) }), // any seal
+      as(3, { seal: real.seal! }), // that of another message
+      { ...real, id: '4'.repeat(32), text: 'forged 4' }, // a real message with other words
+    ] });
+    await clock.run(500);
+    expect(texts(host.chat)).toEqual(['really mine', 'lost here later']);
+    expect(host.chat.stats().rejected).toBe(4);
+    host.chat.send('goes on counting');
+    expect(host.chat.messages().at(-1)!.seq).toBe(3);
+    await clock.run(500);
+    // One message gone from the storage: the other side has it, with the seal.
+    await host.chat.flush();
+    expect(host.store.messages.delete(lost.id)).toBe(true);
+    host.chat.dispose();
+    void host.room.leave();
+    const again = await side('host', host.store, 'aaaaaaaaaaaaaaaa');
+    expect(texts(again.chat)).toEqual(['really mine', 'goes on counting']);
+    await linked(again, viewer);
+    await clock.run(3000);
+    expect(texts(again.chat)).toEqual(['really mine', 'lost here later', 'goes on counting']);
+    // The secret stays where it is.
+    expect(JSON.stringify([...viewer.store.messages.values(), viewer.store.meta])).not.toContain(host.store.meta!.secret);
+  });
+
+  it('a flood stops at a limit, takes nothing of this side’s, and an honest message still comes after it', async () => {
+    const { clock, host, viewer } = await setup();
+    for (let i = 0; i < 20; i++) host.chat.send(`mine ${i}`);
+    await clock.run(2000);
+    let n = 0;
+    const page = () => Array.from({ length: 16 }, () => ({ id: (++n).toString(16).padStart(32, '0'), from: viewer.chat.selfId, seq: n + 1000, ts: 1_700_000_000_000 + n, text: `spam ${n}`, at: null, fresh: true }));
+    const spam = () => texts(host.chat).filter((x) => x.startsWith('spam')).length;
+    for (let i = 0; i < 1500; i++) {
+      viewer.room.send({ t: 'chat', k: 'msg', msgs: page() });
+      if (i % 50 === 49) await clock.run(20);
+    }
+    await clock.run(500);
+    const atOnce = host.popups.length;
+    expect(atOnce).toBeGreaterThan(10_000); // a whole history may come at once
+    expect(atOnce).toBeLessThan(12_000); // of 24,000
+    expect(spam()).toBeLessThanOrEqual(KEEP + KEEP_SLACK);
+    expect(texts(host.chat).filter((x) => x.startsWith('mine'))).toHaveLength(20);
+    // It goes on: a trickle.
+    for (let i = 0; i < 600; i++) {
+      viewer.room.send({ t: 'chat', k: 'msg', msgs: page() });
+      await clock.run(100);
+    }
+    expect(host.popups.length - atOnce).toBeLessThan(60 * 50);
+    expect(spam()).toBeLessThanOrEqual(KEEP + KEEP_SLACK);
+    await host.chat.flush();
+    expect(host.store.messages.size).toBe(host.chat.stats().count);
+    // Then somebody writes like a person.
+    viewer.chat.send('sorry, that was my cat');
+    await clock.run(15_000);
+    expect(host.popups.at(-1)).toBe('sorry, that was my cat');
+    expect(viewer.chat.stats().pending).toBe(0);
+  });
+
+  it('so do messages about nothing: typing and hellos over and over', async () => {
+    const { clock, host, viewer } = await setup();
+    let changes = 0;
+    host.chat.events.on('change', () => changes++);
+    for (let i = 0; i < 20_000; i++) {
+      viewer.room.send(i % 2 ? { t: 'chat', k: 'typing', on: i % 4 === 1 } : { t: 'chat', k: 'sync', self: viewer.chat.selfId, have: {}, cleared: { at: 0, upto: {} }, need: true });
+      if (i % 200 === 199) await clock.run(20);
+    }
+    await clock.run(500);
+    expect(changes).toBeLessThan(2000);
+  });
+
+  it('what comes before the history has loaded is not hoarded', async () => {
+    const { clock, side, host, viewer, linked } = await setup();
+    host.chat.dispose();
+    void host.room.leave();
+    let open!: (s: ChatStore) => void;
+    const slow = side('host', new Promise<ChatStore>((r) => (open = r)), 'aaaaaaaaaaaaaaaa');
+    await clock.run(5000);
+    for (let i = 0; i < 500; i++) viewer.room.send({ t: 'chat', k: 'typing', on: true });
+    await clock.run(1000);
+    open(host.store);
+    const again = await slow;
+    await linked(again, viewer);
+    viewer.chat.send('there you are');
+    await clock.run(5000);
+    expect(texts(again.chat)).toEqual(['there you are']);
   });
 
   it('keeps the history and identity when the two swap roles', async () => {

@@ -20,6 +20,7 @@ import {
   type Cleared,
   type Have,
 } from './messages.ts';
+import { sealOf } from './seal.ts';
 import { MemoryChatStore, type ChatStore, type StoredMessage } from './store.ts';
 import { TypingSender } from './typing.ts';
 
@@ -35,6 +36,20 @@ const STORE_WAIT_MS = 1000;
  */
 const MAX_CLAIM = 1e9;
 const DAY_MS = 86_400_000;
+/**
+ * What the other side may send: a whole history at once, then a little every second. A message of the
+ * protocol costs MSG_COST and one more for each chat message in it, a sync SYNC_COST. What is over is
+ * dropped without an acknowledgement, so an honest other side sends it again.
+ */
+const BUDGET = 15_000;
+const BUDGET_PER_SEC = 50;
+const MSG_COST = 5;
+const SYNC_COST = 50;
+/** The newest this many of this side's messages are kept, and of the other side's; older ones go KEEP_SLACK at a time. */
+export const KEEP = 10_000;
+export const KEEP_SLACK = 500;
+/** Most messages held until the history has loaded; a sync is sent again until it is answered. */
+const MAX_EARLY = 50;
 /** "is typing" goes by itself if the other side says nothing more. */
 export const TYPING_EXPIRE_MS = 4000;
 
@@ -92,6 +107,7 @@ export class ChatSession {
   private readonly byId = new Map<string, StoredMessage>();
   private sorted: StoredMessage[] | null = null;
   private self = randomId(8);
+  private secret = randomId(16);
   private peer: string | null = null;
   private seq = 0;
   private lastTs = 0;
@@ -101,6 +117,8 @@ export class ChatSession {
   private peerGot = new Set<string>();
   private inflight: { ids: string[]; at: number } | null = null;
   private early: RoomEvents['message'][] = [];
+  private budget = BUDGET;
+  private budgetAt = 0;
   /** A sync that could not be sent (it may carry a delete): the next tick sends it. */
   private syncOwed = false;
   /** Written here but not stored yet. Sent only once stored: a tab closed in between would otherwise use
@@ -146,6 +164,7 @@ export class ChatSession {
       const { messages, meta } = await store.load();
       if (meta) {
         this.self = meta.self;
+        if (typeof meta.secret === 'string') this.secret = meta.secret;
         this.peer = meta.peer;
         this.seq = meta.seq;
         this.lastTs = meta.lastTs;
@@ -216,22 +235,23 @@ export class ChatSession {
     if (!text || !this.loaded || this.disposed) return null;
     const at = this.position();
     const movie = cleanText(this.movie()?.slice(0, MAX_MOVIE_CHARS) ?? '');
-    const m: StoredMessage = {
+    const said: ChatMessage = {
       id: randomId(16),
       from: this.self,
       seq: ++this.seq,
       ts: Math.max(this.now(), this.lastTs + 1),
       text,
       at: at !== null && Number.isFinite(at) ? Math.min(1e6, Math.max(0, at)) : null,
-      delivered: false,
       ...(movie ? { movie } : {}),
     };
+    const m: StoredMessage = { ...said, seal: sealOf(this.secret, said), delivered: false };
     this.lastTs = m.ts;
     this.counts.sent++;
     this.typing.stop(false); // the message itself clears the indicator over there
     this.add(m);
     this.unstored.add(m.id);
     this.save([m]);
+    this.trim(true);
     this.saveMeta();
     const stored = () => {
       this.clock.clearTimeout(timer);
@@ -369,10 +389,11 @@ export class ChatSession {
     if ((raw as { t?: unknown }).t !== CHAT_TYPE || this.disposed) return;
     if (!this.loaded) {
       this.early.push(raw);
+      if (this.early.length > MAX_EARLY) this.early.shift();
       return;
     }
     const w = parseChatWire(raw);
-    if (!w) {
+    if (!w || !this.afford(w.k === 'sync' ? SYNC_COST : MSG_COST + (w.k === 'msg' ? w.msgs.length : 0))) {
       this.counts.rejected++;
       return;
     }
@@ -380,6 +401,15 @@ export class ChatSession {
     else if (w.k === 'ack') this.onAck(w.ids);
     else if (w.k === 'sync') this.onSync(w);
     else this.onPage(w);
+  }
+
+  private afford(cost: number): boolean {
+    const now = this.clock.now();
+    this.budget = Math.min(BUDGET, this.budget + ((now - this.budgetAt) / 1000) * BUDGET_PER_SEC);
+    this.budgetAt = now;
+    if (this.budget < cost) return false;
+    this.budget -= cost;
+    return true;
   }
 
   private onSync(w: ChatWire & { k: 'sync' }): void {
@@ -405,13 +435,19 @@ export class ChatSession {
     const added: StoredMessage[] = [];
     const popups: StoredMessage[] = [];
     for (const { fresh, ...msg } of w.msgs) {
-      this.peerGot.add(msg.id);
       if (msg.from !== this.self) this.setPeerTyping(false);
       if (isDeleted(msg, this.cleared)) continue;
       if (this.byId.has(msg.id)) {
+        this.peerGot.add(msg.id);
         this.counts.duplicates++;
         continue;
       }
+      // One of this side's own, lost here: only with the seal that nobody else can make.
+      if (msg.from === this.self && msg.seal !== sealOf(this.secret, msg)) {
+        this.counts.rejected++;
+        continue;
+      }
+      this.peerGot.add(msg.id);
       const m: StoredMessage = { ...msg, delivered: true };
       this.add(m);
       this.bump(m);
@@ -421,6 +457,7 @@ export class ChatSession {
     if (w.msgs.length) this.wire({ k: 'ack', ids: w.msgs.map((m) => m.id) });
     if (!added.length) return;
     this.save(added);
+    for (const mine of [true, false]) this.trim(mine);
     this.saveMeta();
     popups.forEach((m) => this.events.emit('popup', m));
     this.changed();
@@ -466,6 +503,19 @@ export class ChatSession {
     }
   }
 
+  private trim(mine: boolean): void {
+    if (this.byId.size <= KEEP + KEEP_SLACK) return;
+    const held = [...this.byId.values()].filter((m) => this.isMine(m) === mine);
+    if (held.length <= KEEP + KEEP_SLACK) return;
+    const gone = held.sort(compareMessages).slice(0, held.length - KEEP).map((m) => m.id);
+    for (const id of gone) {
+      this.byId.delete(id);
+      this.peerGot.delete(id);
+    }
+    this.sorted = null;
+    this.write((s) => s.remove(gone));
+  }
+
   private add(m: StoredMessage): void {
     this.byId.set(m.id, m);
     this.sorted = null;
@@ -482,7 +532,7 @@ export class ChatSession {
   }
 
   private saveMeta(): void {
-    const meta = { self: this.self, seq: this.seq, lastTs: this.lastTs, cleared: this.cleared, peer: this.peer };
+    const meta = { self: this.self, secret: this.secret, seq: this.seq, lastTs: this.lastTs, cleared: this.cleared, peer: this.peer };
     this.write((s) => s.setMeta(meta));
   }
 

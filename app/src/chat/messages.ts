@@ -35,6 +35,8 @@ export interface ChatMessage {
   at: number | null;
   /** Tonight's movie (its cleaned title) when written, for the history's day headings. */
   movie?: string;
+  /** The sender's seal (seal.ts): only the sender can tell whether it is right. */
+  seal?: string;
 }
 
 /**
@@ -88,7 +90,8 @@ export function parseChatMessage(x: unknown): ChatMessage | null {
   if (at !== null && !(typeof at === 'number' && at >= 0 && at <= 1e6)) return null;
   // A title that is not one is left out: the message itself is fine.
   const movie = typeof x.movie === 'string' && x.movie.length <= MAX_MOVIE_CHARS * 2 ? cleanText(x.movie) : null;
-  return { id, from, seq, ts, text, at, ...(movie ? { movie } : {}) };
+  const seal = typeof x.seal === 'string' && ID_RE.test(x.seal) ? x.seal : null;
+  return { id, from, seq, ts, text, at, ...(movie ? { movie } : {}), ...(seal ? { seal } : {}) };
 }
 
 export function parseCleared(x: unknown): Cleared | null {

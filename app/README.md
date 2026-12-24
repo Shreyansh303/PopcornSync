@@ -1854,6 +1854,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 | --- | --- |
 | `chat/messages.ts` | The `chat` extension message, its strict parsing, the 500-character rule, the order and the delete mark. |
 | `chat/session.ts` | `ChatSession`: sending, acknowledgements, matching the histories, deletion, the typing indicator. |
+| `chat/seal.ts` | The seal on a side's own messages. |
 | `chat/store.ts` | `ChatStore`: IndexedDB and the in-memory fake. |
 | `chat/typing.ts`, `popups.ts`, `keys.ts` | Typing timings, the pop-up lane's timings, the shortcuts (all without DOM). |
 | `chat/reactions.ts` | Emoji reactions (above, "Watching screen"): not part of the history. |
@@ -1861,7 +1862,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 
 ### Message format
 
-`{ id, from, seq, ts, text, at }`: a random id, the sender's chat identity (kept with the history), a
+`{ id, from, seq, ts, text, at, movie?, seal }`: a random id, the sender's chat identity (kept with the history), a
 per-sender sequence number, a timestamp, the text (1 to 500 characters after trimming, control
 characters made spaces) and the movie position in seconds (null outside the movie). `ts` is the
 sender's clock, but never earlier than anything it had already seen, so a reply sorts after its
@@ -1892,6 +1893,17 @@ laptops only. It is the same database whoever hosts, so the history stays when t
 Only one tab can have a history open: it is held with a Web Lock until the session ends. A second tab of
 the same room waits for it, so it reads what the first one last wrote; a tab whose room is taken over ends
 its chat.
+
+### What the other side may not do
+
+- **Write in this side's name.** Each side seals its own messages (HMAC-SHA-256 over all fields, with a secret
+  that stays in its history and is never sent). The other side stores the seal and sends it along. A message
+  that comes in as this side's own, after a loss, is only taken when its seal is right. Messages from before
+  there were seals have none, so those don't come back after a loss.
+- **Flood.** `BUDGET` in `session.ts`: about 11,000 messages at once (a whole lost history), then a few a second;
+  syncs and "is typing" cost as well. What is over is dropped without an acknowledgement, so an honest side sends
+  it again. The newest 10,000 messages of each person are kept (`KEEP`), counted apart, so that nobody pushes out
+  the other's. Pop-ups: at most 30 of theirs in 30 s.
 
 ### Deletion
 

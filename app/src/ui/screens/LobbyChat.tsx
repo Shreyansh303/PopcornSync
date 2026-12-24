@@ -35,7 +35,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
     const l = new PopupLane(realClock, setPopups);
     lane.current = l;
     const offs = [
-      chat.events.on('popup', (m) => l.add(m.id, m.text)),
+      chat.events.on('popup', (m) => l.add(m.id, m.text, !chat.isMine(m))),
       chat.events.on('change', () => setVersion((v) => v + 1)),
       chat.events.on('cleared', () => l.retain((id) => Boolean(chat.message(id)))),
     ];

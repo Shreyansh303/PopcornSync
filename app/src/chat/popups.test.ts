@@ -20,6 +20,20 @@ describe('PopupLane', () => {
     expect(lane.list()).toEqual([]);
   });
 
+  it('in a flood shows one a second at most, and always this side’s own', () => {
+    const clock = new FakeClock();
+    let shown = 0;
+    const lane = new PopupLane(clock, () => {});
+    for (let i = 0; i < 1200; i++) {
+      lane.add(`${i}`, 'spam', true);
+      if (lane.list().some((p) => p.id === `${i}`)) shown++;
+      clock.advance(100);
+    }
+    expect(shown).toBeLessThanOrEqual(150);
+    lane.add('mine', 'hi');
+    expect(lane.list().at(-1)!.id).toBe('mine');
+  });
+
   it('keeps at most three, and hovering holds them all', () => {
     const clock = new FakeClock();
     const lane = new PopupLane(clock, () => {});
