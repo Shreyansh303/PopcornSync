@@ -5,15 +5,15 @@
 // held back until the description is there.
 //
 // It also tells when a handshake gets a step further (trystero does not): a connection made, for an offer or an
-// answer, or the other side's description applied.
+// answer, or the other side's description applied. The latter only happens when someone is really there.
 
-export function patientConnection(Base: typeof RTCPeerConnection, onStep: () => void = () => undefined): typeof RTCPeerConnection {
+export function patientConnection(Base: typeof RTCPeerConnection, onStep: (came: RTCSessionDescriptionInit | null) => void = () => undefined): typeof RTCPeerConnection {
   return class extends Base {
     private readonly early: RTCDataChannel[] = [];
 
     constructor(configuration?: RTCConfiguration) {
       super(configuration);
-      onStep();
+      onStep(null);
     }
 
     override createDataChannel(label: string, options?: RTCDataChannelInit): RTCDataChannel {
@@ -29,7 +29,7 @@ export function patientConnection(Base: typeof RTCPeerConnection, onStep: () => 
 
     override async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
       await super.setRemoteDescription(description);
-      onStep();
+      onStep(description);
       for (const channel of this.early.splice(0)) if (channel.readyState === 'open') channel.dispatchEvent(new Event('open'));
     }
   };

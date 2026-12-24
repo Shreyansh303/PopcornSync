@@ -65,6 +65,18 @@ it('says nothing for a channel that closed meanwhile', async () => {
   expect(opened()).toBe(0);
 });
 
+it('tells a connection made from a description that came', async () => {
+  const steps: unknown[] = [];
+  const Patient = patientConnection(FakeConnection as unknown as typeof RTCPeerConnection, (came) => steps.push(came?.type ?? null));
+  const pc = new Patient() as unknown as FakeConnection;
+  expect(steps).toEqual([null]);
+  const applied = pc.setRemoteDescription({ type: 'offer', sdp: 'x' });
+  expect(steps).toEqual([null]);
+  pc.apply();
+  await applied;
+  expect(steps).toEqual([null, 'offer']);
+});
+
 it('leaves an open in the usual order alone', async () => {
   const { pc, channel, opened } = await make();
   const applied = pc.setRemoteDescription({ type: 'answer', sdp: 'x' });

@@ -79,7 +79,7 @@ const CHAT: Rule = { sent: 'num', acked: 'num', resent: 'num', duplicates: 'num'
 /** The room's log: these events, with these facts about them. */
 const LOG_TYPES = [
   'attempt', 'channel-error', 'door-answer', 'door-answered', 'door-failed', 'door-said', 'door-visitor', 'connection-kind', 'connection-state', 'control-dropped', 'control-send-error', 'control-too-long', 'elsewhere',
-  'error', 'gave-way', 'hello-slow', 'joined', 'left', 'link-closed', 'link-lost', 'listener-error', 'peer-arrived', 'peer-connected',
+  'error', 'gave-way', 'hello-slow', 'joined', 'left', 'link-closed', 'link-lost', 'listener-error', 'near', 'peer-arrived', 'peer-connected',
   'peer-error', 'peer-left', 'peer-left-signaling', 'relay-list', 'relay-wake', 'relays', 'relays-back', 'relays-ignored', 'retrying',
   'room-full', 'room-full-retry', 'seat-kept', 'send-error', 'signaling-error', 'status', 'taken-over', 'use-this-tab', 'version-mismatch',
   'voice-attach', 'voice-deaf', 'voice-error', 'voice-mic', 'voice-mute', 'voice-priority', 'voice-remote', 'voice-send',
@@ -89,7 +89,7 @@ const LOG_DATA: Readonly<Record<string, Rule>> = {
   letIn: 'bool', answer: ['yes', 'no', 'wait'],
   relayed: 'bool', restored: 'bool', muted: 'bool', deaf: 'bool', track: 'bool', fallback: 'bool',
   role: ROLES, phase: PHASES, family: FAMILIES, side: ['rejected-us', 'rejected-other'],
-  state: [...MIC, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'],
+  state: [...MIC, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed', 'no', 'there', 'blocked'],
   code: ['peer-connect-failed', 'join-error', 'password-mismatch', 'relay-error', 'unknown'],
   where: ['signaling.leave', 'getStats', 'send', 'movie-sink'],
   reason: ['no key', 'could not be checked', 'the signature does not fit', 'shows something else than announced', 'bye', 'lost', 'replaced', 'room-full'],

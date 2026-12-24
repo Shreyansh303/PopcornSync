@@ -3,7 +3,7 @@ import { FakeClock } from './fakeClock.ts';
 import { FakeSignalingHub } from './fakeSignaling.ts';
 import type { Role } from './protocol.ts';
 import type { WindowFailed, WindowReceived } from './reassembler.ts';
-import { joinRoom, type Room, type RoomEvents, type RoomRequest } from './room.ts';
+import { joinRoom, type Near, type Room, type RoomEvents, type RoomRequest } from './room.ts';
 import type { Signaling, SignalingFactory } from './signaling.ts';
 import { FakeBrowser, FakeStorage, type FakeTab } from './fakeTabs.ts';
 import type { Tabs } from './tabs.ts';
@@ -717,6 +717,74 @@ describe('Room: a slow handshake', () => {
     const ms = await firstTurn(() => 0);
     expect(ms).toBeGreaterThan(15_000);
     expect(ms).toBeLessThan(18_500);
+  });
+});
+
+describe('Room: someone who is there but cannot be reached', () => {
+  async function alone() {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5 });
+    const heard: (() => void)[] = [];
+    const ann = t.join('Ann', 'host');
+    const near: Near[] = [];
+    ann.events.on('near', (n) => near.push(n));
+    // Each attempt has a signaling of its own; this stands in for trystero's word on any of them.
+    const room = ann as unknown as { onHeard(): void; onSignalingError(e: { code: string; message: string }): void };
+    heard.push(() => room.onHeard());
+    await t.clock.run(1000);
+    return { t, ann, near, hear: heard[0]!, fail: () => room.onSignalingError({ code: 'peer-connect-failed', message: '' }) };
+  }
+
+  it('is there at once, and blocked once a handshake led nowhere and the next one came', async () => {
+    const { t, ann, near, hear, fail } = await alone();
+    expect(ann.near).toBe('no');
+    hear();
+    hear();
+    expect(near).toEqual(['there']);
+    await t.clock.run(25_000, 50);
+    fail();
+    expect(ann.near).toBe('there'); // they may have left while it was tried
+    await t.clock.run(10_000, 50);
+    hear();
+    expect(near).toEqual(['there', 'blocked']);
+    await t.clock.run(70_000, 50);
+    expect(ann.near).toBe('blocked');
+    await t.clock.run(15_000, 50);
+    expect(ann.near).toBe('no'); // not heard for long: gone
+    hear();
+    expect(ann.near).toBe('there');
+  });
+
+  it('is blocked too when only the end of the first handshake was seen, but not because of one long ago', async () => {
+    const { t, ann, hear, fail } = await alone();
+    fail();
+    await t.clock.run(8000, 50);
+    hear();
+    expect(ann.near).toBe('blocked');
+    const later = await alone();
+    later.fail();
+    await later.t.clock.run(90_000, 50);
+    later.hear();
+    expect(later.ann.near).toBe('there');
+  });
+
+  it('is no longer said once they are linked, and not of what comes while they are', async () => {
+    const { t, ann, near, hear, fail } = await alone();
+    hear();
+    fail();
+    hear();
+    const bo = t.join('Bo', 'viewer');
+    expect(await t.clock.until(() => ann.linked && bo.linked, 10_000)).toBe(true);
+    expect(near).toEqual(['there', 'blocked', 'no']);
+    hear();
+    expect(ann.near).toBe('no');
+    void bo.leave();
+    expect(await t.clock.until(() => !ann.linked, 10_000)).toBe(true);
+    await t.clock.run(60_000, 50);
+    hear(); // a relay still has what Bo said
+    expect(ann.near).toBe('no');
+    await t.clock.run(6000, 50);
+    hear();
+    expect(ann.near).toBe('there');
   });
 });
 

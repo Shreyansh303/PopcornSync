@@ -16,9 +16,25 @@ import { patientConnection } from './patientConnection.ts';
 import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError } from './signaling.ts';
 
+/** The secrets of the descriptions that came. A relay sends those of the last minute again to whoever joins again. */
+const cameBefore = new Set<string>();
+
+/** Not one a relay sent again: whoever wrote that may be gone. */
+export function isNew(sdp: string): boolean {
+  const key = /^a=ice-pwd:(\S+)/m.exec(sdp)?.[1] ?? sdp;
+  if (cameBefore.has(key)) return false;
+  if (cameBefore.size >= 500) cameBefore.clear();
+  cameBefore.add(key);
+  return true;
+}
+
 export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
   let stepAt: number | null = null;
-  const Connection = patientConnection(RTCPeerConnection, () => (stepAt = performance.now()));
+  const heardHandlers: (() => void)[] = [];
+  const Connection = patientConnection(RTCPeerConnection, (came) => {
+    stepAt = performance.now();
+    if (came && isNew(came.sdp ?? '')) for (const fn of heardHandlers) fn();
+  });
   const room = joinRoom({ appId: cfg.appId, password: cfg.passphrase, identity: 'none', relayConfig: { urls: cfg.relayUrls }, rtcPolyfill: Connection }, cfg.roomName);
   const errorHandlers: ((e: SignalingError) => void)[] = [];
   room.onError((err: RoomError) => {
@@ -52,6 +68,9 @@ export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
       setRelayConnectivity('auto');
     },
     handshakeAgeMs: () => (stepAt === null ? null : performance.now() - stepAt),
+    onHeard: (fn) => {
+      heardHandlers.push(fn);
+    },
     leave: () => room.leave(),
   };
 }

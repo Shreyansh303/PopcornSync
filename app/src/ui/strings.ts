@@ -165,6 +165,7 @@ export const STRINGS = {
   'lobby.noMovie': 'No movie found there.', // not in microcopy.md
   'lobby.choosing': '{name} is choosing',
   'lobby.chooseYourself': 'Choose something yourself',
+  'lobby.linking': '{name} is online. Your laptops are finding a way to each other, which can take half a minute.',
   'lobby.keepOpen': 'You’ll connect by yourselves as soon as {name} opens PopcornSync. Keep this tab open, or come back to the same link later.', // from mockup F4
   'stamp.ready': 'Ready',
   'stamp.notReady': 'Not ready',
@@ -263,7 +264,6 @@ export const STRINGS = {
   'noroute.tip2': '2. Try a different Wi-Fi, or a phone hotspot, on one side.',
   'noroute.tip3': '3. If one of you is at work or school, try from home.',
   'noroute.retry': 'Try again',
-  'noroute.chat': 'Chat instead',
   'noroute.stubTitle': 'Status',
   'noroute.you': 'You’re online',
   'noroute.them': '{name} is online',

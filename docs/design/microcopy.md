@@ -163,6 +163,7 @@ For someone with no room and no invite. Phones, tablets and narrow windows get f
 | Key | String |
 |---|---|
 | lobby.tonight | Tonight’s movie |
+| lobby.linking | {name} is online. Your laptops are finding a way to each other, which can take half a minute. |
 | lobby.notChosen | Not chosen yet (only for a screen reader) |
 | lobby.choose | Choose a movie (its accessible name) |
 | lobby.chooseTip | Or drop it anywhere on this page |
@@ -315,12 +316,11 @@ For someone with no room and no invite. Phones, tablets and narrow windows get f
 | noroute.body | Some home and office networks block direct links between computers. Usually one of these fixes it: |
 | noroute.tips | 1. Turn off any VPN, on either laptop. 2. Try a different Wi-Fi, or a phone hotspot, on one side. 3. If one of you is at work or school, try from home. |
 | noroute.retry | Try again |
-| noroute.chat | Chat instead |
 | noroute.stubTitle | Status |
 | noroute.you | You’re online |
 | noroute.them | {name} is online |
 | noroute.direct | Direct link |
-| noroute.auto | Trying again by itself every 30 seconds. |
+| noroute.auto | Trying again by itself. |
 
 ## Watching
 

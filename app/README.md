@@ -242,7 +242,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 `npm run build`, then:
 
 - `node scripts/ui-check.mjs` (port 4195): rooms and invites, no movie, under a minute.
-- `node scripts/door-check.mjs [asked|stranger|impostor]` (port 4226): the door ([The door](#the-door)): asked once and known from then on, kept out, another laptop during a movie, and what a stranger with the link can try. Its relays are a stand-in, so it needs no network. About a minute; `SHOTS=<folder>` takes pictures. The other checks open a room with two new laptops and let the second one in with `let-in.mjs`.
+- `node scripts/door-check.mjs [asked|stranger|impostor|blocked]` (port 4226): the door ([The door](#the-door)): asked once and known from then on, kept out, another laptop during a movie, and what a stranger with the link can try. Its relays are a stand-in, so it needs no network. About a minute; `SHOTS=<folder>` takes pictures. The other checks open a room with two new laptops and let the second one in with `let-in.mjs`.
 - `node scripts/rejoin-check.mjs [viewer|host|both]` (port 4219): back in the movie after a reload, how long each step takes, mute and deafen kept. A minute; `TIMES=3` repeats it.
 - `node scripts/leftovers-check.mjs` (port 4221): what a killed Chrome leaves goes without the site being opened. 6 to 7 minutes.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.

@@ -98,6 +98,8 @@ export interface MarqueeProps {
   present: boolean;
   /** Alone for a long time on the side that came by a link (F5): the minutes. */
   waited: number | null;
+  /** The other one is online, and there is no link to them yet. */
+  linking?: boolean;
   choose: Choose;
   /** The choices are up again, over the movie there is. It stays until something else is really picked. */
   changing: boolean;
@@ -106,7 +108,7 @@ export interface MarqueeProps {
   onFromStart: () => void;
 }
 
-export function Marquee({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart }: MarqueeProps) {
+export function Marquee({ night: s, engine, name, present, linking, waited, choose, changing, onChanging, onFromStart }: MarqueeProps) {
   // The button that was pressed is gone: the focus goes to the first choice, and back.
   const board = useRef<HTMLDivElement>(null);
   const was = useRef(changing);
@@ -115,10 +117,10 @@ export function Marquee({ night: s, engine, name, present, waited, choose, chang
     was.current = changing;
     if (!document.activeElement || document.activeElement === document.body) board.current?.querySelector<HTMLElement>(changing ? '[data-choice]' : '[data-change]')?.focus({ preventScroll: true });
   }, [changing]);
-  return <div ref={board} className="lobby-board">{boardOf({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart })}</div>;
+  return <div ref={board} className="lobby-board">{boardOf({ night: s, engine, name, present, linking, waited, choose, changing, onChanging, onFromStart })}</div>;
 }
 
-function boardOf({ night: s, engine, name, present, waited, choose, changing, onChanging, onFromStart }: MarqueeProps): ReactNode {
+function boardOf({ night: s, engine, name, present, linking, waited, choose, changing, onChanging, onFromStart }: MarqueeProps): ReactNode {
   if (s.stage === 'countdown' && s.movie) {
     return (
       <Board>
@@ -152,8 +154,8 @@ function boardOf({ night: s, engine, name, present, waited, choose, changing, on
   if (s.role === 'viewer' && s.seat === 'joiner' && !present) {
     return (
       <Board dim>
-        <Plain>{t('themOffline.title', { name })}</Plain>
-        <p className="marquee__text">{waited === null ? t('lobby.keepOpen', { name }) : t('themOffline.waited', { minutes: waited, name })}</p>
+        <Plain>{t(linking ? 'status.connecting' : 'themOffline.title', { name })}</Plain>
+        <p className="marquee__text">{linking ? t('lobby.linking', { name }) : waited === null ? t('lobby.keepOpen', { name }) : t('themOffline.waited', { minutes: waited, name })}</p>
       </Board>
     );
   }

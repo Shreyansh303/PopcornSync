@@ -49,6 +49,8 @@ export interface Signaling {
   wakeRelays?(): void;
   /** Milliseconds since a handshake with anyone last got a step further; null when there was none. Optional. */
   handshakeAgeMs?(): number | null;
+  /** Someone's part of a handshake came, and not one a relay sent again: they are there, whether or not a link comes of it. Optional. */
+  onHeard?(fn: () => void): void;
   leave(): Promise<void>;
 }
 

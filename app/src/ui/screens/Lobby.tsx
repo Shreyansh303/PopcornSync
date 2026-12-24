@@ -118,10 +118,14 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const name = session.peerName || record.them;
   const present = session.present;
   const full = session.phase === 'room-full';
-  const waited = useLongWait(!maker && !present && !full && session.phase !== 'idle', session.aloneSince);
+  // They are online, and the two laptops are looking for a way to each other.
+  const near = !present && !session.door && (session.phase === 'waiting' || session.phase === 'connecting') ? session.near ?? 'no' : 'no';
+  const linking = near !== 'no' || (!present && !session.door && session.phase === 'connecting');
+  const waited = useLongWait(!maker && !present && !full && !linking && session.phase !== 'idle', session.aloneSince);
   // Between two attempts the room says "waiting" for a moment: that is still the same struggle.
   const seen = useHeld(!present && session.phase === 'connecting' && !session.door, NO_ROUTE_AFTER_MS);
-  const noRoute = useAfter(!present && seen && !session.door, NO_ROUTE_AFTER_MS);
+  const long = useAfter(!present && seen && !session.door, NO_ROUTE_AFTER_MS);
+  const noRoute = long || near === 'blocked';
   const offline = !online && !present;
   // A link being repaired is not someone who isn't online.
   const here = present || session.phase === 'reconnecting';
@@ -168,7 +172,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
     : present && session.relay ? [level, t('status.relay')]
     : present ? [level, t('status.connected', { name })]
     : session.door?.side === 'in' ? ['away', t('status.atDoor', { name: session.door.name || name })]
-    : session.phase === 'connecting' ? ['busy', t('status.connecting', { name })]
+    : linking ? ['busy', t('status.connecting', { name })]
     : session.phase === 'reconnecting' ? ['busy', t('status.reconnecting', { name })]
     : ['away', t(maker ? 'status.away' : 'status.offlineThem', { name })];
   const tip = session.relay ? t('status.relayTip')
@@ -190,7 +194,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
       ) : offline && s.stage === 'lobby' ? (
         <Offline name={name} onRetry={onRetry} />
       ) : noRoute && s.stage === 'lobby' ? (
-        <NoRoute name={name} onRetry={onRetry} onChat={() => setChatOpen(true)} />
+        <NoRoute name={name} onRetry={onRetry} />
       ) : (
         <main className="screen__main lobby">
           {full && <div className="banner lobby-width" role="alert"><Icon name="warning" /><p className="banner__text">{t('lobby.roomFull')}</p></div>}
@@ -200,7 +204,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
           )}
           {!micLater && <Mic mic={s.mic} name={name} onAllow={() => night?.askMic()} onLater={() => setMicLater(true)} />}
           {waited !== null && <OldLink name={name} current={record.key} onNewLink={onNewLink} />}
-          <Marquee night={s} engine={night} name={name} present={here} waited={waited} choose={choose}
+          <Marquee night={s} engine={night} name={name} present={here} linking={linking} waited={waited} choose={choose}
             changing={changing && !over} onChanging={setChanging} onFromStart={() => start(night, true)} />
           {s.role === 'host' && s.movie && s.canPlay.them === false && (
             <section className="check-card lobby-width" role="alert">
@@ -374,7 +378,7 @@ function Offline({ name, onRetry }: { name: string; onRetry: () => void }) {
 }
 
 /** C9. */
-function NoRoute({ name, onRetry, onChat }: { name: string; onRetry: () => void; onChat: () => void }) {
+function NoRoute({ name, onRetry }: { name: string; onRetry: () => void }) {
   return (
     <main className="screen__main screen__main--middle">
       <section className="ticket ticket--wide" aria-labelledby="lobby-h">
@@ -385,7 +389,6 @@ function NoRoute({ name, onRetry, onChat }: { name: string; onRetry: () => void;
           <ol className="ticket__list ticket__list--steps"><li>{t('noroute.tip1')}</li><li>{t('noroute.tip2')}</li><li>{t('noroute.tip3')}</li></ol>
           <div className="actions">
             <button type="button" className="btn btn--ink" onClick={onRetry}><Icon name="refresh" /><Big>{t('noroute.retry')}</Big></button>
-            <button type="button" className="btn btn--ink-outline" onClick={onChat}>{t('noroute.chat')}</button>
           </div>
         </div>
         <aside className="ticket__stub" aria-label={t('noroute.stubTitle')}>

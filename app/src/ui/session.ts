@@ -4,7 +4,7 @@
 import { withChat } from '../chat/index.ts';
 import { withReactions } from '../chat/reactions.ts';
 import type { LaptopKey } from '../net/laptop.ts';
-import { joinRoom, type DoorView, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
+import { joinRoom, type DoorView, type Near, type Room, type RoomOptions, type RoomPhase } from '../net/room.ts';
 import { withSubs } from '../subs/index.ts';
 import { withVoice } from '../voice/index.ts';
 import { WATCH_EXTENSIONS } from '../watch/index.ts';
@@ -32,6 +32,8 @@ export interface SessionState {
   peerName: string;
   /** Linked to them right now. */
   present: boolean;
+  /** Not linked, but online: see Near. */
+  near?: Near;
   /** Linked through a relay ("the long way round"). */
   relay?: boolean;
   /** When this side was last with someone, or joined (Date.now()). */
@@ -193,10 +195,11 @@ export class RoomSession {
       const peerName = cleanText(room.stats().peer?.name, MAX_NAME) || this.state.peerName;
       const aloneSince = this.state.present && !present ? Date.now() : this.state.aloneSince;
       const relay = present && Boolean(room.stats().connection?.relayed);
-      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince, relay, door: room.door, oldPage: this.state.oldPage && !present });
+      this.set({ ...this.state, phase: room.phase, present, peerName, aloneSince, relay, near: room.near, door: room.door, oldPage: this.state.oldPage && !present });
     };
     const offs = [
       room.events.on('status', update),
+      room.events.on('near', update),
       room.events.on('peer-connected', update),
       room.events.on('peer-left', update),
       room.events.on('door', update),

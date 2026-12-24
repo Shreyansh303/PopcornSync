@@ -126,6 +126,10 @@ export interface RoomTiming {
   /** After a page's bye (closed or reloading), wait this long for them before 'peer-left' (reason 'bye'). */
   pageGoneMs: number;
   statsIntervalMs: number;
+  /** Someone heard counts as there for this long: a handshake that fails (25 s), the longest pause, and the next one. */
+  nearMs: number;
+  /** For this long after a link ended, what is heard may be old. */
+  echoMs: number;
 }
 
 const PEER_LEFT = 'peer left the room';
@@ -154,6 +158,8 @@ export const DEFAULT_TIMING: RoomTiming = {
   giveUpMs: 60_000,
   pageGoneMs: 10_000,
   statsIntervalMs: 2000,
+  nearMs: 80_000,
+  echoMs: 65_000,
 };
 
 export interface RoomOptions {
@@ -186,8 +192,16 @@ export interface PeerSummary { name: string; role: Role }
 export interface RequestRef { id: number; link: number }
 export type RoomRequest = LinkEvents['request'] & { link: number };
 
+/**
+ * Someone without a link. 'there': their part of a handshake came, so they are online. 'blocked': it came
+ * again after one that led nowhere, so the two networks don't let the laptops reach each other.
+ */
+export type Near = 'no' | 'there' | 'blocked';
+
 export interface RoomEvents {
   status: RoomPhase;
+  /** `near` changed. */
+  near: Near;
   /** Signaling found someone; the link to them is being set up. */
   'peer-arrived': { peerId: string };
   'peer-connected': PeerSummary & { restored: boolean };
@@ -285,6 +299,12 @@ export class Room {
   private attempt = 0;
   private failures = 0;
   private sawPeerThisAttempt = false;
+  near: Near = 'no';
+  /** When someone's part of a handshake last came, and when one last led nowhere. */
+  private heardAt = 0;
+  private deadEndAt = -Infinity;
+  /** When the last link ended. */
+  private unlinkedAt = -Infinity;
   private readonly entries = new Map<string, Entry>();
   private main: Entry | null = null;
   /** The seat: who this side is paired with, or waiting for after a drop (while lostAt is set). */
@@ -685,6 +705,7 @@ export class Room {
     sig.onPeerJoin((peerId) => this.signaling === sig && this.onPeerJoin(sig, peerId));
     sig.onPeerLeave((peerId) => this.signaling === sig && this.onPeerLeave(peerId));
     sig.onError((e) => this.signaling === sig && this.onSignalingError(e));
+    sig.onHeard?.(() => this.onHeard()); // also from one being left: they are there all the same
     if (this.phase === 'connecting' || this.phase === 'reconnecting') this.connectDeadline = this.clock.now() + this.timing.connectTimeoutMs;
   }
 
@@ -827,6 +848,7 @@ export class Room {
     if (main && main.link.linked && now - main.link.lastHeardAt > this.timing.deadSilenceMs) {
       main.link.close(`no message for ${Math.round(this.timing.deadSilenceMs / 1000)} s`);
     }
+    if (this.near !== 'no' && now - this.heardAt >= this.timing.nearMs) this.setNear('no');
     if (this.atDoor() && this.connectDeadline !== null) this.connectDeadline = now + this.timing.connectTimeoutMs;
     if (!this.main && this.connectDeadline !== null && now >= this.connectDeadline) {
       this.connectDeadline = null;
@@ -861,6 +883,7 @@ export class Room {
 
   private onPeerJoin(sig: Signaling, peerId: string): void {
     if (this.over) return;
+    this.setNear('no'); // from here on the phase says it
     this.logEvent('peer-arrived', { peerId });
     this.events.emit('peer-arrived', { peerId });
     this.sawPeerThisAttempt = true;
@@ -1113,6 +1136,7 @@ export class Room {
     if (entry.at !== null) this.events.emit('door', undefined);
     if (entry !== this.main) return;
     this.main = null;
+    this.unlinkedAt = this.clock.now();
     this.setPair(null);
     if (this.over) return;
     const peer = entry.link.peer!;
@@ -1241,10 +1265,28 @@ export class Room {
     this.entries.get(peerId)?.link.close(PEER_LEFT);
   }
 
+  private onHeard(): void {
+    if (this.main) return; // it is their voice, or a third person
+    const now = this.clock.now();
+    // Who just left may still be heard: a relay keeps what they said for a minute. Who comes back is linked long before.
+    if (this.over || now - this.unlinkedAt < this.timing.echoMs) return;
+    this.heardAt = now;
+    this.setNear(this.near === 'blocked' || now - this.deadEndAt < this.timing.nearMs ? 'blocked' : 'there');
+  }
+
+  private setNear(near: Near): void {
+    if (near === 'no') this.deadEndAt = -Infinity;
+    if (this.near === near) return;
+    this.near = near;
+    this.logEvent('near', { state: near });
+    this.events.emit('near', near);
+  }
+
   private onSignalingError(e: SignalingError): void {
     this.logEvent('signaling-error', { code: e.code, message: e.message, peerId: e.peerId ?? null });
     if (e.code === 'peer-connect-failed' || e.code === 'handshake-failed') {
       this.sawPeerThisAttempt = true;
+      if (this.clock.now() - this.unlinkedAt >= this.timing.echoMs) this.deadEndAt = this.clock.now();
       if (!this.main) {
         if (this.phase === 'waiting') this.setPhase('connecting');
         const at = this.clock.now() + this.timing.connectFailedGraceMs;
