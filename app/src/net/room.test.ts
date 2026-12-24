@@ -767,6 +767,38 @@ describe('Room: someone who is there but cannot be reached', () => {
     expect(later.ann.near).toBe('there');
   });
 
+  it('does not start again itself when it hears them start again', async () => {
+    const { t, ann, hear, fail } = await alone();
+    const tries: number[] = [];
+    const from = t.clock.now();
+    ann.events.on('retrying', () => tries.push(t.clock.now() - from));
+    const attempts = () => ann.stats().attempt;
+    const first = attempts();
+    hear();
+    fail();
+    await t.clock.until(() => tries.length === 1, 10_000);
+    hear();
+    await t.clock.run(15_000, 50);
+    expect(attempts()).toBe(first); // held
+    await t.clock.run(10_000, 50);
+    expect(attempts()).toBe(first + 1); // nothing came of theirs either
+  });
+
+  it('tries again at once when asked, and says they are there meanwhile', async () => {
+    const { t, ann, hear, fail } = await alone();
+    hear();
+    fail();
+    hear();
+    const first = ann.stats().attempt;
+    expect(ann.tryAgain()).toBe(true);
+    expect([ann.near, ann.phase]).toEqual(['there', 'waiting']);
+    await t.clock.run(500);
+    expect(ann.stats().attempt).toBe(first + 1);
+    const bo = t.join('Bo', 'viewer');
+    expect(await t.clock.until(() => ann.linked && bo.linked, 10_000)).toBe(true);
+    expect(ann.tryAgain()).toBe(false);
+  });
+
   it('is no longer said once they are linked, and not of what comes while they are', async () => {
     const { t, ann, near, hear, fail } = await alone();
     hear();

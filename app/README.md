@@ -246,7 +246,7 @@ Each chat message now also carries tonight's movie title, for the history's day 
 - `node scripts/rejoin-check.mjs [viewer|host|both]` (port 4219): back in the movie after a reload, how long each step takes, mute and deafen kept. A minute; `TIMES=3` repeats it.
 - `node scripts/leftovers-check.mjs` (port 4221): what a killed Chrome leaves goes without the site being opened. 6 to 7 minutes.
 - `node scripts/panels-check.mjs` (port 4207): chat history and settings, by keyboard, no movie, under a minute; `SHOTS=<folder>` takes pictures instead.
-- `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures.
+- `node scripts/player-check.mjs` (port 4205): the watching screen with night-check's stand-in players, a little over two minutes (one part waits out the 60 s of a silent drop); `keyboard`, `zones` or `drops` runs one part, `SHOTS=<folder>` also takes pictures. Run it by itself: beside two others it uses up 16 GB of memory, and then those fail.
 - `node scripts/ending-check.mjs` (port 4209): the end screens, a full disk (the browser's storage allowance is taken away), hidden tab, battery, a thrown error on one laptop, and the copied details searched for secrets; night-check's stand-in movie, under a minute. `end`, `disk` or `trouble` runs one part, `SHOTS=<folder>` also takes pictures.
 - `node scripts/night-check.mjs` (port 4203): the movie night, no movie, about a minute. The files are tiny synthetic MKVs and the players stand-ins (`night/standin.ts`, which works only on a local server when the page's script asks for it).
 - `MOVIE_PATH=... node scripts/night-movie.mjs [maker|joiner]`: a real movie, two muted windows, about two minutes: the gap and dropped frames with the controls shown, hidden and with the bare picture. With `line`: `SECONDS` of it over a pretend line (`LINE`, from `scripts/net-emu.mjs`: `5g`, `hotspot`, `wifi`, ...), with every stop, what is loaded ahead and how voice does. With `skip`: big jumps while playing, then `ROUNDS` bursts of random ones by both (`SEED`). With `jump`: a jump while paused. With `cut`: the line goes dead for each of `CUTS` seconds. `DIST=<folder>` runs another build, for before and after.
@@ -403,6 +403,12 @@ it has to be reloaded.
   `turned-away`). A `room-full` from someone other than the person this side is waiting for does not
   count. Known quirk: when hellos cross, the person turned away can show `peer-connected` for a moment
   before `room-full`.
+- **No way through**: `room.near` (event `near`) says what is known of the other side while there is no link. `there`:
+  a new part of their handshake came over the relays. `blocked`: a handshake led nowhere (trystero gives up after
+  23 s). `no`: neither for 80 s. What relays send again counts once, and for 65 s after a link ended nothing counts,
+  because relays keep a gone page's last words for a minute. Both sides fail at the same moment, so the viewer
+  starts again 2.5 s after the host, and not at all when it hears the host's new try by then (`retry-held` in the
+  log). `tryAgain()` starts over at once in the same room, so a movie already chosen stays chosen.
 - **Reconnect**: when the link drops without a `bye` (channels close, the connection fails, or 20 s of
   silence), the room emits `link-lost`, rejoins signaling after about 2 s if nothing else is connecting,
   and keeps retrying. Each link has fresh session ids, so frames of the old link cannot mix in. Outstanding

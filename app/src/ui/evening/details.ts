@@ -80,7 +80,7 @@ const CHAT: Rule = { sent: 'num', acked: 'num', resent: 'num', duplicates: 'num'
 const LOG_TYPES = [
   'attempt', 'channel-error', 'door-answer', 'door-answered', 'door-failed', 'door-said', 'door-visitor', 'connection-kind', 'connection-state', 'control-dropped', 'control-send-error', 'control-too-long', 'elsewhere',
   'error', 'gave-way', 'hello-slow', 'joined', 'left', 'link-closed', 'link-lost', 'listener-error', 'near', 'peer-arrived', 'peer-connected',
-  'peer-error', 'peer-left', 'peer-left-signaling', 'relay-list', 'relay-wake', 'relays', 'relays-back', 'relays-ignored', 'retrying',
+  'peer-error', 'peer-left', 'peer-left-signaling', 'relay-list', 'relay-wake', 'relays', 'relays-back', 'relays-ignored', 'retry-held', 'retrying',
   'room-full', 'room-full-retry', 'seat-kept', 'send-error', 'signaling-error', 'status', 'taken-over', 'use-this-tab', 'version-mismatch',
   'voice-attach', 'voice-deaf', 'voice-error', 'voice-mic', 'voice-mute', 'voice-priority', 'voice-remote', 'voice-send',
 ];

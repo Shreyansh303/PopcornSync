@@ -23,8 +23,6 @@ import { TopBar, pressMic, type Line } from './TopBar.tsx';
 
 /** Alone this long, the one who came by a link is told the link may be old (F5). */
 export const OLD_LINK_AFTER_MS = 10 * 60_000;
-/** Seen but not linked this long (a first attempt may fail; a second follows after 20 s): C9. */
-export const NO_ROUTE_AFTER_MS = 30_000;
 
 /** What T22 and T23 open from the lobby's keys. */
 export type PanelName = 'settings' | 'history' | 'shortcuts';
@@ -55,28 +53,6 @@ function useLongWait(alone: boolean, since: number): number | null {
   return alone && now - since >= OLD_LINK_AFTER_MS ? Math.floor((now - since) / 60_000) : null;
 }
 
-/** True once `on` has held for `ms`. */
-function useAfter(on: boolean, ms: number): boolean {
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (!on) return setDone(false);
-    const timer = window.setTimeout(() => setDone(true), ms);
-    return () => window.clearTimeout(timer);
-  }, [on, ms]);
-  return on && done;
-}
-
-/** True from the moment `on` is, until it has been off for `ms`. */
-function useHeld(on: boolean, ms: number): boolean {
-  const [held, setHeld] = useState(on);
-  useEffect(() => {
-    if (on) return setHeld(true);
-    const timer = window.setTimeout(() => setHeld(false), ms);
-    return () => window.clearTimeout(timer);
-  }, [on, ms]);
-  return on || held;
-}
-
 export interface LobbyProps {
   record: RoomRecord;
   session: SessionState;
@@ -86,7 +62,7 @@ export interface LobbyProps {
   onNewLink: (link: InviteLink) => void;
   /** S, H and ?. */
   onPanel?: (panel: PanelName) => void;
-  /** Try again (C9, F3): leave and join. */
+  /** Try again (C9, F3, and at the door). */
   onRetry: () => void;
   /** This person's answer about someone at the door. */
   onDoor: (laptop: string, letIn: boolean) => void;
@@ -120,12 +96,9 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const full = session.phase === 'room-full';
   // They are online, and the two laptops are looking for a way to each other.
   const near = !present && !session.door && (session.phase === 'waiting' || session.phase === 'connecting') ? session.near ?? 'no' : 'no';
+  const blocked = near === 'blocked';
   const linking = near !== 'no' || (!present && !session.door && session.phase === 'connecting');
   const waited = useLongWait(!maker && !present && !full && !linking && session.phase !== 'idle', session.aloneSince);
-  // Between two attempts the room says "waiting" for a moment: that is still the same struggle.
-  const seen = useHeld(!present && session.phase === 'connecting' && !session.door, NO_ROUTE_AFTER_MS);
-  const long = useAfter(!present && seen && !session.door, NO_ROUTE_AFTER_MS);
-  const noRoute = long || near === 'blocked';
   const offline = !online && !present;
   // A link being repaired is not someone who isn't online.
   const here = present || session.phase === 'reconnecting';
@@ -167,7 +140,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
   const speed = s.speed.measured;
   const level = speed === null || s.speed.need === null ? 3 : speed >= 2 * s.speed.need ? 3 : s.speed.slow ? 1 : 2;
   const [mark, status]: [Line['mark'], string] = offline ? ['offline', t('status.offline')]
-    : noRoute ? ['offline', t('status.noRoute', { name })]
+    : blocked ? ['offline', t('status.noRoute', { name })]
     : present && s.speed.testing ? ['busy', t('status.testing')]
     : present && session.relay ? [level, t('status.relay')]
     : present ? [level, t('status.connected', { name })]
@@ -193,7 +166,7 @@ export function LobbyScreen(props: LobbyProps & { night: Night | null; snapshot:
         <SharingScreen night={night} snapshot={s} name={name || t('name.unknown')} />
       ) : offline && s.stage === 'lobby' ? (
         <Offline name={name} onRetry={onRetry} />
-      ) : noRoute && s.stage === 'lobby' ? (
+      ) : blocked && s.stage === 'lobby' ? (
         <NoRoute name={name} onRetry={onRetry} />
       ) : (
         <main className="screen__main lobby">
@@ -332,9 +305,16 @@ function Go({ night, snapshot: s, name, takeFocus }: { night: Night | null; snap
 
 /** The microphone: said before Chrome asks, on one line under the ticket, and never in the way. */
 function Mic({ mic, name, onAllow, onLater }: { mic: NightSnapshot['mic']; name: string; onAllow: () => void; onLater: () => void }) {
+  // Ready fills the screen, and then there is no address bar to speak of.
+  const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const update = () => setFull(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
   if (mic === null || mic === 'on') return null;
   const text = mic === 'idle' || mic === 'asking' ? t('mic.ask', { name })
-    : mic === 'blocked' ? t('mic.stepsLine')
+    : mic === 'blocked' ? t(full ? 'mic.stepsLineFull' : 'mic.stepsLine')
     : mic === 'no-device' || mic === 'lost' ? t('mic.none')
     : t('mic.failed');
   return (

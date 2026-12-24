@@ -123,8 +123,11 @@ async function screen() {
   const ask = () => panel(ann).getByRole('button', { name: 'Delete chat history', exact: true }).click();
   const all = await texts(ann);
   await ask();
+  const focus = () => ann.evaluate(() => document.activeElement?.textContent?.slice(0, 40));
+  check('the confirm step starts on "Keep them"', await until(async () => (await focus()) === 'Keep them', 3000), await focus());
   await ann.keyboard.press('Space');
-  check('Space in the confirm step presses "Keep them"', (await until(async () => (await dialog.count()) === 0, 2000)) && (await texts(ann)).length === all.length);
+  const kept = await until(async () => (await dialog.count()) === 0, 3000);
+  check('Space there keeps them', kept && (await texts(ann)).length === all.length, { kept, focus: await focus(), before: all.length, now: (await texts(ann)).length });
   await ask();
   await ann.keyboard.press('Tab');
   await ann.keyboard.press('Enter');

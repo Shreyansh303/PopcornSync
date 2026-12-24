@@ -263,11 +263,12 @@ function noWay() {
     }
   };
 }
-async function blocked() {
+async function blocked(film) {
   const w = world();
   const [ann, bo] = await Promise.all([w.laptop('Ann', noWay), w.laptop('Bo', noWay)]);
   const link = await w.make(ann);
   await ann.getByRole('button', { name: /to the lobby/i }).click();
+  await ann.locator('.movie-input').setInputFiles([film]);
   await w.join(bo, link);
   const story = async () => (await Promise.all([ann, bo].map((p) => p.evaluate(() => (window.popcornNight?.netLog?.() ?? [])
     .filter((e) => /near|status|attempt|retrying|signaling-error|relays$/.test(e.type)).map((e) => `${(e.at / 1000).toFixed(1)} ${e.type} ${e.data?.state ?? e.data?.phase ?? e.data?.open ?? ''}`).join(', '))))).join(' || ');
@@ -278,12 +279,17 @@ async function blocked() {
   const told = await Promise.all([ann, bo].map((p) => says(p, 'Your laptops can’t reach each other', 50_000)));
   check('and what to do within 45 s', told.every(Boolean) && Date.now() - began < 45_000, [told, Math.round((Date.now() - began) / 1000), told.every(Boolean) ? '' : await story()]);
   await pic(ann, 'noroute');
+  await pic(bo, 'noroute-bo');
   let gone = 0;
   const look = async () => { if (!(await text(ann)).includes('can’t reach each other')) gone++; };
   for (let i = 0; i < 15; i++) await look().then(() => sleep(1000));
   check('which stays while they try again', gone === 0, [gone, gone ? await story() : '']);
+  await button(ann, 'Try again').click();
+  check('Try again keeps the movie chosen before', (await says(ann, 'The Long Road', 3000)) && !(await text(ann)).includes('can’t reach each other'));
+  check('and tries', await says(ann, 'Connecting to Bo', 15_000));
   await Promise.all([ann, bo].map((p) => p.evaluate(() => { window.wayOpen = true; })));
   check('with a way through they find each other by themselves', (await says(ann, 'Bo is at the door', 75_000)) && (await letIn(ann).then(() => both(ann, bo))));
+  check('and the movie is there for both', await says(bo, 'The Long Road', 10_000));
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'door-check-'));
@@ -298,7 +304,7 @@ try {
   });
   const film = path.join(dir, 'The.Long.Road.2019.2160p.mkv');
   fs.writeFileSync(film, buildSyntheticMkv(6));
-  const all = { asked: () => asked(film), stranger, impostor, blocked };
+  const all = { asked: () => asked(film), stranger, impostor, blocked: () => blocked(film) };
   const parts = await Promise.allSettled((process.argv[2] ? [all[process.argv[2]]] : Object.values(all)).map((part) => part()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 3).join(' | '));
   check('no page errors', errors.length === 0, errors);

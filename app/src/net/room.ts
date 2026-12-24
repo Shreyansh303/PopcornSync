@@ -718,7 +718,10 @@ export class Room {
     if (this.recycleTimer !== null || this.over) return;
     this.failures++;
     const d = this.timing.retryDelaysMs;
-    const delay = delayMs ?? d[Math.min(this.failures - 1, d.length - 1)] ?? 1000;
+    // Both sides fail at the same moment. The viewer starts again a little later, and not at all if it hears
+    // the host's new try by then (onHeard): starting together, each would cut the other's handshake.
+    const later = this.role === 'viewer' && this.phase !== 'reconnecting' ? this.timing.returnStaggerMs : 0;
+    const delay = delayMs ?? (d[Math.min(this.failures - 1, d.length - 1)] ?? 1000) + later;
     this.connectDeadline = null;
     this.logEvent('retrying', { attempt: this.attempt + 1, reason, inMs: delay });
     this.events.emit('retrying', { attempt: this.attempt + 1, reason, inMs: delay });
@@ -728,6 +731,24 @@ export class Room {
       if (this.atDoor()) this.connectDeadline = this.clock.now() + this.timing.connectTimeoutMs;
       else void this.recycle();
     }, delay);
+  }
+
+  /** The person asks for another try now. False when there is nothing to try: linked, over, or in another tab. */
+  tryAgain(): boolean {
+    if (this.over || this.phase === 'elsewhere' || this.main) return false;
+    if (this.recycleTimer !== null) this.clock.clearTimeout(this.recycleTimer);
+    this.recycleTimer = null;
+    this.failures = 0;
+    this.connectDeadline = null;
+    this.logEvent('retrying', { attempt: this.attempt + 1, reason: 'asked', inMs: 0 });
+    this.deadEndAt = -Infinity;
+    if (this.near !== 'no') {
+      this.heardAt = this.clock.now(); // they were there a moment ago
+      this.setNear('there');
+    }
+    if (this.phase === 'connecting') this.setPhase('waiting');
+    void this.recycle();
+    return true;
   }
 
   private async recycle(): Promise<void> {
@@ -1271,6 +1292,14 @@ export class Room {
     // Who just left may still be heard: a relay keeps what they said for a minute. Who comes back is linked long before.
     if (this.over || now - this.unlinkedAt < this.timing.echoMs) return;
     this.heardAt = now;
+    if (this.recycleTimer !== null && this.phase !== 'reconnecting') {
+      // They have started again: their handshake counts, this side's own try would only cut it.
+      this.clock.clearTimeout(this.recycleTimer);
+      this.recycleTimer = null;
+      this.sawPeerThisAttempt = true;
+      this.connectDeadline = now + this.timing.connectTimeoutMs;
+      this.logEvent('retry-held');
+    }
     this.setNear(this.near === 'blocked' || now - this.deadEndAt < this.timing.nearMs ? 'blocked' : 'there');
   }
 

@@ -65,8 +65,8 @@ For someone with no room and no invite. Phones, tablets and narrow windows get f
 | front.laptopsBody | One each, Windows or Mac, with Chrome. It’s free, with no account. |
 | front.file | Bring the movie |
 | front.fileBody | As a file, like MKV, MP4 or AVI. Netflix and other streaming services block sharing. |
-| front.upload | Check your upload |
-| front.uploadBody | Whoever has the movie needs about 10 Mbps for 1080p, and 25 for 4K. |
+| front.upload | Check your internet |
+| front.uploadBody | Whoever has the movie needs an upload of about 10 Mbps for 1080p, and 25 for 4K. Some office and school networks block the direct link. |
 | front.private | Just the two of you |
 | front.privateBody | Movie, voice and chat go straight from one laptop to the other. Nobody comes in unless you let them. |
 | site.source | Source on GitHub |
@@ -531,6 +531,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | mic.steps | 1. Press F to leave full screen. 2. Click the icon at the left of the address bar. 3. Turn Microphone on, then come back here. |
 | mic.stepsWindowed | 1. Click the icon at the left of the address bar. 2. Turn Microphone on. |
 | mic.stepsLine | Click the icon at the left of the address bar, then turn Microphone on. |
+| mic.stepsLineFull | Press Esc to leave full screen, click the icon at the left of the address bar, then turn Microphone on. |
 | chat.open | Chat (T) |
 | chat.openOne | Chat, 1 new message (T) |
 | chat.openNew | Chat, {count} new messages (T) |

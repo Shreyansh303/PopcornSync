@@ -124,6 +124,13 @@ export class RoomSession {
     if (this.want && clean) this.enter({ ...this.want, name: clean });
   }
 
+  /** Tries the connection again. The room stays, and with it the movie chosen in it, unless it is over. */
+  tryAgain(): void {
+    if (this.joined?.room.tryAgain()) return;
+    const want = this.want;
+    if (want) void this.leave().then(() => this.enter(want));
+  }
+
   answerDoor(laptop: string, letIn: boolean): void {
     this.joined?.room.answerDoor(laptop, letIn);
   }

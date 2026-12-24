@@ -285,7 +285,7 @@ export function DesignedApp() {
       {screen === 'lobby' && (
         <NightScreen key={saved!.key} record={saved!} session={room.key === saved!.key ? room : { ...room, phase: 'idle', peerName: '', present: false }}
           night={room.key === saved!.key ? session.night() : null} onDoor={(who, letIn) => session.answerDoor(who, letIn)}
-          onRetry={() => { void session.leave().then(() => session.enter({ key: saved!.key, role: saved!.role, name: saved!.me, laptops: saved!.laptops })); }}
+          onRetry={() => session.tryAgain()}
           onLeave={() => { void session.leave(); leaveTabInside(); setInside(false); keep(); }}
           inviteLink={inviteLink} noVideo={saved!.role === 'joiner' && check?.video === false} onNewLink={setLink}
           rooms={rooms} linkOf={linkOf} onOpenRoom={openRoom} onRemoveRoom={remove}
