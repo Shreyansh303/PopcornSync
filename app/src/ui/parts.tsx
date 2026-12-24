@@ -29,6 +29,7 @@ export const SiteLinks = ({ source }: { source?: boolean }) => (
   <>
     {source && <a href={REPO} target="_blank" rel="noreferrer">{t('site.source')}</a>}
     <a href="privacy.html" target="_blank">{t('site.privacy')}</a>
+    <a href="credits.html" target="_blank">{t('site.credits')}</a>
     <a href={`${REPO}/issues/new?template=problem.yml`} target="_blank" rel="noreferrer">{t('site.report')}</a>
   </>
 );

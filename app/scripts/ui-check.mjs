@@ -586,6 +586,11 @@ async function front() {
 
   const [legal] = await Promise.all([calm.context().waitForEvent('page'), calm.getByRole('link', { name: 'Privacy' }).click()]);
   check('the privacy page opens beside it', await until(async () => (await legal.locator('h1').innerText()).toLowerCase() === 'privacy', 5000));
+  await legal.goto(`${base}credits.html`);
+  const [all] = await Promise.all([legal.waitForResponse((r) => r.url().endsWith('licences.txt')), legal.getByRole('link', { name: 'All licences' }).click()]);
+  const words = await all.text();
+  check('the credits lead to every licence', all.ok() && ['react 1', 'trystero 0', 'FFmpeg', 'x264', 'GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE'].every((w) => words.includes(w)), words.slice(0, 200));
+  await legal.goto(`${base}privacy.html`);
   check('and leads back', await legal.locator('.home a').click().then(() => shows(legal, 'movie night from two homes')));
   const card = await calm.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"]')].map((m) => [m.getAttribute('property'), m.content])));
   const picture = await fetch(`${base}${new URL(card['og:image']).pathname.slice(1)}`);

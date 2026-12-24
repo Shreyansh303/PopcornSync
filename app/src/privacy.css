@@ -1,4 +1,4 @@
-/* The privacy page (privacy.html): one column of text, on the design's colours and letters. */
+/* The pages of text (privacy.html, credits.html): one column of text, on the design's colours and letters. */
 @import '../../docs/design/tokens.css';
 
 body { margin: 0; background: var(--color-bg); color: var(--color-text-muted); font: 17px/1.6 var(--font-ui); }

@@ -7,8 +7,8 @@ around them, the viewer's playback (see [Viewer](#viewer)), and sync (see [Sync]
 players so the two watch together (see [Watching together](#watching-together)), and two-way voice
 beside the movie (see [Voice](#voice)).
 
-Vite + React + TypeScript (strict), plain CSS, no CDN: everything, including the ffmpeg.wasm core, is
-bundled into `dist/`.
+Vite + React + TypeScript (strict), plain CSS, no CDN: everything, including the page's two
+ffmpeg builds ([converter](converter/README.md)), is bundled into `dist/`.
 
 ## Run it
 
@@ -72,7 +72,7 @@ With `SUBS_PATH` set, or an `.srt` of the same name beside the movie, the same s
 - **Turned pictures**: a phone writes its film lying down and says how to turn it (in the MP4's track matrix). That goes into the stream header, so both players show it upright; sizes in the facts and the player are the upright ones.
 - **Sound**: AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, MP3, MP2, PCM, or none. The track marked as the default one, else the first, until another is chosen.
 - **Several sounds, subtitles inside** (`inside.ts`, `mkvText.ts`; the choosing is in `ui/night/engine.ts`): the laptop with the file lists them by language (then by their own name, then by channels). Another sound makes the movie anew with that track while the old one plays on; then both change over, at the same spot, in about 2 s. It is kept through a reload and with the place in the movie. Subtitles that are text (SRT, ASS, SSA, WebVTT, MP4's tx3g) are read out as an .srt and shared like any other file. An MKV's index lists every line, so that takes a moment; without one the whole file is gone through, only when asked. This person's language, or English, is used unasked, unless an .srt lies beside the movie. ASS keeps its words and italics, not its places and colours. Drawn subtitles (PGS, VobSub) can't be shown, and that is said. Not for films that are converted.
-- **Converting**: up to 4 ffmpeg workers (a third of the processor's threads) with the file mounted, each making one window; the next ones are begun while one is taken. The cut is made on the film's own clock after decoding, because ffmpeg's `-ss` moves an AVI's sound by up to 12 ms, differently each time. Measured in Node, one worker: 1.8 times the speed of the film for 720p Xvid, 1.25 for 1080p H.264, 0.8 for 1080p MPEG-2. A film that would convert at under 1.5 times its speed with all workers is refused (`fail.heavy`). WMV keeps time in whole milliseconds, so its sound may shift by up to 0.2 ms where two windows meet.
+- **Converting**, by the bigger of the two converters (`converter/film.wasm`), fetched only for these: up to 4 ffmpeg workers (a third of the processor's threads) with the file mounted, each making one window; the next ones are begun while one is taken. The cut is made on the film's own clock after decoding, because ffmpeg's `-ss` moves an AVI's sound by up to 12 ms, differently each time. Measured in Node, one worker: 1.8 times the speed of the film for 720p Xvid, 1.25 for 1080p H.264, 0.8 for 1080p MPEG-2. A film that would convert at under 1.5 times its speed with all workers is refused (`fail.heavy`). WMV keeps time in whole milliseconds, so its sound may shift by up to 0.2 ms where two windows meet.
 - `media/formats.test.ts` makes a small film of each kind and compares its sound with the film decoded in one go, also where windows meet. `scripts/formats-check.mjs` plays them in Chrome.
 
 ## The stream header and the order of calls
@@ -154,7 +154,7 @@ Known limits: the link with the key stays in Chrome's own history on the laptop 
 
 The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.
 
-Someone without a room gets the front page (`front/`), others their doors. `privacy.html` is a page of its own beside `index.html`, plain HTML and CSS: change it together with what the app stores or whom it talks to. `public/preview.png` is what a chat or a post shows for the link; the tags for it are in `index.html`, with the whole address of the live site.
+Someone without a room gets the front page (`front/`), others their doors. `privacy.html` is a page of its own beside `index.html`, plain HTML and CSS: change it together with what the app stores or whom it talks to. `credits.html` is another, with what the site is built with. `public/preview.png` is what a chat or a post shows for the link; the tags for it are in `index.html`, with the whole address of the live site.
 
 `npm run build`, then `node scripts/ui-check.mjs` (port 4195): headless Chrome, two profiles, no movie, under a minute. It uses the real signaling relays, and decides for itself what Chrome says about HEVC, so it also runs where headless Chrome can't decode it.
 
@@ -273,7 +273,7 @@ All but the last are headless, use the real signaling relays and decide for them
 | `media/tone.ts`, `plainVideo.ts`, `hdrPicture.ts` | HDR on an ordinary screen: the curve, the plain label, the canvas over the video. |
 | `media/planner.ts` | Keyframe-aligned windows (about 4 s) and the buffer ahead/behind math. Pure. |
 | `media/pipeline.ts` | DOM-free `openMovie` and `Remuxer`: windows in, fMP4 segments out. |
-| `media/recyclingEncoder.ts`, `ffmpegAudio.ts` | The ffmpeg.wasm audio encoder: one worker recycled every 60 runs, with watchdogs. |
+| `media/recyclingEncoder.ts`, `ffmpegAudio.ts` | The audio encoder (`converter/sound.wasm`): one worker recycled every 60 runs, with watchdogs. |
 | `media/keptFiles.ts` | The encoder's files, fetched from the site once and kept in memory, so that a movie goes on without the website (`scripts/site-gone-check.mjs`). |
 | `media/capabilities.ts` | `checkSupport(header)`: what the browser says it can decode (isTypeSupported, decodingInfo, display). Needs only a stream header. |
 | `media/windowSource.ts` | **Window source** (no DOM): `WindowSource.open(src, encoder)` gives `windows` (the window table), `header()` (the stream header, below) and `produce(n)` (window N, the same bytes whatever was produced before: a video segment starting with `moof` plus AAC chunks with append windows). Out-of-range indexes throw `WindowRangeError`. |
@@ -292,8 +292,9 @@ All but the last are headless, use the real signaling relays and decide for them
 | `views/` | `LocalMovieView` (the test view), `Diagnostics`, `NetDevPanel`, `StreamDevPanel`, `ViewerDevPanel` and `VoicePanel`. |
 | `test/` | Test helpers: real-file `NodeByteSource`, a synthetic MKV builder (any number of 4 s windows), a fake AAC encoder, `HeldSource` (reads that can be held or made to fail) and `memoryOpfs` (an in-memory OPFS that can run out of space or be cut mid-write). |
 
-`scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the same wasm
-core in Node for the real-file tests.
+`scripts/local-movie-plugin.mjs` is the `/__movie` hook; `scripts/ffmpeg-node.mjs` loads the page's
+converters in Node for the tests, and the whole `@ffmpeg/core` to make films with. `scripts/notices.mjs` puts the licences of
+everything shipped into `licences.txt` at each build.
 
 `src/subs/` is subtitles (see [Subtitles](#subtitles)).
 

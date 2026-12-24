@@ -53,7 +53,7 @@
 .fp .ph-notice dt { padding-bottom: 5px; font-size: 28px; }
 .fp .ph-notice dd { font-size: 17px; line-height: 1.5; }
 .fp .ph-last .btn--primary { width: auto; height: 66px; padding: 0 44px; font-size: 32px; }
-.fp .ph-foot { justify-content: flex-start; padding-block: 60px 34px; font-size: 15px; gap: 0 28px; }
+.fp .ph-foot { display: flex; justify-content: flex-start; padding-block: 60px 34px; font-size: 15px; gap: 0 28px; }
 .fp .ph-foot span { order: 0; flex: 1; padding: 13px 0; text-align: left; }
 
 /* Big screens: all of it bigger, like the other screens (ui.css). */

@@ -47,9 +47,10 @@ export const STRINGS = {
   'front.upload': 'Check your upload',
   'front.uploadBody': 'Whoever has the movie needs about 10 Mbps for 1080p, and 25 for 4K.',
   'front.private': 'Just the two of you',
-  'front.privateBody': 'Movie, voice and chat go straight from one laptop to the other. Only someone with your link can come in.',
+  'front.privateBody': 'Movie, voice and chat go straight from one laptop to the other. Nobody comes in unless you let them.',
   'site.source': 'Source on GitHub',
   'site.privacy': 'Privacy',
+  'site.credits': 'Credits',
   'site.report': 'Report a problem',
 
   // Invite and first open
