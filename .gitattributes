@@ -1,0 +1,4 @@
+# Kept byte for byte: copies of a release
+app/converter/*.js -text
+app/converter/*.wasm binary
+*.sh text eol=lf

@@ -1,0 +1,75 @@
+# Builds the page's converter (app/converter/build.sh) and puts it into a release, together with the exact
+# source it was made from. Runs only when it is asked to: with a push to the branch "converter", or by hand.
+# The files in app/converter are copies of that release's.
+name: Converter
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [converter]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE: converter-1
+  # emscripten/emsdk:3.1.40, the version ffmpeg.wasm uses
+  IMAGE: emscripten/emsdk@sha256:c1e807a6e03ac5bd5b37bae2ace3c46c08579e2ddeb951037a3b8dac7067f2cc
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [sound, film]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/repo" "$IMAGE" bash -c '
+            apt-get update -qq && apt-get install -yqq pkg-config > /dev/null
+            bash /repo/app/converter/build.sh ${{ matrix.variant }} /repo/out' 2>&1 | tee build.log || {
+            # Annotations can be read without signing in, logs can't.
+            echo "::error title=${{ matrix.variant }}::$(grep -v '^WARNING' build.log | tail -45 | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.variant }}
+          path: out
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          merge-multiple: true
+
+      - name: Put them into the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/converter/build.sh parts/
+          cd parts
+          sha256sum -- * | tee sha256.txt
+          cat > ../notes.md <<'END'
+          Not something to install. This is the part of PopcornSync that makes a movie's sound, and old kinds of films, playable in Chrome: FFmpeg 5.1.10 as WebAssembly.
+
+          - `sound.js`, `sound.wasm`: LGPL 2.1 or later.
+          - `film.js`, `film.wasm`: GPL 2 or later, because x264 is in it.
+          - `source-*.tar.gz` and `build.sh`: the complete source of both, and how they were built.
+          END
+          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease --title "Converter 1" --notes-file ../notes.md
+          gh release upload "$RELEASE" --clobber -- *
