@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The README's picture of how a movie travels. how-it-works.png is this page at 1080 x 760, twice as sharp. The letters
+     are big because a phone shows it at a third of its size. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>How a movie travels</title>
+<link rel="stylesheet" href="../design/tokens.css">
+<style>
+  body { margin: 0; width: 1080px; height: 760px; position: relative; background: #000; color: #fff; font: 33px/1.25 var(--font-ui); }
+  h2, b { font-family: var(--font-marquee); font-stretch: condensed; font-weight: 700; text-transform: uppercase; letter-spacing: var(--marquee-tracking); line-height: 1.05; margin: 0; }
+  section { position: absolute; top: 238px; width: 370px; height: 500px; box-sizing: border-box; padding: 34px 30px; border-radius: 6px; background: #fff; color: #2a0000; }
+  section h2 { color: #540000; font-size: 48px; min-height: 112px; }
+  section p { margin: 0; padding: 17px 0; border-top: 3px solid #540000; text-wrap: balance; }
+  .one { left: 20px; }
+  .two { right: 20px; }
+  .meet { position: absolute; left: 270px; top: 24px; width: 540px; box-sizing: border-box; padding: 24px 0 26px; border: 3px dashed #b9a6a6; border-radius: 6px; text-align: center; }
+  .meet b { display: block; font-size: 42px; margin-bottom: 6px; }
+  .way { position: absolute; left: 390px; width: 300px; text-align: center; }
+  .way b { font-size: 42px; }
+  svg { position: absolute; inset: 0; }
+</style>
+<div class="meet"><b>Public servers</b>only to find each other</div>
+<svg width="1080" height="760" fill="none" stroke="#b9a6a6" stroke-width="3">
+  <path d="M270 96H205V238M810 96H875V238" stroke-dasharray="10 9"/>
+  <path d="M390 392H650" stroke="#c4202a" stroke-width="22"/><path d="M642 358L690 392L642 426Z" fill="#c4202a" stroke="none"/>
+  <path d="M412 626H668" stroke="#fff" stroke-width="5"/><path d="M414 610L390 626L414 642ZM666 610L690 626L666 642Z" fill="#fff" stroke="none"/>
+</svg>
+<div class="way" style="top:308px"><b>The movie</b></div>
+<div class="way" style="top:430px">16 direct<br>connections</div>
+<div class="way" style="top:564px"><b>Voice, chat</b></div>
+<div class="way" style="top:644px">and who<br>pressed what</div>
+<section class="one"><h2>Laptop with the&nbsp;movie</h2><p>Reads the file 4&nbsp;seconds at a time</p><p>Leaves the picture as&nbsp;it&nbsp;is</p><p>Converts the sound</p></section>
+<section class="two"><h2>The other laptop</h2><p>Checks every piece</p><p>Keeps it on disk, minutes ahead</p><p>Plays it in step</p></section>

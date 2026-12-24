@@ -20,20 +20,7 @@ There is no account, no upload and nothing to install. The movie goes straight f
 
 ## How it works
 
-```mermaid
-flowchart LR
-  file[(Movie file)] --> read
-  subgraph host [Browser of the one with the movie]
-    read[Read 4 s at a time] --> remux[Repack the picture untouched,<br/>convert the sound]
-  end
-  remux == encrypted, over 16 direct connections ==> buffer
-  subgraph viewer [Browser of the other one]
-    buffer[Check, store on disk] --> play[Play]
-  end
-  host <-. voice, chat, sync .-> viewer
-  relays((Public Nostr relays)) -. only to find each other .- host
-  relays -. .- viewer
-```
+![The movie goes straight from the laptop that has it to the other one, over 16 connections. Voice, chat and who pressed what go both ways. Public servers only help the two find each other.](docs/pictures/how-it-works.png)
 
 Everything runs in the two browsers; the website itself is a handful of static files. Some of the more interesting parts:
 
