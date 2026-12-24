@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { chooseRelays, DEFAULT_RELAYS, parseRelayParam } from './relays.ts';
 
 describe('relay list', () => {
-  it('defaults to the fixed list without the unreachable relay', () => {
+  it('defaults to the fixed list, without the relays that failed', () => {
     const r = chooseRelays('');
     expect(r.source).toBe('default');
     expect(r.urls).toEqual([...DEFAULT_RELAYS]);
     expect(r.urls).not.toContain('wss://nostr.chaima.info');
+    expect(r.urls).not.toContain('wss://bucket.coracle.social');
+    expect(new Set(r.urls).size).toBeGreaterThanOrEqual(8);
   });
 
   it('takes a comma-separated ?relays= list', () => {

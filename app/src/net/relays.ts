@@ -1,15 +1,24 @@
-// Nostr relays used for signaling (carried over from the connection test). trystero would pick 5 of its
-// built-in list by a hash of the appId; one of those was unreachable when this list was made, and a dead
-// relay makes the browser log a WebSocket error on every reconnect attempt. So the app passes its own
-// list. Both sides must share at least one relay; `?relays=wss://a,wss://b` on the page URL replaces the
-// list (give both sides the same).
+// Nostr relays used for signaling. trystero would pick 5 of its built-in list by a hash of the appId, and some of
+// those are gone; a dead relay makes the browser log a WebSocket error on every reconnect attempt. So the app passes
+// its own list. Both sides must share at least one relay that works; `?relays=wss://a,wss://b` on the page URL
+// replaces the list (give both sides the same).
+//
+// Both use all of them at once. With a second list to fall back on, one side could move to it while the other, for
+// whom the first works, waits there.
+//
+// Chosen on 2026-12-24: each delivered every message of five joinings and of a burst of 100, and stayed connected
+// (bucket.coracle.social hung up in the burst: "rate-limited"). On six networks, so one outage takes a few at most.
+// Changing the list: keep some, so that a page still open with the old one meets a page with the new one.
 
 export const DEFAULT_RELAYS: readonly string[] = [
   'wss://relay.angor.io',
-  'wss://bucket.coracle.social',
   'wss://nostr.overmind.lol',
   'wss://relay.guggero.org',
   'wss://relay.primal.net',
+  'wss://relay.snort.social',
+  'wss://nostr.sathoarder.com',
+  'wss://nostrelay.circum.space',
+  'wss://relay.ditto.pub',
 ];
 
 const MAX_RELAYS = 10;
