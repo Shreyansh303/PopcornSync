@@ -83,6 +83,7 @@ cd "$WORK/ffmpeg"
 emconfigure ./configure "${COMMON[@]}" "${PARTS[@]}" || { tail -30 ffbuild/config.log; exit 1; }
 emmake make -j"$(nproc)"
 
+# The stack: every run leaves a little on it, and with Emscripten's 64 KB @ffmpeg/core breaks after 150 to 250 runs.
 # ffprobe is left out: the page never asks for it, and it needs more of the libraries.
 cp -r "$WORK/ffmpeg.wasm/src" wrap
 TOOLS=(cmdutils ffmpeg ffmpeg_filter ffmpeg_hw ffmpeg_mux ffmpeg_opt opt_common)
@@ -92,7 +93,7 @@ emcc -I. -Iwrap/fftools \
   -Llibavcodec -Llibavdevice -Llibavfilter -Llibavformat -Llibavutil -Llibswresample -Llibswscale \
   -Wno-deprecated-declarations $LDFLAGS \
   -sENVIRONMENT=worker -sWASM_BIGINT -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createFFmpegCore \
-  -sINITIAL_MEMORY=32MB -sALLOW_MEMORY_GROWTH \
+  -sINITIAL_MEMORY=32MB -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB \
   -sEXPORTED_FUNCTIONS=_ffmpeg,_abort,_malloc -sEXPORTED_RUNTIME_METHODS="$(node wrap/bind/ffmpeg/export-runtime.js)" \
   -lworkerfs.js --pre-js wrap/bind/ffmpeg/bind.js \
   "${SOURCES[@]}" "${LIBS[@]}" -o "$OUT/$VARIANT.js"
