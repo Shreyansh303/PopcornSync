@@ -1,69 +1,67 @@
-/* The front page: what someone sees who has no room yet (front/Front.tsx, mockup docs/design/mockups/front.html). */
-.fp { --side: clamp(20px, 4.4vw, 72px); width: min(1360px, 100%); margin: 0 auto; padding: 0 var(--side); box-sizing: border-box; }
-.fp :where(p, h1, h2, h3, ol, dl, dd, dt) { margin: 0; }
-.fp .topbar { padding: 28px 0 0; }
-.fp-big { text-wrap: balance; }
+/* The front page on a laptop: what someone sees who has no room yet (front/Front.tsx, mockup
+   docs/design/mockups/front-laptop-2.html). What comes under the door has its looks from phone.css. */
+.fp { --in: max(40px, 50% - 640px); background: #0b0708; }
 
-/* One movie on two laptops */
-.fp-hero { display: flex; flex-direction: column; min-height: min(100svh / var(--ui, 1) - 72px, 860px); box-sizing: border-box; padding-bottom: 28px; }
-.fp-pitch { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px 56px; padding: clamp(24px, 5.4vh, 60px) 0 clamp(22px, 4.6vh, 48px); }
-.fp-pitch h1 { font-size: clamp(46px, 7.1vw, 104px); }
-.fp-pitch__say { font-size: 18px; line-height: 1.5; color: var(--color-text-muted); max-width: 56ch; margin-top: 16px; }
-.fp-pitch__do { display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
-.fp-pitch__do .btn { height: 72px; padding: 0 36px; font-size: 32px; }
-.fp-pitch__do small { font-size: 14px; color: var(--color-text-subtle); }
-.fp-homes { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(18px, 3.4vw, 52px); }
-.fp-home { min-width: 0; }
-.fp-lap { position: relative; padding: 1.7% 1.7% 2%; background: #1a1a1a; border-radius: 12px 12px 0 0; }
-.fp-lap__base { height: 13px; margin: 0 -3%; border-radius: 2px 2px 10px 10px; background: linear-gradient(180deg, #3a3a3a, #161616); }
-.fp-pic { position: relative; aspect-ratio: 16 / 9.4; max-height: 52vh; width: 100%; overflow: hidden; background: #000; container-type: size; cursor: pointer; }
-.fp-pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.fp-pic__sub { position: absolute; left: 0; right: 0; bottom: calc((100cqh - 100cqw / 2.39) / 2 + 1cqh); text-align: center; font: 700 5.2cqh/1.2 var(--font-subtitle); text-shadow: var(--edge-subtitle); }
-.fp-pic__chat { position: absolute; right: 2.4cqw; bottom: 3.2cqh; font-size: max(11px, 3.5cqh); transition: opacity 400ms; }
-.fp-pic__chat b { color: var(--color-rose); }
-.fp-pic__note { position: absolute; left: 50%; top: 4cqh; transform: translateX(-50%); padding: .35em .9em; border-radius: 4px; background: var(--color-glass); font-size: max(12px, 4cqh); font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity 200ms; }
-.fp-pic__note[data-on] { opacity: 1; }
-.fp-pic__pop { position: absolute; font-size: 9cqh; pointer-events: none; animation: fp-pop 1500ms cubic-bezier(.2,.7,.3,1) forwards; }
-@keyframes fp-pop { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1); opacity: 0; } }
-.fp-desk { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
-.fp-desk__who { flex: none; min-width: 58px; padding: 7px 14px 6px; border-radius: 3px; background: #fff; color: #550000; font-size: 20px; text-align: center; }
-.fp-home:last-child .fp-desk__who { background: var(--color-rose); color: var(--color-burgundy-deep); }
-.fp-desk button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--color-line-strong); border-radius: 4px; background: none; color: #fff; font-size: 19px; font-family: var(--font-emoji); }
-.fp-desk button:hover { background: var(--color-surface-2); }
-.fp-desk svg { width: 20px; height: 20px; }
-.fp-desk input { flex: 1; min-width: 0; accent-color: #fff; height: 24px; }
-.fp-try { margin-top: 14px; text-align: center; font-size: 15px; color: var(--color-text-muted); }
+/* The window is the door. Behind it the room, with the sign and the words in it. */
+.fp-inside { position: relative; height: clamp(600px, 100svh / var(--ui, 1), 960px); overflow: hidden; perspective: 2400px; }
+.fp-inside > canvas { position: absolute; inset: 0; cursor: pointer; }
+.fp-inside .topbar { position: absolute; z-index: 5; inset: 0 0 auto; height: 76px; padding: 0 40px; pointer-events: none; }
+.fp-inside .topbar button { pointer-events: auto; text-shadow: 0 1px 8px #000; }
+.fp-sign { position: absolute; z-index: 4; left: 50%; top: 16px; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 530px); padding: 15px 30px 12px; border-radius: 4px; background: var(--color-burgundy); box-shadow: 0 0 0 2px #fff, 0 0 60px rgba(232,160,166,.5); pointer-events: none; }
+.fp h1 { font-size: min(4.6vw - 14px, 58px); }
+.fp-pitch { position: absolute; z-index: 2; left: 50%; bottom: 76px; transform: translateX(-50%); width: clamp(290px, 28vw, 520px); text-align: center; }
+.fp-pitch p { padding-bottom: 16px; font-size: clamp(17px, 1.4vw, 21px); line-height: 1.45; text-wrap: balance; text-shadow: 0 1px 10px #000; }
+.fp-pitch .btn--primary { width: 100%; max-width: 380px; height: 66px; padding: 0; font-size: 32px; }
+.fp-pitch small { display: block; padding-top: 11px; font-size: 15px; color: #d8d0c8; }
+.fp-plates { position: absolute; z-index: 2; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr; height: 54px; }
+.fp-plate { position: relative; display: flex; align-items: center; gap: 14px; padding: 0 40px; background: #fff; color: var(--color-ticket-ink); }
+.fp-plate + .fp-plate { flex-direction: row-reverse; background: var(--color-rose); color: var(--color-burgundy-deep); }
+.fp-plate > .mq { padding-top: 2px; font-size: 28px; }
+.fp-plate button { height: 38px; padding: 0 13px; border: 2px solid currentColor; border-radius: 4px; background: none; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.fp-plate button:hover { background: rgba(85,0,0,.1); }
+.fp-plate button:active { background: rgba(85,0,0,.2); }
+.fp-plate button:focus-visible { outline-color: currentColor; outline-offset: 2px; }
+.fp-plate em { font-style: normal; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.fp-plate .ph-chip { bottom: calc(100% + 16px); font-size: 17px; }
+.fp-leaf {
+  position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; width: 50%; transform-origin: left; pointer-events: none; background-color: #4a0000; box-shadow: inset 0 0 0 5px #2a0000; transition: transform 1300ms cubic-bezier(.5,.05,.15,1), visibility 0s 1300ms;
+  background-image: radial-gradient(circle, #1d0000 0 3.5px, transparent 4px), linear-gradient(135deg, transparent 49.3%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.7%), linear-gradient(45deg, transparent 49.3%, rgba(0,0,0,.38) 49.6% 50.4%, transparent 50.7%);
+  background-size: 56px 56px;
+}
+.fp-leaf + .fp-leaf { left: auto; right: 0; transform-origin: right; }
+.fp-leaf::before { content: ""; position: absolute; left: 50%; top: 24%; height: 38%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: #ffe9cf; box-shadow: 0 0 0 9px #b9a6a6, 0 0 0 13px #2a0000, 0 0 90px 20px rgba(255,226,196,.35); }
+.fp-leaf::after { content: ""; position: absolute; top: 46%; right: 26px; width: 26px; height: 30%; border-radius: 3px; background: #b9a6a6; }
+.fp-leaf + .fp-leaf::after { right: auto; left: 26px; }
+.fp-inside[data-open] .fp-leaf { transform: rotateY(-90deg); visibility: hidden; }
+.fp-inside[data-open] .fp-leaf + .fp-leaf { transform: rotateY(90deg); }
+/* A narrow one: the words fit between the chairs. */
+@media (max-width: 1220px) { .fp-pitch p { font-size: 15px; } .fp-pitch small { font-size: 14px; } }
+/* A short window: the words keep clear of the screen above them. */
+@media (max-height: 700px) { .fp-pitch { bottom: 68px; } .fp-pitch p { padding-bottom: 11px; } .fp-pitch .btn--primary { height: 58px; font-size: 28px; } .fp-pitch small { padding-top: 8px; font-size: 14px; } }
 
-/* What comes under the first screen */
-.fp-part { padding-top: clamp(72px, 11vh, 120px); }
-.fp-part > h2 { font-size: clamp(36px, 4.4vw, 60px); margin-bottom: 30px; }
-.fp-strip { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; color: var(--color-ticket-text); border-radius: 4px; }
-.fp-strip li { position: relative; padding: 34px 36px 36px; }
-.fp-strip li + li { border-left: 3px dashed #550000; }
-.fp-strip li + li::before, .fp-strip li + li::after { content: ""; position: absolute; left: -21px; width: 40px; height: 40px; border-radius: 50%; background: #000; }
-.fp-strip li + li::before { top: -20px; } .fp-strip li + li::after { bottom: -20px; }
-.fp-strip h3 { font-size: 34px; color: #550000; margin-bottom: 10px; }
-.fp-strip p { font-size: 16px; line-height: 1.5; }
-.fp-facts { display: grid; grid-template-columns: minmax(220px, 4fr) 7fr; gap: 0 48px; }
-.fp-facts > * { padding: 24px 0; border-top: 1px solid #2a2a2a; }
-.fp-facts dt { font-size: 30px; }
-.fp-facts dd { font-size: 17px; line-height: 1.55; color: var(--color-text-muted); max-width: 66ch; }
-.fp-foot { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; margin-top: 110px; padding: 26px 0 90px; border-top: 1px solid #2a2a2a; font-size: 14px; color: var(--color-text-subtle); }
-.fp-foot a { color: #fff; text-underline-offset: 4px; } .fp-foot span:first-child { flex: 1; min-width: 200px; }
+/* Under the door */
+.fp .ph-steps { padding-block: 72px 76px; background-size: 56px 56px; }
+.fp .ph-steps ol { grid-template-columns: repeat(3, 1fr); gap: 56px; }
+.fp .ph-steps li { grid-template-columns: 1fr; gap: 28px; justify-items: center; align-items: start; text-align: center; }
+.fp .ph-hole { width: 230px; height: 230px; border-width: 9px; box-shadow: 0 0 0 4px #1d0000, 0 0 60px rgba(255,226,196,.22); }
+.fp .ph-steps h3 { padding-bottom: 10px; font-size: 40px; }
+.fp .ph-steps p { font-size: 18px; line-height: 1.5; text-wrap: balance; }
+.fp .ph-notice { margin-block: 76px 60px; padding: 44px 48px 26px; }
+.fp .ph-notice h2 { padding-bottom: 24px; font-size: 52px; }
+.fp .ph-notice dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; }
+.fp .ph-notice dl > div { padding: 18px 0 24px; border-top-width: 3px; }
+.fp .ph-notice dt { padding-bottom: 5px; font-size: 28px; }
+.fp .ph-notice dd { font-size: 17px; line-height: 1.5; }
+.fp .ph-last .btn--primary { width: auto; height: 66px; padding: 0 44px; font-size: 32px; }
+.fp .ph-foot { justify-content: flex-start; padding-block: 60px 34px; font-size: 15px; gap: 0 28px; }
+.fp .ph-foot span { order: 0; flex: 1; padding: 13px 0; text-align: left; }
 
 /* Big screens: all of it bigger, like the other screens (ui.css). */
 @media (min-width: 2200px) and (min-height: 1150px) { .fp { --ui: 1.25; zoom: 1.25; } }
 @media (min-width: 3200px) and (min-height: 1700px) { .fp { --ui: 1.6; zoom: 1.6; } }
 
-/* A short window, like a laptop's with the browser's bars: the headline goes on one line, and the controls stay in sight. */
-@media (min-width: 761px) and (max-height: 800px) and (pointer: fine) {
-  .fp .topbar { padding-top: 18px; }
-  .fp-pitch { padding: 22px 0 20px; } .fp-pitch h1 { font-size: min(4.4vw, 62px); } .fp-pitch__say { margin-top: 8px; }
-  .fp-hero { min-height: calc(100svh - 58px); } .fp-hero { padding-bottom: 14px; }
-  .fp-pic { max-height: max(190px, 100svh - 392px); } .fp-desk, .fp-try { margin-top: 10px; }
-}
 .fp-top .btn { -webkit-tap-highlight-color: transparent; }
 /* A finger leaves no button lit up behind it. */
 @media (hover: none) { .fp-top .btn--primary:hover:not(:active) { background: #fff; color: var(--color-ticket-ink); } }
-@media (prefers-reduced-motion: reduce) { .fp-pic__pop { animation: none; display: none; } }
+@media (prefers-reduced-motion: reduce) { .fp-leaf { transition: none; } }
 .fp-address { user-select: all; font-size: 15px; overflow-wrap: anywhere; }

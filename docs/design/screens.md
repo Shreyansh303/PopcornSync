@@ -4,13 +4,13 @@ Every screen and state from the brief, with the mockup frame that shows it. Fram
 
 ## Screen inventory
 
-### 0. The front page (no room yet, no invite) — [front.html](mockups/front.html)
+### 0. The front page (no room yet, no invite) — [front-laptop-2.html](mockups/front-laptop-2.html), "door"
 
-What PopcornSync is, shown by its try-out: two laptops on one page that share one state. A pause, a jump or popcorn on one is on both, and the note names who did it from each side. The little movie is drawn from its time alone (`front/scene.ts`), so there is nothing to download; it stands still out of sight, and with reduced motion until someone presses play.
+The window is the door of the app's corridor. After 0.7 s it opens, once in a visit, on one room that is half yours (brick) and half your friend's (wood): the two of you from behind, one film across both. The headline is the lit sign over the door, and the words and the button stand between the two chairs. Each half has its name with a pause and a popcorn button: a pause on either is for both, and the words beside the name say who did it. What the two write in the chat stands over their chairs. The little movie is drawn from its time alone (`front/scene.ts`), so there is nothing to download; it stands still out of sight, and with reduced motion (the door is open then) until someone presses play. Under it the three steps in portholes, a white notice with what to bring, and the button again.
 
 - **Make a room** leads to the form (section 2), one step in the tab's history: Back returns here. In Safari and Firefox it leads to A4.
 - **Join with a link** opens the same dialog as on the doors (section 2b). Not in Safari and Firefox.
-- **A phone, a tablet or a narrow window** gets a layout of its own ([front-phone-2.html](mockups/front-phone-2.html), "door"): the corridor's door under a lit sign. It opens by itself after 0.9 s, or at a tap, on one room that is half yours and half your friend's, with one film across both. A tap on either half pauses it, and a chip says who did. One sentence and one button, all in the first view; under it the steps in portholes on the door's leather, a white notice with what to bring, and the button again. With reduced motion the door is open from the start. On a phone the button is "Share the link": the share menu, or else the clipboard, or else the address to read.
+- **A phone, a tablet or a window up to 1020 px wide** gets a layout of its own ([front-phone-2.html](mockups/front-phone-2.html), "door"): the corridor's door under a lit sign. It opens by itself after 0.7 s, or at a tap, on one room that is half yours and half your friend's, with one film across both. A tap on either half pauses it, and a chip says who did. One sentence and one button, all in the first view; under it the steps in portholes on the door's leather, a white notice with what to bring, and the button again. With reduced motion the door is open from the start. On a phone the button is "Share the link": the share menu, or else the clipboard, or else the address to read.
 - Whoever has a room never sees it: they start at their doors. Removing the last room leads here.
 - At the bottom, and under the doors: Privacy (`privacy.html`, which works without JavaScript) and Report a problem (GitHub's form), both in a new tab.
 

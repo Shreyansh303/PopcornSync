@@ -1,15 +1,17 @@
-/* The front page on phones and tablets, and in a narrow window (front/PhoneFront.tsx). */
+/* The front page on phones and tablets, and in a narrow window (front/PhoneFront.tsx). What comes under the door
+   (front/Below.tsx) is the laptop page's too: its sizes there are in front.css. */
 .ph { --in: max(18px, 50% - 300px); background: #0b0708; -webkit-tap-highlight-color: transparent; }
-.ph :where(p, h1, h2, h3, ol, dl, dd) { margin: 0; }
-.ph canvas { display: block; width: 100%; height: 100%; }
+.fp-top :where(p, h1, h2, h3, ol, dl, dd) { margin: 0; }
+.fp-top canvas { display: block; width: 100%; height: 100%; }
 
 /* The corridor: a lit sign, the door under it, and the light that falls out onto the floor */
 .ph-hall { display: flex; flex-direction: column; min-height: min(100svh, 860px); padding: 0 var(--in); overflow: clip; background: linear-gradient(#0b0708, #150b0c 70%, #0b0708); text-align: center; }
 .ph-brand { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 14px; font-size: 17px; }
 .ph-brand img { width: 26px; height: 26px; }
 .ph-sign { position: relative; z-index: 2; margin: 14px 2px 12px; padding: 15px 8px 13px; border-radius: 4px; background: var(--color-burgundy); box-shadow: 0 0 0 2px #fff, 0 0 44px rgba(232,160,166,.5); }
-.ph h1 { font-size: min(10.6vw, 68px); line-height: 1; white-space: nowrap; }
-.ph h1 span { display: block; width: max-content; margin: 0 auto; }
+.ph h1 { font-size: min(10.6vw, 68px); }
+.fp-top h1 { line-height: 1; white-space: nowrap; }
+.fp-top h1 span { display: block; width: max-content; margin: 0 auto; }
 .ph-door { position: relative; z-index: 1; flex: 1; min-height: 215px; border-radius: 4px 4px 0 0; background: #1f1a1a; perspective: max(900px, 210vw); }
 .ph-room { position: absolute; inset: 8px 8px 0; display: grid; grid-template-columns: 1fr 1fr; background: #000; }
 .ph-room canvas { position: absolute; inset: 0; }

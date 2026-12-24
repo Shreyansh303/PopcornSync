@@ -539,30 +539,30 @@ async function twoTabs() {
   check('the first tab lets go of a room that is no longer kept', await shows(one, 'open in another tab'));
 }
 
-/** The front page: its two laptops run as one, on a big screen and on a phone, and its ways out. */
+/** The front page: its door opens, both halves of the room run as one, on a laptop and on a phone, and its ways out. */
 async function front() {
   const browser = await chrome();
   const page = await open(await laptop(browser, 'Lea'));
   await shows(page, 'movie night from two homes');
-  const times = (p) => p.evaluate(() => [...document.querySelectorAll('.fp-desk input')].map((i) => Number(i.value)));
-  const notes = (p) => p.locator('.fp-pic__note').allInnerTexts();
-  const runs = async (p) => { const [a] = await times(p); await sleep(400); const b = await times(p); return b[0] !== a && b[0] === b[1]; };
-  check('the front page’s two screens run together', await until(() => runs(page), 5000));
-  await page.locator('[data-play]').nth(1).press('Enter');
-  // The notes first: they stay for 1.8 s, which a slow runner needs to see whether the film runs.
-  const told = await notes(page);
-  check('a pause on one pauses both, and each says who it was', same(told, ['Alex paused', 'You paused']) && !(await runs(page)), told);
-  await page.locator('.fp-pic').first().click();
-  check('a click on the other picture goes on, on both', await until(() => runs(page), 3000));
-  await page.locator('.fp-desk input').first().focus();
-  await page.keyboard.press('Home');
-  check('a jump on one is one on both', await until(async () => (await times(page)).every((s) => s < 3), 2000), await times(page));
-  await page.locator('[data-pop]').first().click();
-  check('popcorn lands on both', same(await page.evaluate(() => [...document.querySelectorAll('.fp-pic')].map((p) => p.querySelectorAll('.fp-pic__pop').length > 5)), [true, true]));
-  check('and is cleared away', await until(async () => (await page.locator('.fp-pic__pop').count()) === 0, 4000));
+  const roomPicture = (p) => p.evaluate(() => document.querySelector('.fp-inside > canvas, .ph-room canvas').toDataURL());
+  const moves = async (p) => { const a = await roomPicture(p); await sleep(400); return a !== await roomPicture(p); };
+  const isOpen = (p) => p.locator('.fp-inside[data-open], .ph-door[data-open]').count();
+  check('the front page’s door opens by itself', await until(async () => (await isOpen(page)) === 1, 3000));
+  check('the film runs behind it', await until(() => moves(page), 5000));
+  const plays = page.locator('.fp-plate [data-play]');
+  await plays.nth(1).press('Enter');
+  // The words first: they stay for 1.8 s, which a slow runner needs to see whether the film runs.
+  const told = await page.locator('.fp-plate em').allInnerTexts();
+  check('a pause on one side pauses both, and says who it was', same(told, ['', 'Alex paused']) && same(await plays.allInnerTexts(), ['Play on both', 'Play on both']) && !(await moves(page)), told);
+  const before = await roomPicture(page);
+  await page.locator('.fp-plate [data-pop]').first().click();
+  check('popcorn flies, also while it is paused', await until(async () => (await roomPicture(page)) !== before, 1500));
+  check('and is cleared away', await until(async () => (await roomPicture(page)) === before, 6000));
+  await page.locator('.fp-inside > canvas').click({ position: { x: 200, y: 300 } });
+  check('a click on the picture goes on', await until(() => moves(page), 3000));
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await sleep(300);
-  check('out of sight they stand still', !(await runs(page)));
+  check('out of sight it stands still', !(await moves(page)));
 
   await page.evaluate(() => scrollTo(0, 0));
   await page.locator('[data-make]').first().click();
@@ -580,7 +580,7 @@ async function front() {
 
   const calm = await open(await laptop(browser, 'Mo', { reducedMotion: 'reduce' }));
   await shows(calm, 'movie night from two homes');
-  check('with reduced motion they wait for a press', !(await runs(calm)) && (await calm.getByRole('button', { name: 'Play on both' }).count()) === 2);
+  check('with reduced motion the door is open and the film waits for a press', (await isOpen(calm)) === 1 && !(await moves(calm)) && (await calm.getByRole('button', { name: 'Play on both' }).count()) === 2);
 
   const [legal] = await Promise.all([calm.context().waitForEvent('page'), calm.getByRole('link', { name: 'Privacy' }).click()]);
   check('the privacy page opens beside it', await until(async () => (await legal.locator('h1').innerText()).toLowerCase() === 'privacy', 5000));
@@ -596,9 +596,7 @@ async function front() {
   await shows(p, 'movie night from two homes');
   const inSight = await p.evaluate(() => [...document.querySelectorAll('.ph-half, .ph-floor [data-send]')].map((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }));
   check('a phone shows the room behind the door and the button without scrolling', same(inSight, [true, true, true]), inSight);
-  check('the door opens by itself', await until(async () => (await p.locator('.ph-door[data-open]').count()) === 1, 3000));
-  const roomPicture = (q) => q.evaluate(() => document.querySelector('.ph-room canvas').toDataURL());
-  const moves = async (q) => { const a = await roomPicture(q); await sleep(400); return a !== await roomPicture(q); };
+  check('the door opens by itself', await until(async () => (await isOpen(p)) === 1, 3000));
   check('the film runs in the room', await moves(p));
   await p.locator('.ph-half button').nth(1).tap();
   const chips = await p.locator('.ph-chip').allInnerTexts();
@@ -629,7 +627,7 @@ async function front() {
 async function panels() {
   const browser = await chrome();
   const plain = await open(await laptop(browser, 'plain'), base);
-  check('the plain address shows the designed app', await until(async () => (await plain.locator('.fp-demo').count()) === 1));
+  check('the plain address shows the designed app', await until(async () => (await plain.locator('.fp-inside').count()) === 1));
   const page = await open(await laptop(browser, 'dev'), `${base}?dev=1`);
   check('?dev=1 shows the dev panels', await until(async () => (await page.locator('section.stream-dev').count()) === 1));
   check('without the designed stylesheet', (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-burgundy'))) === '');

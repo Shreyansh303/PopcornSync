@@ -2,14 +2,16 @@
 // what this is and helps to get its address to the laptop.
 import { useState, useSyncExternalStore } from 'react';
 import type { InviteLink } from '../link.ts';
-import { Big, Brand, SiteLinks } from '../parts.tsx';
+import { Big, Brand } from '../parts.tsx';
 import { JoinDialog } from '../screens/Home.tsx';
-import { t, type StringKey } from '../strings.ts';
-import { Demo } from './Demo.tsx';
+import { t } from '../strings.ts';
+import { Below, Foot, Headline } from './Below.tsx';
+import { WideDoor } from './Door.tsx';
 import { PhoneFront } from './PhoneFront.tsx';
 import './front.css';
 
-const NARROW = '(max-width: 760px)';
+/** Under this the sign has no room beside the brand. */
+const NARROW = '(max-width: 1020px)';
 const onNarrow = (changed: () => void) => {
   const query = matchMedia(NARROW);
   query.addEventListener('change', changed);
@@ -47,9 +49,6 @@ function SendButton() {
   );
 }
 
-const STEPS: readonly [StringKey, StringKey][] = [['front.step1', 'front.step1Body'], ['front.step2', 'front.step2Body'], ['front.step3', 'front.step3Body']];
-const FACTS = [['front.picture', 'front.pictureBody'], ['front.talk', 'front.talkBody'], ['front.private', 'front.privateBody'], ['front.need', 'front.needBody'], ['front.cant', 'front.cantBody']] as const;
-
 export function FrontPage({ phone, canJoin, onMake, onLink }: {
   phone: boolean;
   /** False in Safari and Firefox: a link has to be opened in Chrome. */
@@ -65,35 +64,15 @@ export function FrontPage({ phone, canJoin, onMake, onLink }: {
   if (phone || narrow) return <><PhoneFront go={go} note={phone ? 'front.freePhone' : 'front.free'} join={join} />{dialog}</>;
   return (
     <div className="fp-top fp">
-      <header className="topbar">
-        <Brand />
-        <span className="topbar__spacer" />
-        {join}
-      </header>
       <main>
-        <div className="fp-hero">
-          <div className="fp-pitch">
-            <div className="fp-pitch__words">
-              <h1 className="mq fp-big">{t('front.title')}</h1>
-              <p className="fp-pitch__say">{t('front.say')}</p>
-            </div>
-            <div className="fp-pitch__do">
-              {go}
-              <small>{t('front.free')}</small>
-            </div>
-          </div>
-          <Demo />
-        </div>
-        <section className="fp-part">
-          <h2 className="mq">{t('front.how')}</h2>
-          <ol className="fp-strip">{STEPS.map(([title, body]) => <li key={title}><h3 className="mq">{t(title)}</h3><p>{t(body)}</p></li>)}</ol>
-        </section>
-        <section className="fp-part">
-          <h2 className="mq">{t('front.know')}</h2>
-          <dl className="fp-facts">{FACTS.map(([title, body]) => [<dt key={title} className="mq">{t(title)}</dt>, <dd key={body}>{t(body)}</dd>])}</dl>
-        </section>
+        <WideDoor>
+          <header className="topbar"><Brand /><span className="topbar__spacer" />{join}</header>
+          <div className="fp-sign"><Headline lines={1} /></div>
+          <div className="fp-pitch"><p>{t('front.say')}</p>{go}<small>{t('front.free')}</small></div>
+        </WideDoor>
+        <Below go={go} />
       </main>
-      <footer className="fp-foot"><span>{t('brand.owner')}</span><SiteLinks source /></footer>
+      <Foot />
       {dialog}
     </div>
   );
