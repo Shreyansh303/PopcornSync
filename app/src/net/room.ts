@@ -40,7 +40,10 @@
 //   way: the other one waits 23 s for an answer to nobody. So a side whose person's page went away stays
 //   where it is, and from then on, while not linked, the two rejoin in turns: a page that came back
 //   returnMs after it opened, the one that stayed stayMs after the drop, then each every turnEveryMs.
-//   After a drop both noticed, the viewer takes the first turn and the host the second.
+//   After a drop both noticed, the viewer takes the first turn and the host the second. When both pages came
+//   back, the viewer goes returnStaggerMs after the host: at the same time, each would cut the other's
+//   handshake in every turn. A turn waits until the relays have been open for relinkMs, and
+//   for a handshake that got a step further within handshakeMs: on a slow laptop one takes some seconds.
 //   Outstanding requests of the
 //   old link fail with reason 'link-lost' and its partial windows are dropped; what the other side had
 //   asked of this side is void ('cancelled', all). Request ids never repeat within a room, and supply()
@@ -91,6 +94,10 @@ export interface RoomTiming {
   relinkMax: number;
   /** Not linked since a reload or a drop: the turns in which the two rejoin (see the header). */
   returnMs: number;
+  returnStaggerMs: number;
+  /** A turn waits this long for a handshake's next step, and at most handshakeMaxMs in all. */
+  handshakeMs: number;
+  handshakeMaxMs: number;
   stayMs: number;
   turnEveryMs: number;
   /** A link heard from within this long is alive (a newcomer with another client id is then a third person). */
@@ -120,6 +127,9 @@ export const DEFAULT_TIMING: RoomTiming = {
   relinkEveryMs: 4000,
   relinkMax: 3,
   returnMs: 4000,
+  returnStaggerMs: 2500,
+  handshakeMs: 3000,
+  handshakeMaxMs: 8000,
   stayMs: 9000,
   turnEveryMs: 10_000,
   aliveSilenceMs: 3500,
@@ -272,6 +282,8 @@ export class Room {
   /** After the relays came back: rejoin at this time if still not linked (see relinkMs). */
   private relinkAt: number | null = null;
   private relinks = 0;
+  /** A turn is waiting for a handshake since then. */
+  private relinkHeldAt: number | null = null;
   private relinkEvery = 0;
   private pair: PairInfo | null = null;
   private controlPriority: string | null = null;
@@ -553,7 +565,7 @@ export class Room {
       this.seatHeardAt = Infinity;
       this.giveUp = { afterMs: this.timing.giveUpMs, reason: 'lost' };
       this.logEvent('seat-kept', { role: seat.role });
-      this.takeTurns(this.timing.returnMs);
+      this.takeTurns(this.timing.returnMs + (this.role === 'viewer' ? this.timing.returnStaggerMs : 0));
     }
     this.setPhase('waiting');
     this.startAttempt();
@@ -630,6 +642,7 @@ export class Room {
     const now = this.clock.now();
     this.startRelayWatch(now);
     this.relinks = 0;
+    this.relinkHeldAt = null;
     this.relinkEvery = this.timing.turnEveryMs;
     this.relinkAt = now + firstMs;
   }
@@ -641,6 +654,7 @@ export class Room {
     this.relaysDown = false;
     this.relinkAt = null;
     this.relinks = 0;
+    this.relinkHeldAt = null;
   }
 
   private firstRelinkDelay(): number {
@@ -662,6 +676,7 @@ export class Room {
       if (r.open === 0) {
         // A fresh attempt's relays take a moment to open; only an older attempt's count as down.
         if (now - this.attemptAt >= 5000) this.relaysDown = true;
+        if (this.relinkAt !== null) this.relinkAt = Math.max(this.relinkAt, now + this.timing.relinkMs);
         const every = now - since < this.timing.giveUpMs ? this.timing.relayWakeMs : this.timing.relayWakeSlowMs;
         const offline = typeof navigator !== 'undefined' && navigator.onLine === false; // trystero waits for 'online' itself
         if (sig.wakeRelays && !offline && now - this.lastWakeAt >= every) {
@@ -686,8 +701,12 @@ export class Room {
     if (this.relinkAt !== null && now >= this.relinkAt) {
       if ([...this.entries.values()].some((e) => e.link.state === 'opening' && now - e.link.createdAt < 3000)) {
         this.relinkAt = now + 1000; // connected just now, and saying hello
+      } else if (this.handshaking(now)) {
+        this.relinkHeldAt ??= now;
+        this.relinkAt = now + 500;
       } else if (this.relinks < this.timing.relinkMax) {
         this.relinks++;
+        this.relinkHeldAt = null;
         this.relinkAt = now + this.relinkEvery;
         if (this.recycleTimer !== null) this.clock.clearTimeout(this.recycleTimer);
         this.recycleTimer = null;
@@ -695,6 +714,13 @@ export class Room {
       } else this.relinkAt = null;
     }
     this.relayTimer = this.clock.setTimeout(() => this.checkRelays(), this.timing.relayCheckMs);
+  }
+
+  /** A handshake is getting somewhere. The viewer waits longer for the next step, so that the two never give up together. */
+  private handshaking(now: number): boolean {
+    if (this.relinkHeldAt !== null && now - this.relinkHeldAt >= this.timing.handshakeMaxMs) return false;
+    const age = this.signaling?.handshakeAgeMs?.() ?? null;
+    return age !== null && age < this.timing.handshakeMs + (this.role === 'viewer' ? this.timing.returnStaggerMs : 0);
   }
 
   private onTick(): void {

@@ -5,7 +5,7 @@ import type { Role } from './protocol.ts';
 import type { WindowFailed, WindowReceived } from './reassembler.ts';
 import { joinRoom, type Room, type RoomEvents, type RoomRequest } from './room.ts';
 import type { Signaling, SignalingFactory } from './signaling.ts';
-import { FakeBrowser, type FakeTab } from './fakeTabs.ts';
+import { FakeBrowser, FakeStorage, type FakeTab } from './fakeTabs.ts';
 import type { Tabs } from './tabs.ts';
 
 const MiB = 1024 * 1024;
@@ -659,6 +659,64 @@ describe('Room: a reload', () => {
       const { ms } = await reload(who, loadMs, 1);
       expect(ms, `${who} ${loadMs}`).toBeLessThan(10_000);
     }
+  });
+});
+
+describe('Room: both pages reload', () => {
+  it('they rejoin at least 2 s apart, so neither cuts the other’s handshake in every turn', async () => {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 40 });
+    const browsers = [new FakeBrowser(t.clock), new FakeBrowser(t.clock)];
+    const tabs = browsers.map((b) => b.openTab());
+    const open = (i: number, tab: FakeTab) => t.join(i ? 'Bo' : 'Ann', i ? 'viewer' : 'host', PASS, 'movie-night', undefined, tab.tabs);
+    const old = tabs.map((tab, i) => open(i, tab));
+    expect(await t.clock.until(() => old.every((r) => r.linked), 10_000)).toBe(true);
+    t.hub.hangNextConnects = 1e9; // no handshake gets anywhere: only the turns are looked at
+    const at: { who: number; ms: number }[] = [];
+    const from = t.clock.now();
+    tabs.forEach((tab, i) => {
+      const storage = new FakeStorage(tab.storage.map); // as the old page leaves it: the seat is kept
+      t.vanish('', old[i]!);
+      tab.close();
+      open(i, browsers[i]!.openTab(storage)).events.on('retrying', ({ reason }) => reason === 'not linked yet' && at.push({ who: i, ms: t.clock.now() - from }));
+    });
+    await t.clock.run(30_000, 50);
+    expect(at.filter((x) => x.who === 0).length).toBeGreaterThan(1);
+    expect(at.filter((x) => x.who === 1).length).toBeGreaterThan(1);
+    for (let i = 1; i < at.length; i++) expect(at[i]!.ms - at[i - 1]!.ms, JSON.stringify(at)).toBeGreaterThan(2000);
+  });
+});
+
+describe('Room: a slow handshake', () => {
+  // The host's viewer is gone with a bye, so its first turn is due 9 s later. `age` says how long ago a handshake got further.
+  async function firstTurn(age: (sinceBye: number) => number | null) {
+    const t = setup({ bandwidthBytesPerSec: 20e6, latencyMs: 5 });
+    const host = t.join('Ann', 'host');
+    const viewer = t.join('Bo', 'viewer');
+    expect(await t.clock.until(() => host.linked && viewer.linked, 10_000)).toBe(true);
+    (viewer as unknown as { main: { link: { sendBye(page?: boolean): void } } }).main.link.sendBye(true);
+    await t.clock.run(100);
+    void viewer.leave();
+    const from = t.clock.now();
+    t.sigOf.get('Ann')!.handshakeAgeMs = () => age(t.clock.now() - from);
+    let at: number | null = null;
+    host.events.on('retrying', () => (at ??= t.clock.now() - from));
+    await t.clock.run(25_000, 50);
+    return at!;
+  }
+
+  it('is not cut off by a turn, and one that stops is given up soon', async () => {
+    const free = await firstTurn(() => null);
+    expect(free).toBeLessThan(9500);
+    // Its last step came 8.5 s after the bye.
+    const slow = await firstTurn((ms) => (ms < 8500 ? 0 : ms - 8500));
+    expect(slow).toBeGreaterThan(11_000);
+    expect(slow).toBeLessThan(12_500);
+  });
+
+  it('that never ends is given up too', async () => {
+    const ms = await firstTurn(() => 0);
+    expect(ms).toBeGreaterThan(15_000);
+    expect(ms).toBeLessThan(18_500);
   });
 });
 

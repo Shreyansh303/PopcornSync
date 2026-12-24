@@ -44,6 +44,8 @@ export interface Signaling {
    * grows to a minute while the network is gone). Optional.
    */
   wakeRelays?(): void;
+  /** Milliseconds since a handshake with anyone last got a step further; null when there was none. Optional. */
+  handshakeAgeMs?(): number | null;
   leave(): Promise<void>;
 }
 

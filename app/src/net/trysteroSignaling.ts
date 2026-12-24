@@ -12,11 +12,14 @@ import type { RoomError } from 'trystero';
 import type { StatsLike } from './candidates.ts';
 import { openLane } from './laneConn.ts';
 import { mediaOf } from './media.ts';
+import { patientConnection } from './patientConnection.ts';
 import { BULK_CHANNEL_ID, CONTROL_CHANNEL_ID } from './protocol.ts';
 import type { PeerChannels, Signaling, SignalingConfig, SignalingError } from './signaling.ts';
 
 export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
-  const room = joinRoom({ appId: cfg.appId, password: cfg.passphrase, identity: 'none', relayConfig: { urls: cfg.relayUrls } }, cfg.roomName);
+  let stepAt: number | null = null;
+  const Connection = patientConnection(RTCPeerConnection, () => (stepAt = performance.now()));
+  const room = joinRoom({ appId: cfg.appId, password: cfg.passphrase, identity: 'none', relayConfig: { urls: cfg.relayUrls }, rtcPolyfill: Connection }, cfg.roomName);
   const errorHandlers: ((e: SignalingError) => void)[] = [];
   room.onError((err: RoomError) => {
     const e: SignalingError = { code: err.code, message: err.message };
@@ -48,6 +51,7 @@ export function createTrysteroSignaling(cfg: SignalingConfig): Signaling {
       setRelayConnectivity('online');
       setRelayConnectivity('auto');
     },
+    handshakeAgeMs: () => (stepAt === null ? null : performance.now() - stepAt),
     leave: () => room.leave(),
   };
 }
