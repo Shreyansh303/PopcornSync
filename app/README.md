@@ -150,6 +150,8 @@ It goes as far as watching the movie together: making a room (B1, B2), the invit
 - **Which screen** (`screen.ts`) is a pure function of the browser, the saved room, the link in the address bar and the video check (the player's own rule, asked about a typical 4K HDR movie).
 - **Room session** (`session.ts`): one per page, outside React. The maker joins as host, the other as viewer, with every extension map. The movie night is made and disposed in its `attach`. A new name means joining again, since names travel in the hello.
 
+**Visit counts** (`ui/visits.ts`): Vercel Web Analytics, only at popcorn-sync.vercel.app, one page view per load. Its script reports the whole address, and an invite's has the room's key after the `#`, so `beforeSend` cuts everything after the page. Keep it that way: Vercel's own snippet, or `@vercel/analytics` without that, sends the key. It works once Web Analytics is enabled in the Vercel project; until then the script is a 404 and nothing is counted.
+
 Known limits: the link with the key stays in Chrome's own history on the laptop that opened it (a page can't remove a visit), and every site on the same `github.io` address shares localStorage.
 
 The invite never says the other person is here: asking would mean joining, which takes their seat and shows this person as arriving. So A1 and A2 are one screen that says what happens if they aren't here yet.

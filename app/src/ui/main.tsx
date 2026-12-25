@@ -9,9 +9,11 @@ import './evening/evening.css';
 import { DesignedApp, session } from './App.tsx';
 import { CrashGate } from './evening/CrashGate.tsx';
 import { listenForErrors } from './evening/errors.ts';
+import { countVisit } from './visits.ts';
 
 export function start(root: HTMLElement): void {
   listenForErrors();
+  countVisit();
   createRoot(root).render(
     <StrictMode>
       <CrashGate session={session}>
