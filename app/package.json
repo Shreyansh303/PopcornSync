@@ -2,7 +2,7 @@
   "name": "popcornsync-app",
   "private": true,
   "version": "0.0.0",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "author": "Shreyansh Jain",
   "type": "module",
   "scripts": {

@@ -65,6 +65,10 @@ Found a problem? [Report it](https://github.com/Shreyansh303/PopcornSync/issues/
 
 ## Licence
 
-© 2026 Shreyansh Jain. The code is under the [MIT licence](LICENSE).
+© 2026 Shreyansh Jain. The code is under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). You may use, change and share it. If you give a changed version to others, or let them use it over a network, as a website for example, you have to offer them its complete source code under the same licence.
+
+The name PopcornSync, its logo and its mascot are not part of that licence: a version of your own needs its own name and logo. For other terms, [open an issue](https://github.com/Shreyansh303/PopcornSync/issues).
+
+Versions up to 25 December 2026 (commit `1ba6c40`) were published under the MIT licence.
 
 The two FFmpeg builds in `app/converter` have licences of their own: LGPL 2.1 or later for `sound`, GPL 2 or later for `film`, which contains x264. Their [complete source](https://github.com/Shreyansh303/PopcornSync/releases/tag/converter-1) is in a release of this repository. The player experiment in `spikes` still uses [`@ffmpeg/core`](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v12.15) 0.12.10, which is under the GPL. Everything else the site is built with is on the [credits page](https://popcorn-sync.vercel.app/credits.html).

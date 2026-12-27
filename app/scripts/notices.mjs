@@ -18,7 +18,7 @@ function licenceOf(name) {
 
 export function licences() {
   const { packages } = JSON.parse(read('package-lock.json'));
-  const parts = [['PopcornSync', read('../LICENSE')]];
+  const parts = [['PopcornSync', `Copyright (C) 2026 Shreyansh Jain\nThe source code: https://github.com/Shreyansh303/PopcornSync\nUnder the GNU Affero General Public License, version 3 only. The name, the logo and the mascot are not part of it.\n\n${read('../LICENSE')}`]];
   for (const [at, p] of Object.entries(packages)) {
     if (!at || p.dev) continue;
     const name = at.slice(at.lastIndexOf('node_modules/') + 13);

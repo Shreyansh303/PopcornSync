@@ -595,7 +595,7 @@ async function front() {
   await legal.goto(`${base}credits.html`);
   const [all] = await Promise.all([legal.waitForResponse((r) => r.url().endsWith('licences.txt')), legal.getByRole('link', { name: 'All licences' }).click()]);
   const words = await all.text();
-  check('the credits lead to every licence', all.ok() && ['react 1', 'trystero 0', 'FFmpeg', 'x264', 'GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE'].every((w) => words.includes(w)), words.slice(0, 200));
+  check('the credits lead to every licence', all.ok() && ['react 1', 'trystero 0', 'FFmpeg', 'x264', 'GNU AFFERO GENERAL PUBLIC LICENSE', 'GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE'].every((w) => words.includes(w)), words.slice(0, 200));
   await legal.goto(`${base}privacy.html`);
   check('and leads back', await legal.locator('.home a').click().then(() => shows(legal, 'movie night from two homes')));
   const card = await calm.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"]')].map((m) => [m.getAttribute('property'), m.content])));
