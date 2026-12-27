@@ -505,6 +505,8 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | chat.label | Message to {name} |
 | chat.send | Send |
 | chat.emojis | Emojis |
+| chat.newest | Newest ↓ |
+| chat.new | {count} new ↓ |
 | chat.hint | Enter to send. Esc to close. The movie keeps playing. |
 | chat.typing | {name} is typing |
 | chat.notSent | Not sent. It goes when you’re connected again. |
@@ -590,7 +592,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | help.settings | Settings |
 | help.list | This list |
 | help.esc | Close whatever is open |
-| help.footer | Shortcuts pause while you’re typing a message. |
+| help.footer | While you write a message shortcuts pause, and ↑ ↓ or the mouse wheel scroll the chat. |
 
 ## Chat history
 

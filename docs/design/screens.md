@@ -172,6 +172,7 @@ a no it is dark, and one can knock again.
 - **Notes** (who did it, warnings) sit top-centre, 92 px from the top of the window. For wide films that's in the black bar; for 16:9 it's over the top of the picture, well away from subtitles.
 - **Chat** is plain lines without boxes, 40 px from the right edge: a small ticket in the person's colour, the name, the words. The picture never moves for it. A wide movie leaves a black bar under the picture, and the chat stands there, at the bottom right. The controls end before it, so it stays where it is when they come and go. In a window under 1160 px, and while the pointer is on the controls, the newest line stands in the free middle of their buttons instead. Writing a message does not bring the controls up. With no bar (a movie that fills the screen) it goes over the picture, above two lines of subtitles, with a dark edge round the letters. The box to write in closes by itself after 5 s without typing (20 s with a draft, which is kept). At most three messages, and only as many as fit; new ones push old ones up. The lobby and the end screen keep the filled tickets.
 - **Emojis by name** (`mockups/chat-emoji.html`, way A). From `:so` on, up to five of them stand on one line just over the chat box, the chosen one as a white ticket with its name. In the black bar the line takes the room of one message; in a bar too thin for that it stands beside the box; without a bar it is on the picture, over the box. Arrows choose, Tab or Enter picks, Esc sends it away. The same in the lobby and the history.
+- **Reading back** (`mockups/chat-scroll.html`, way B). With the chat box open, the wheel over the chat or ↑ and ↓ go through the older messages, one at a time. The chat opens to five lines, from the black bar up over a corner of the picture, on a dark ground (black, 78%), with a thin mark at the edge for how far back one is; the box stays where it is and the subtitles stand above it meanwhile. A new message moves nothing: "1 new ↓" in the box counts them. That button, sending, Esc or going down to the end lead back to the newest, and the chat has its usual size again. In a narrow window with the controls showing, the lines stand over the seek bar. Left alone, the box goes after 20 s instead of 5. With the box closed the wheel does nothing.
 - **State cards** (catching up, reconnecting, errors) sit centred at 42% of the picture height.
 - **Popovers** are never anchored to the control bar, because they would cover subtitles, except the globe's small card at the right end, and only while the pointer or the focus is on it. The subtitles' switch and timing become a mode of the control bar (D10). Microphone help opens under your own chip at the top (D12). The shortcut list sits in the upper part of the screen (D19).
 - **Panels** (chat history, settings) push the picture left and shrink it to fit, instead of covering it (E1 to E6). Subtitles scale with the picture, so they shrink with it.
@@ -193,12 +194,13 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 | C | Subtitles on or off | No |
 | [ / ] | Subtitles 0.1 s earlier or later | Yes |
 | T, Enter | Open the chat box | No |
+| ↑ / ↓ in the chat box, the wheel over the chat | Older and newer messages, one at a time | No |
 | 1 – 6 | React: 😂 😮 😱 😭 ❤️ 👏. They pop out of the bottom left corner like popcorn on both laptops and fall back in. The smiley in the controls has the same six. Holding a key gives more. Reduced motion: it just shows for 1.6 s. | Yes |
 | H | Chat history | No |
 | S | Settings | No |
 | F | Full screen on or off | No |
 | ? | Keyboard shortcuts | No |
-| Esc | Close whatever is open: chat box, popover, panel, shortcut list, in that order. Full screen stays; with nothing open, Esc leaves it. | No |
+| Esc | Close whatever is open: the emojis, the older messages (back to the newest), chat box, popover, panel, shortcut list, in that order. Full screen stays; with nothing open, Esc leaves it. | No |
 
 ### Shortcuts in the lobby
 

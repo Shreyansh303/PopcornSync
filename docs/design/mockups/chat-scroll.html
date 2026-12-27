@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrolling the chat over the movie: two ways</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 16px/1.4 system-ui, "Segoe UI", Arial, sans-serif; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  /* --bar: the black bar under the movie. A wide movie leaves 110 px on a 1080p laptop in full screen, more on a taller one. */
+  .stage { position: fixed; inset: 0; --bar: max(110px, calc((100vh - 100vw / 2.39) / 2)); --under: min(14px, calc(var(--bar) * .15)); --sub: calc(100vw * 9 / 16 * .0625); }
+  .stage.thin { --bar: 43px; }
+  .stage.full { --bar: 0px; }
+  .film { position: absolute; left: 0; right: 0; top: var(--bar); bottom: var(--bar); overflow: hidden; }
+  .film svg { width: 100%; height: 100%; display: block; }
+  .subtitle { position: absolute; left: 0; right: 0; bottom: calc(var(--bar) + 14px); padding: 0 5%; text-align: center; font: var(--sub)/1.08 Arial, sans-serif; paint-order: stroke fill; -webkit-text-stroke: .08em #000; text-shadow: .05em .05em 0 rgba(0,0,0,.5); pointer-events: none; }
+  .full .subtitle { bottom: 56px; }
+  /* While reading back over the movie the subtitles stand just above the chat, all of them, so that none jumps by itself. */
+  .over .subtitle { bottom: var(--clear); }
+
+  .ways { position: absolute; z-index: 5; top: 10px; left: 24px; right: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .ways div { display: flex; }
+  .ways button { padding: 6px 13px; border: 1px solid #767676; background: #000; cursor: pointer; margin-left: -1px; }
+  .ways div button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .ways div button:last-child { border-radius: 0 4px 4px 0; }
+  .ways > button { border-radius: 4px; }
+  .ways button[aria-pressed="true"] { background: #fff; color: #550000; font-weight: 600; border-color: #fff; }
+  .ways button:focus-visible { outline: 3px solid #e8a0a6; outline-offset: 2px; }
+  .ways p { margin: 0; flex-basis: 100%; color: #e4e4e4; font-size: 14px; text-shadow: 0 0 4px #000, 0 0 4px #000, 0 0 8px #000; }
+
+  .chat { position: absolute; z-index: 3; right: 40px; bottom: var(--under); width: min(400px, calc(100vw - 80px)); }
+  .full .chat { bottom: calc(56px + var(--sub) * 2.4 + 8px); }
+  .line, .write { -webkit-text-stroke: 3px rgba(0,0,0,.82); paint-order: stroke fill; text-shadow: 0 1px 4px rgba(0,0,0,.8); font-size: 17px; }
+  /* Newest at the bottom, and measured from there: 0 is the newest, whatever its height. */
+  .lane { position: relative; display: flex; flex-direction: column-reverse; height: calc(25px * var(--rows)); margin: 0 -14px 4px -8px; padding: 0 14px 0 8px; overflow-y: scroll; overflow-anchor: none; scrollbar-width: none; overscroll-behavior: contain; border-radius: 4px; }
+  .lane::-webkit-scrollbar { display: none; }
+  .lane[data-rows="0"] { display: none; }
+  .line { flex: none; margin: 0; padding-bottom: 1px; line-height: 24px; overflow-wrap: anywhere; }
+  .who { font-weight: 700; margin-right: 6px; }
+  .bo .who { color: #e8a0a6; }
+  .stub { width: 19px; height: 12px; margin-right: 7px; vertical-align: -1px; fill: #fff; flex: none; }
+  .bo .stub { fill: #e8a0a6; }
+  .stub line { stroke: #550000; stroke-width: 1.6; stroke-dasharray: 2 1.6; }
+  /* Where there is no black behind it, reading back gets a dark ground. */
+  .b.back .lane, .thin.back .lane, .full.back .lane { background: rgba(0,0,0,.78); }
+  .b .lane { transition: height .16s ease-out; }
+  /* How far back: a thin mark at the edge, only while reading back. */
+  .far { position: absolute; right: -14px; width: 3px; border-radius: 2px; background: #e8a0a6; opacity: 0; transition: opacity .15s; pointer-events: none; }
+  .back .far { opacity: 1; }
+  .hold { position: relative; }
+  .write { display: flex; align-items: center; height: 34px; border-bottom: 2px solid #fff; }
+  .write input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: transparent; color: #fff; font: inherit; -webkit-text-stroke: inherit; paint-order: inherit; text-shadow: inherit; }
+  .write input::placeholder { color: #bdbdbd; }
+  .now { flex: none; height: 24px; margin-left: 8px; padding: 0 9px; border: 0; border-radius: 4px; background: #fff; color: #550000; font-size: 14px; font-weight: 600; line-height: 24px; cursor: pointer; -webkit-text-stroke: 0; text-shadow: none; }
+  .now.has-new { background: #e8a0a6; color: #3a0000; }
+  .now[hidden], .chat[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { .b .lane { transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage a">
+  <div class="film"><svg viewBox="0 0 1434 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a3d"/><stop offset=".6" stop-color="#5d4a55"/><stop offset="1" stop-color="#a5654a"/></linearGradient></defs>
+    <rect width="1434" height="600" fill="url(#sky)"/><circle cx="1090" cy="150" r="46" fill="#e9dcc3"/>
+    <path d="M0 420 260 330 520 410 800 300 1120 400 1434 320V600H0z" fill="#2b2a35"/><path d="M0 500 330 430 700 490 1050 430 1434 480V600H0z" fill="#15161c"/>
+    <path d="M420 462v-52l40-28 40 28v52z" fill="#0b0b0f"/><rect x="450" y="420" width="20" height="22" fill="#f0b45c"/>
+  </svg></div>
+  <div class="subtitle">We should have left before the frost.</div>
+  <nav class="ways">
+    <div id="way"><button data-v="a">A. Same size</button><button data-v="b">B. Grows while you scroll</button></div>
+    <div id="shape"><button data-v="">Wide movie</button><button data-v="thin">Thin bar</button><button data-v="full">Fills the screen</button></div>
+    <button id="says">Bo writes something</button>
+    <p id="say"></p>
+  </nav>
+  <section class="chat" id="chat">
+    <div class="hold"><div class="lane" id="lane" tabindex="-1"></div><i class="far" id="far"></i></div>
+    <form class="write"><svg class="stub" viewBox="0 0 20 13"><path d="M1.500 0h17a1.500 1.500 0 0 1 1.500 1.500v2.700a2.300 2.300 0 0 0 0 4.600v2.700a1.500 1.500 0 0 1-1.500 1.500h-17A1.500 1.500 0 0 1 0 11.500V8.800a2.300 2.300 0 0 0 0-4.600V1.500A1.500 1.500 0 0 1 1.500 0z"/><line x1="13" y1="1.500" x2="13" y2="12"/></svg><span class="who">You</span><input id="box" autocomplete="off" aria-label="Message to Bo" placeholder="Message Bo"><button type="button" class="now" id="now" hidden></button></form>
+  </section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const stage = document.querySelector('.stage'), lane = $('lane'), box = $('box'), chat = $('chat'), now = $('now'), far = $('far');
+const SAID = ['Bo|ok starting', 'You|popcorn ready 🍿', 'Bo|who is the old man', 'You|her uncle i think', 'Bo|he looks so guilty already', 'You|everyone does in this movie 😭', 'Bo|wait what did she put in the drawer', 'You|the letter', 'Bo|which letter', 'You|the one from the start, that he told her not to open', 'Bo|OHHH', 'You|told you to watch the first five minutes', 'Bo|i was getting water', 'You|💀', 'Bo|this music is so good', 'You|same guy who did the other one we saw', 'Bo|the train one?', 'You|yes', 'Bo|ok now i am scared', 'You|nothing happens yet i promise', 'Bo|you promised that last time and then the dog scene happened', 'You|😂😂', 'Bo|is that the same house', 'You|yes but years before', 'Bo|so she knew the whole time??', 'You|keep watching', 'Bo|i hate you', 'You|❤️', 'Bo|wait he’s going back in??', 'You|he left the lamp on 💀'];
+const NEXT = ['NO WAY', 'pause pause', 'did you see that', 'ok i was wrong about him', 'i need a minute 😭'];
+const SAY = {
+  a: { '': 'Scroll over the chat, or press ↑ and ↓. The old messages go through the same lines. Nothing touches the movie.', thin: 'No free line in this bar: three lines come up over the movie while you read back, and go again. The subtitles move up for them.', full: 'With no black bar the chat is on the movie anyway. It stays the size it is.' },
+  b: { '': 'Scroll over the chat, or press ↑ and ↓. It opens to five lines, a little over the movie, and closes again at the newest. The subtitles move up for it.', thin: 'The same: five lines while you read back, none otherwise.', full: 'The same: five lines while you read back, three otherwise.' },
+};
+let way = 'a', shape = '', unread = 0, next = 0;
+const back = () => -lane.scrollTop > 6;
+const add = (who, text) => {
+  const p = document.createElement('p'); p.className = who === 'You' ? 'line' : 'line bo';
+  p.append(document.querySelector('.write .stub').cloneNode(true));
+  const w = document.createElement('span'); w.className = 'who'; w.textContent = who; p.append(w, text); lane.prepend(p);
+  return p;
+};
+/** Lines the chat has now, with the box open: as linesInBar() in the app. */
+const usual = () => { const bar = document.querySelector('.film').getBoundingClientRect().top; return shape === 'full' ? 3 : Math.max(0, Math.min(5, Math.floor((bar - 60) / 25))); };
+let reading = false;
+const draw = () => {
+  const rows = !reading ? usual() : way === 'b' ? Math.max(5, usual()) : usual() || 3;
+  lane.style.setProperty('--rows', rows); lane.dataset.rows = rows;
+  stage.classList.toggle('back', reading);
+  // From the bottom of the window to the top of the chat, at the height it is going to have.
+  const bar = innerHeight - document.querySelector('.film').getBoundingClientRect().bottom, top = innerHeight - chat.getBoundingClientRect().bottom + 38 + rows * 25;
+  stage.classList.toggle('over', reading && shape !== 'full' && top > bar);
+  stage.style.setProperty('--clear', `${top + 8}px`);
+  now.hidden = !reading; now.classList.toggle('has-new', unread > 0); now.textContent = unread ? `${unread} new ↓` : 'Newest ↓';
+  const all = lane.scrollHeight, seen = lane.clientHeight, h = Math.max(14, seen * seen / all);
+  far.style.height = `${h}px`; far.style.top = `${(seen - h) * (1 + lane.scrollTop / Math.max(1, all - seen))}px`;
+};
+const latest = () => { goal = 0; unread = 0; reading = false; lane.scrollTop = 0; draw(); };
+// One message at a time, however far a wheel notch is: with two lines to see, a notch must not skip any.
+let goal = 0, moving = 0;
+const step = (up) => {
+  if (!reading) { if (!up) return; reading = true; draw(); goal = 0; }
+  const seen = lane.clientHeight, most = lane.scrollHeight - seen;
+  const ends = [...lane.children].map((p) => p.offsetTop + p.offsetHeight).map((b, _, all) => Math.min(most, all[0] - b)); // how far up each one is the last to be seen
+  const spots = [...new Set(ends.map(Math.round))].sort((a, b) => a - b);
+  goal = up ? spots.find((s) => s > goal + 2) ?? most : [...spots].reverse().find((s) => s < goal - 2) ?? 0;
+  if (goal === 0 && !up) return slide(latest);
+  slide();
+};
+const slide = (then) => {
+  cancelAnimationFrame(moving);
+  const go = () => { const at = -lane.scrollTop, d = goal - at; if (Math.abs(d) < 1.2 || matchMedia('(prefers-reduced-motion: reduce)').matches) { lane.scrollTop = -goal; draw(); then?.(); return; } lane.scrollTop = -(at + d * .28 + Math.sign(d) * .6); draw(); moving = requestAnimationFrame(go); };
+  go();
+};
+let pushed = 0, lastPush = 0;
+chat.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.timeStamp - lastPush > 250) pushed = 0;
+  lastPush = e.timeStamp; pushed += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+  const one = Math.abs(e.deltaY) >= 90 ? 90 : 30; // a wheel notch, or a trackpad's small pushes
+  if (Math.abs(pushed) >= one) { step(pushed < 0); pushed = Math.abs(e.deltaY) >= 90 ? 0 : pushed % one; }
+}, { passive: false });
+box.onkeydown = (e) => {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(e.key === 'ArrowUp'); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (reading) latest(); else { chat.hidden = true; box.blur(); note(); } }
+};
+document.addEventListener('keydown', (e) => { if (chat.hidden && /^(t|Enter)$/i.test(e.key) && e.target.tagName !== 'BUTTON') { e.preventDefault(); chat.hidden = false; latest(); box.focus(); note(); } });
+now.onclick = () => { goal = 0; slide(latest); box.focus(); };
+document.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (!box.value.trim()) return; add('You', box.value.trim()); box.value = ''; latest(); };
+$('says').onclick = () => {
+  const p = add('Bo', NEXT[next++ % NEXT.length]);
+  if (reading) { unread++; goal += p.offsetHeight; lane.scrollTop -= p.offsetHeight; } // what is being read stays where it is
+  draw(); if (!chat.hidden) box.focus();
+};
+const note = () => { $('say').textContent = chat.hidden ? 'The box is closed. T opens it again.' : SAY[way][shape]; };
+const set = (group, v) => { for (const b of $(group).children) b.ariaPressed = String(b.dataset.v === v); };
+const show = () => { stage.className = `stage ${way} ${shape}`; set('way', way); set('shape', shape); chat.hidden = false; note(); latest(); box.focus(); };
+for (const b of $('way').children) b.onclick = () => { way = b.dataset.v; show(); };
+for (const b of $('shape').children) b.onclick = () => { shape = b.dataset.v; show(); };
+onresize = draw;
+for (const s of SAID) add(...s.split('|'));
+show();
+</script>
+</body>
+</html>

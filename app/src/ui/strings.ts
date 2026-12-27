@@ -296,6 +296,8 @@ export const STRINGS = {
   'chat.label': 'Message to {name}',
   'chat.send': 'Send',
   'chat.emojis': 'Emojis',
+  'chat.newest': 'Newest',
+  'chat.new': '{count} new',
   'chat.hint': 'Enter to send. Esc to close.',
   'chat.typing': '{name} is typing',
   'chat.tooLong': 'Messages can be up to 500 characters.',
@@ -632,7 +634,7 @@ export const STRINGS = {
   'help.settings': 'Settings',
   'help.list': 'This list',
   'help.esc': 'Close whatever is open',
-  'help.footer': 'Shortcuts pause while you’re typing a message.',
+  'help.footer': 'While you write a message shortcuts pause, and ↑ ↓ or the mouse wheel scroll the chat.',
   'tab.chatUnread': '({count}) {movie} with {name}',
   'resume.body': 'Space to start now. Pause to stay paused.', // microcopy.md: "Space to start now, or to stay paused."; Space only starts
   'buffer.bodyTheirHost': 'Paused for both of you while {name}’s laptop reads the next part of the movie.', // not in microcopy.md

@@ -1093,6 +1093,104 @@ async function emojis(ann, bo) {
   }
 }
 
+/** Reading back in the corner: by wheel and by keys, wherever the chat may stand. */
+async function scrolling() {
+  const { ann, bo } = await watching({ viewport: { width: 1440, height: 900 } });
+  const box = ann.locator('.layer-chat input');
+  const now = ann.locator('.chat-now');
+  const say = (page, words) => page.evaluate((w) => window.popcornChat.send(w), words);
+  const reading = () => ann.evaluate(() => Boolean(document.querySelector('.layer-chat.is-reading')));
+  /** What can be read now, the newest last. */
+  const sight = () => ann.evaluate(() => {
+    const lane = document.querySelector('.layer-chat .chat-lane').getBoundingClientRect();
+    return [...document.querySelectorAll('.layer-chat .chat-line')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && lane.height > 1 && r.left < lane.right - 1 && r.top > lane.top - 30; }).map((el) => (el.querySelector('.chat-line__text') ?? el).textContent.split(',')[0]).reverse();
+  });
+  const upTo = (words, ms = 1500) => until(async () => (await sight()).at(-1) === words, ms);
+  const overBox = async () => { const r = await ann.locator('.layer-chat form').boundingBox(); await ann.mouse.move(r.x + 60, r.y + 12); };
+  const turn = async (n) => { for (let i = 0; i < Math.abs(n); i++) await ann.mouse.wheel(0, n < 0 ? -100 : 100); };
+  for (let i = 1; i <= 20; i++) await say(i % 2 ? ann : bo, i === 14 ? '14, she told him not to open the letter before the frost, and he did it all the same, so now the whole orchard knows' : `${i}, yes`);
+  await until(() => ann.evaluate(() => window.popcornChat.messages().length === 20));
+
+  await ann.mouse.move(1300, 870);
+  await ann.mouse.wheel(0, -300);
+  check('with the box closed the wheel does nothing', !(await box.count()) && !(await ann.evaluate(() => document.querySelector('.is-reading'))));
+  const volume = (await sync(ann)).volume ?? (await ann.evaluate(() => document.querySelector('.volume__range')?.value));
+  await ann.keyboard.press('t');
+  await ann.keyboard.press('ArrowDown');
+  check('down from the newest is nowhere', !(await reading()) && (await upTo('20')), await sight());
+  await ann.keyboard.press('ArrowUp');
+  check('the first key up opens five lines, one message back', (await reading()) && (await upTo('19')) && (await sight()).length === 5, await sight());
+  await ann.keyboard.press('ArrowUp');
+  await ann.keyboard.press('ArrowUp');
+  check('one more for each', await upTo('17'), await sight());
+  await ann.keyboard.press('ArrowDown');
+  check('and down again', await upTo('18'), await sight());
+  await ann.keyboard.type(':fi');
+  await ann.keyboard.press('ArrowDown');
+  check('with the emojis there the arrows are theirs', (await upTo('18')) && (await ann.locator('.emoji-line li').nth(1).getAttribute('aria-selected')) === 'true', await sight());
+  await ann.keyboard.press('Escape');
+  check('Esc: the emojis first', (await reading()) && !(await ann.locator('.emoji-line').count()));
+  await ann.keyboard.press('Escape');
+  check('then back to the newest, the box stays', !(await reading()) && (await box.count()) === 1 && (await upTo('20')) && (await box.inputValue()) === ':fi', await sight());
+  await box.fill('');
+  await ann.keyboard.press('ArrowUp');
+  await sleep(6500);
+  check('reading keeps the box open', (await reading()) && (await box.count()) === 1);
+  await ann.keyboard.press('ArrowUp');
+  await say(bo, '21, new');
+  check('what comes meanwhile is counted, and moves nothing', (await until(async () => (await now.innerText().catch(() => '')).startsWith('1 new'), 3000)) && (await upTo('18')), [await sight()]);
+  await ann.keyboard.type('found it');
+  await ann.keyboard.press('Enter');
+  check('sending goes to the newest', (await upTo('found it')) && !(await reading()), await sight());
+  for (let i = 0; i < 40; i++) await ann.keyboard.press('ArrowUp');
+  const top = await sight();
+  check('it ends at the first message', top[0] === '1' && top.length === 5, top);
+  await ann.keyboard.press('Escape');
+  await ann.keyboard.press('Escape');
+  check('the volume is as it was', String((await sync(ann)).volume ?? (await ann.evaluate(() => document.querySelector('.volume__range')?.value))) === String(volume));
+
+  let extra = 22;
+  const shape = (size) => ann.evaluate((s) => { window.popcornStandIn.size = s; document.querySelector('.player__video > *').dispatchEvent(new Event('resize')); }, size);
+  for (const [name, size, w, h, controls] of [
+    ['a black bar', [3840, 1608], 1440, 900, false], ['a lower one', [3840, 1608], 1280, 720, false], ['a thin one', [3840, 1608], 1536, 730, false], ['a high one', [3840, 1608], 1920, 1200, false],
+    ['a black bar, the controls showing', [3840, 1608], 1440, 900, true], ['a thin one, the controls showing', [3840, 1608], 1536, 730, true],
+    ['a narrow window', [3840, 1608], 1024, 640, false], ['a narrow window, the controls showing', [3840, 1608], 1024, 640, true], ['no black bar', [3840, 2160], 1440, 810, false], ['no black bar, the controls showing', [3840, 2160], 1440, 810, true],
+  ]) {
+    await ann.setViewportSize({ width: w, height: h });
+    await shape(size);
+    if (await box.count()) await ann.keyboard.press('Escape');
+    if ((await sync(ann)).playing === controls) await ann.keyboard.press('k');
+    await plays(ann, !controls);
+    await ann.mouse.move(w / 2, h / 2);
+    if (controls) await until(() => controlsShown(ann)); else await until(async () => !(await controlsShown(ann)), 6000);
+    await ann.keyboard.press('t');
+    await sleep(300);
+    const form = () => ann.locator('.layer-chat form').boundingBox().then((r) => [r.x, r.y, r.width].map(Math.round).join());
+    if (!controls) { await overBox(); await sleep(200); } // the pointer brings the controls up, as it does at home
+    const before = await form();
+    const first = await sight();
+    await overBox();
+    await turn(-1);
+    const last = await ann.evaluate(() => window.popcornChat.messages().at(-1).text.split(',')[0]);
+    const one = await sight();
+    // The newest was in sight: one back. It was not: there it is.
+    check(`one notch with ${name}`, (await reading()) && (first.includes(last) ? !one.includes(last) : one.at(-1) === last), { first, one });
+    await turn(-3);
+    await sleep(300);
+    const p = await chatPlace(ann);
+    const read = await sight();
+    check(`reading back with ${name}: whole messages, the box where it was`, p.lines >= 3 && !p.cut.length && !p.offScreen.length && (await form()) === before, { ...p, before, now: await form() });
+    check(`and clear of the subtitles with ${name}`, (await onSubtitles(ann)).length === 0, await onSubtitles(ann));
+    await say(bo, `${extra++}, new`);
+    await until(async () => (await now.count()) && /new/.test(await now.innerText()), 3000);
+    await sleep(200);
+    if (shots) await ann.screenshot({ path: path.join(shots, `back-${name.replace(/\W+/g, '-')}.png`) });
+    check(`what is read stays with ${name}`, JSON.stringify(await sight()) === JSON.stringify(read), [read, await sight()]);
+    if (controls) await turn(5); else await now.click();
+    check(`and back at the newest with ${name}`, (await until(async () => !(await reading()), 1500)) && (await focusIs(ann, 'Message to Bo')) === true, await sight());
+  }
+}
+
 /** Subtitles while the movie plays: adding, adding others, switching back, bad files, a drop. */
 async function reacting() {
   const { ann, bo } = await watching({ viewport: { width: 1440, height: 900 } });
@@ -1278,8 +1376,9 @@ async function main() {
   if (await fetch(base).then(() => true, () => false)) throw new Error(`${base} is already in use; stop that server or pick another E2E_PORT`);
   server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
   if (!(await until(async () => (await fetch(base)).ok, 30_000))) throw new Error('vite preview did not come up');
-  const all = { keyboard, zones, exits, chatting, reacting, drops, subtitles };
-  const parts = await Promise.allSettled((only ? [all[only]] : Object.values(all)).map((f) => f()));
+  const all = { keyboard, zones, exits, chatting, scrolling, reacting, drops, subtitles };
+  // Seven pairs at once would be too many: the scrolling waits for the reactions.
+  const parts = await Promise.allSettled((only ? [all[only]] : [keyboard, zones, exits, chatting, () => reacting().finally(scrolling), drops, subtitles]).map((f) => f()));
   for (const p of parts) if (p.status === 'rejected') check('a part ran to the end', false, p.reason?.message?.split('\n').slice(0, 4).join(' | '));
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 }

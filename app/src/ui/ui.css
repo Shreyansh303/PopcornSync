@@ -373,8 +373,8 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .panel .emoji-line { width: 100%; }
 .layer-chat .emoji-line { width: 100%; margin-top: -4px; padding-top: 2px; pointer-events: auto; }
 /* In the black bar it takes the room of one line of messages: only whole ones stay. */
-:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat.is-writing:has(> .emoji-line) { --lines: max(1, calc(var(--bar-lines-writing) - 1)); }
-:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat:has(> .emoji-line) .chat-lane { max-height: calc((var(--bar-lines-writing) - 1) * 25px); }
+:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat.is-writing:not(.is-reading):has(> .emoji-line) { --lines: max(1, calc(var(--bar-lines-writing) - 1)); }
+:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat:not(.is-reading):has(> .emoji-line) .chat-lane { max-height: calc((var(--bar-lines-writing) - 1) * 25px); }
 /* No line free over the box: beside it in a thin black bar, over the seek bar among the controls. */
 :is(.player:not(.has-controls), .chat-beside) [data-bar-thin] .emoji-line { position: absolute; right: calc(100% + 24px); bottom: 0; width: auto; max-width: none; margin: 0; background: var(--color-black); }
 .chat-beside [data-bar-thin]:has(.emoji-line) .controls__spacer ~ * { visibility: hidden; }
@@ -384,10 +384,25 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 :is(.player:not(.has-controls), .chat-beside) [data-bar] { --under: min(14px, calc(var(--bar) * 0.15)); --subs-chat: calc(var(--chat-h, 0px) + var(--under) + 6px); }
 :is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat { z-index: calc(var(--z-controls) + 1); --lines: var(--bar-lines); bottom: var(--under); max-height: calc(var(--bar) - var(--under) - 2px); }
 :is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat.is-writing { --lines: var(--bar-lines-writing); }
-.player:not(.has-controls) [data-bar-thin] .is-writing .chat-lane { display: none; }
+:is(.player:not(.has-controls), .chat-beside) [data-bar-thin] .is-writing:not(.is-reading) .chat-lane { display: none; }
 .chat-beside .controls { right: 480px; }
 .player.has-controls:not(.chat-beside) [data-bar][data-gap] .layer-chat { --lines: 1; right: calc(var(--gap-right) + 16px); bottom: 22px; width: min(460px, calc(var(--gap-w) - 32px)); min-height: 44px; max-height: 44px; justify-content: center; gap: 0; z-index: calc(var(--z-controls) + 1); }
-.player.has-controls:not(.chat-beside) [data-bar][data-gap] :is(.is-writing .chat-lane, .chat-line--say:not(:only-child)) { display: none; }
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] :is(.is-writing:not(.is-reading) .chat-lane, .chat-line--say:not(:only-child)) { display: none; }
+/* Reading back (readBack.ts): five lines, from the bar up over the picture, on a dark ground. The box stays where it
+   is, and the subtitles go above. Among the controls the lines stand over them. */
+.player .player__stage .layer-chat.is-writing.is-reading { --lines: 5; --back-h: 124px; --back-up: 42px; }
+.player .player__stage[data-bar] .layer-chat.is-reading { max-height: none; }
+.layer-chat.is-reading .chat-lane { height: var(--back-h); margin-bottom: 4px; border-radius: 1px; background: rgba(0,0,0,.78); box-shadow: 0 0 0 8px rgba(0,0,0,.78); pointer-events: auto; }
+.chat-far { position: absolute; right: -7px; bottom: var(--back-up); width: 3px; height: var(--back-h); pointer-events: none; }
+.chat-far b { --long: max(14px, var(--part) * 100%); position: absolute; top: calc((100% - var(--long)) * var(--down)); width: 100%; height: var(--long); border-radius: 2px; background: var(--color-rose); }
+.player .player__stage:not([data-bar-thin]) .layer-chat.is-writing.is-reading:has(> .emoji-line) { --back-up: 74px; }
+.chat-write .chat-now { flex: none; height: 24px; margin-left: 8px; padding: 0 9px; border: 0; border-radius: var(--radius-s); color: var(--color-ticket-ink); background: var(--color-ticket); font-size: 14px; font-weight: var(--weight-semibold); line-height: 24px; cursor: pointer; -webkit-text-stroke: 0; text-shadow: none; }
+.chat-write .chat-now.has-new { background: var(--color-rose); }
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] .layer-chat.is-writing.is-reading { --back-up: calc(var(--controls-h, 78px) + 2px); }
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] .is-reading .chat-send { display: none; } /* Enter sends: the words need the room */
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] .layer-chat.is-writing.is-reading:has(> .emoji-line) { --back-up: max(92px, calc(var(--controls-h, 78px) + 2px)); }
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] .is-reading .chat-lane { position: absolute; right: 0; bottom: var(--back-up); left: 0; margin: 0; }
+.player .player__stage[data-bar]:has(.is-reading) { --subs-chat: calc(var(--chat-top, 0px) + 14px); }
 /* Subtitles: where the design puts them, more lines grow upward. Above the control bar while it shows, and
    above the chat in the black bar when that is taller than the room under them. */
 .player .subtitle { bottom: max(var(--subs-rest), var(--subs-floor, 0px), var(--subs-chat, 0px)); padding: 0 5%; pointer-events: none; overflow-wrap: anywhere; white-space: pre-line; }

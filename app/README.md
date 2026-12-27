@@ -1860,6 +1860,7 @@ headless page is never hidden, so the hidden-host case is then not really exerci
 | `chat/store.ts` | `ChatStore`: IndexedDB and the in-memory fake. |
 | `chat/typing.ts`, `popups.ts`, `keys.ts` | Typing timings, the pop-up lane's timings, the shortcuts (all without DOM). |
 | `chat/emoji.ts` | Emojis by Discord's names: `:sob:` becomes 😭 before it is sent, and what to suggest from `:so` on. The line of them over the three chat boxes is `ui/emojiLine.tsx`. Country flags are left out: Windows has no pictures of them. |
+| `chat/readBack.ts` | Reading back in the chat beside the movie: which messages stand there, how many are new meanwhile, and what the wheel means (a notch is one message, a trackpad adds up). The box and the lines are in `ui/screens/LobbyChat.tsx`. |
 | `chat/reactions.ts` | Emoji reactions (above, "Watching screen"): not part of the history. |
 | `chat/hook.ts` | `installChatHook`: `window.popcornChat`. |
 
