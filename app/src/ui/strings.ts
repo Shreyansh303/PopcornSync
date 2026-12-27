@@ -295,6 +295,7 @@ export const STRINGS = {
   'chat.placeholder': 'Message {name}',
   'chat.label': 'Message to {name}',
   'chat.send': 'Send',
+  'chat.emojis': 'Emojis',
   'chat.hint': 'Enter to send. Esc to close.',
   'chat.typing': '{name} is typing',
   'chat.tooLong': 'Messages can be up to 500 characters.',

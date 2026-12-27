@@ -363,6 +363,22 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .chat-write input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: transparent; color: var(--color-white); font-size: 17px; -webkit-text-stroke: inherit; paint-order: inherit; text-shadow: inherit; }
 .chat-write input::placeholder { color: var(--color-text-muted); }
 .chat-write .chat-send { width: 32px; height: 30px; }
+/* Emojis to pick from (emojiLine.tsx): the chosen one is a ticket, with its name. */
+.emoji-line { display: flex; flex: none; gap: 2px; width: 360px; max-width: 100%; height: 32px; margin: 0; padding: 0; list-style: none; border-radius: var(--radius-s); background: rgba(0,0,0,.8); }
+.emoji-line li { display: flex; flex: none; align-items: center; padding: 0 8px; border-radius: var(--radius-s); cursor: pointer; }
+.emoji-line li[aria-selected="true"] { flex: 0 1 auto; min-width: 0; color: var(--color-ticket-ink); background: var(--color-ticket); }
+.emoji-line__emoji { flex: none; font: 21px/1 var(--font-emoji); }
+.emoji-line__name { display: none; margin-left: 7px; overflow: hidden; font-size: 15px; font-weight: var(--weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.emoji-line li[aria-selected="true"] .emoji-line__name { display: block; }
+.panel .emoji-line { width: 100%; }
+.layer-chat .emoji-line { width: 100%; margin-top: -4px; padding-top: 2px; pointer-events: auto; }
+/* In the black bar it takes the room of one line of messages: only whole ones stay. */
+:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat.is-writing:has(> .emoji-line) { --lines: max(1, calc(var(--bar-lines-writing) - 1)); }
+:is(.player:not(.has-controls), .chat-beside) [data-bar] .layer-chat:has(> .emoji-line) .chat-lane { max-height: calc((var(--bar-lines-writing) - 1) * 25px); }
+/* No line free over the box: beside it in a thin black bar, over the seek bar among the controls. */
+:is(.player:not(.has-controls), .chat-beside) [data-bar-thin] .emoji-line { position: absolute; right: calc(100% + 24px); bottom: 0; width: auto; max-width: none; margin: 0; background: var(--color-black); }
+.chat-beside [data-bar-thin]:has(.emoji-line) .controls__spacer ~ * { visibility: hidden; }
+.player.has-controls:not(.chat-beside) [data-bar][data-gap] .emoji-line { position: absolute; left: 0; bottom: 100%; margin: 0; background: var(--color-black); }
 .chat-line--say { color: var(--color-text-muted); font-size: 15px; }
 .chat-line--say.is-problem { color: var(--color-rose); }
 :is(.player:not(.has-controls), .chat-beside) [data-bar] { --under: min(14px, calc(var(--bar) * 0.15)); --subs-chat: calc(var(--chat-h, 0px) + var(--under) + 6px); }

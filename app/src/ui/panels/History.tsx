@@ -4,6 +4,7 @@ import { MAX_CHAT_CHARS, textLength } from '../../chat/messages.ts';
 import type { ChatSession } from '../../chat/session.ts';
 import type { StoredMessage } from '../../chat/store.ts';
 import { formatTime } from '../../sync/notes.ts';
+import { useEmojis } from '../emojiLine.tsx';
 import { t } from '../strings.ts';
 import { usePanels } from './context.ts';
 import { groupByDay } from './history.ts';
@@ -30,6 +31,8 @@ export function History() {
   const [text, setText] = useState('');
   const [deletedByThem, setDeletedByThem] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const emojis = useEmojis(input, text, (next) => { setText(next); chat?.typingInput(next); });
   const atEnd = useRef(true);
   const messages = chat?.messages() ?? NONE;
   // The same array until the messages change: typing must not sort a long history again.
@@ -88,9 +91,10 @@ export function History() {
         {deletedByThem && <p className="fine" role="status">{t('note.chatDeleted', { name })}</p>}
         {chat?.peerTyping && <p className="fine" role="status">{t('chat.typing', { name })}</p>}
         {chat?.storageFailed && <p className="fine" role="alert">{t('history.notSaved')}</p>}
+        {emojis.line}
         <form className="chat-input" onSubmit={send}>
-          <input value={text} aria-label={t('chat.label', { name })} placeholder={t('chat.placeholder', { name })} autoComplete="off" data-history-input=""
-            onChange={(e) => { setText(e.target.value); chat?.typingInput(e.target.value); }} />
+          <input ref={input} {...emojis.field} value={text} aria-label={t('chat.label', { name })} placeholder={t('chat.placeholder', { name })} autoComplete="off" data-history-input=""
+            onKeyDown={emojis.keyDown} />
           <button className="icon-btn panel__send" aria-label={t('chat.send')} disabled={long || !text.trim()}><PanelIcon name="send" /></button>
         </form>
         {long && <p className="fine" role="alert">{t('chat.tooLong')}</p>}

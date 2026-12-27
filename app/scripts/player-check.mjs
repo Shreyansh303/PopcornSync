@@ -982,6 +982,115 @@ async function chatting() {
   await sleep(400);
   check('a message does not move the seek bar under the pointer', JSON.stringify(await seek()) === JSON.stringify(before), [before, await seek()]);
   check('and can be read', (await chatPlace(bo)).lines === 1 && (await chatPlace(bo)).onPicture.length === 0, await chatPlace(bo));
+  await emojis(ann, bo);
+}
+
+/** ":so" and ":sob:" in the chat box: writing them, picking one, and where the line of them stands. */
+async function emojis(ann, bo) {
+  const box = ann.locator('.layer-chat input');
+  const line = () => ann.evaluate(() => [...document.querySelectorAll('.layer-chat .emoji-line li')].map((li) => `${li.ariaSelected === 'true' ? '>' : ''}${li.ariaLabel}`).join(' '));
+  const written = async (words) => (await box.inputValue()) === words;
+  if (await box.count()) await ann.keyboard.press('Escape');
+  if ((await sync(ann)).playing) await ann.keyboard.press('k');
+  await plays(ann, false);
+  await sleep(500);
+  const at = (await sync(ann)).pos;
+  if (!(await box.count())) await ann.keyboard.press('t');
+  await box.fill('');
+  await ann.keyboard.type('no way :s');
+  check('one letter brings no emojis yet', (await line()) === '', await line());
+  await ann.keyboard.type('o');
+  check('from ":so" on there is a line of them', (await line()) === '>sob sos soccer loud_sound', await line());
+  await ann.keyboard.press('ArrowRight');
+  await ann.keyboard.press('ArrowDown');
+  await ann.keyboard.press('ArrowLeft');
+  check('the arrows move along it', (await line()) === 'sob >sos soccer loud_sound', await line());
+  await ann.keyboard.press('ArrowLeft');
+  await ann.keyboard.press('Tab');
+  check('Tab picks one, and the box keeps the focus', (await written('no way 😭 ')) && (await line()) === '' && (await focusIs(ann, 'Message to Bo')) === true, await box.inputValue());
+  await ann.keyboard.type(':skul');
+  await ann.keyboard.press('Enter');
+  check('Enter picks too, and does not send yet', await written('no way 😭 💀 '), await box.inputValue());
+  await ann.keyboard.type(':fire:');
+  check('a whole name turns into its emoji at once', await written('no way 😭 💀 🔥'), await box.inputValue());
+  await ann.keyboard.press('Enter');
+  check('the other gets the emojis', await until(() => bo.evaluate(() => [...document.querySelectorAll('.layer-chat .chat-line__text')].some((el) => el.textContent === 'no way 😭 💀 🔥')), 3000));
+  await box.fill('one two');
+  for (let i = 0; i < 3; i++) await ann.keyboard.press('ArrowLeft');
+  await ann.keyboard.type(':joy:!');
+  check('in the middle of a message the cursor stays there', await written('one 😂!two'), await box.inputValue());
+  await box.fill('');
+  await ann.keyboard.type('see :hear');
+  await ann.keyboard.press('Escape');
+  check('Esc sends the line away and keeps the box', (await line()) === '' && (await written('see :hear')));
+  await ann.keyboard.type('t');
+  check('it stays away for that one', (await line()) === '');
+  await ann.keyboard.type(' :fi');
+  check('and comes for the next', (await line()).startsWith('>fire'), await line());
+  await ann.locator('.emoji-line li').nth(1).click();
+  check('a click picks one', (await written('see :heart ✊ ')) && (await focusIs(ann, 'Message to Bo')) === true, await box.inputValue());
+  check('none of it moved the movie', (await sync(ann)).pos === at && !(await sync(ann)).playing, [at, await sync(ann)]);
+
+  // Esc in full screen: whatever is open first, and the full screen last. Pressed like this it never reaches
+  // Chrome's own Esc, so whether the page asked to be given the key is looked at by itself.
+  await ann.evaluate(() => { const k = navigator.keyboard; const lock = k.lock.bind(k); k.lock = (keys) => { window.askedFor = keys.join(); return lock(keys); }; });
+  await ann.keyboard.press('Escape');
+  await ann.evaluate(() => document.querySelector('.player').focus());
+  await ann.keyboard.press('f');
+  check('in full screen the page asks for the Esc key', (await until(() => full(ann), 3000)) && (await until(() => ann.evaluate(() => window.askedFor === 'Escape'), 1000)));
+  await ann.keyboard.press('t');
+  await box.fill('');
+  await ann.keyboard.type(':fi');
+  await ann.keyboard.press('Escape');
+  await sleep(200);
+  check('Esc: the emojis go, the box and the full screen stay', (await line()) === '' && (await box.count()) === 1 && (await full(ann)));
+  await ann.keyboard.press('Escape');
+  await sleep(200);
+  check('then the box, still in full screen', (await box.count()) === 0 && (await full(ann)));
+  await ann.keyboard.press('s');
+  await ann.locator('.panel').waitFor();
+  await ann.keyboard.press('Escape');
+  await sleep(200);
+  check('then a panel', (await ann.locator('.panel').count()) === 0 && (await full(ann)));
+  await ann.keyboard.press('Escape');
+  check('and with nothing open, the full screen', await until(async () => !(await full(ann)), 2000));
+
+  // Wherever the chat may stand.
+  const shape = (size) => ann.evaluate((s) => { window.popcornStandIn.size = s; document.querySelector('.player__video > *').dispatchEvent(new Event('resize')); }, size);
+  await ann.keyboard.press('Escape');
+  for (const words of ['wait, he is going back in', 'he left the lamp on']) { await ann.keyboard.press('t'); await box.fill(words); await ann.keyboard.press('Enter'); }
+  for (const [name, size, w, h, pointer, onPicture] of [
+    ['a black bar', [3840, 1608], 1440, 900, false, false], ['a lower one', [3840, 1608], 1280, 720, false, false], ['a thin one', [3840, 1608], 1536, 730, false, false],
+    ['a black bar, the controls showing', [3840, 1608], 1440, 900, 'away', false], ['a thin one, the controls showing', [3840, 1608], 1536, 730, 'away', false],
+    ['a black bar, the pointer on the controls', [3840, 1608], 1440, 900, 'on them', false], ['a narrow window', [3840, 1608], 1024, 640, false, null], ['no black bar', [3840, 2160], 1440, 810, false, true],
+  ]) {
+    await ann.setViewportSize({ width: w, height: h });
+    await shape(size);
+    const playing = pointer === false;
+    if (await box.count()) await ann.keyboard.press('Escape');
+    if ((await sync(ann)).playing !== playing) await ann.keyboard.press('k');
+    await plays(ann, playing);
+    if (pointer === false) await until(async () => !(await controlsShown(ann)), 6000);
+    else {
+      await ann.mouse.move(w / 2, h / 2);
+      if (pointer === 'on them') { const r = await ann.locator('.controls__row').boundingBox(); await ann.mouse.move(r.x + 20, r.y + 20); }
+      await until(() => controlsShown(ann));
+    }
+    await ann.keyboard.press('t');
+    await box.fill('');
+    await sleep(300);
+    const form = () => ann.locator('.layer-chat form').boundingBox().then((r) => [r.x, r.y, r.width].map(Math.round).join());
+    const before = await form();
+    await box.fill('no way ');
+    await ann.keyboard.type(':heart');
+    await ann.keyboard.press('ArrowRight');
+    await sleep(300);
+    const p = await chatPlace(ann);
+    const inside = await ann.evaluate(() => { const l = document.querySelector('.emoji-line').getBoundingClientRect(); return [...document.querySelectorAll('.emoji-line li')].filter((li) => li.getBoundingClientRect().right <= l.right + 0.5).length; });
+    check(`the emojis with ${name}: whole, in their place, the box where it was`, inside === 5 && (onPicture === null || onPicture === p.onPicture.length > 0) && !p.cut.length && !p.offScreen.length && (await form()) === before, { inside, ...p, before, now: await form() });
+    check(`and clear of the subtitles with ${name}`, (await onSubtitles(ann)).length === 0, await onSubtitles(ann));
+    if (shots) await ann.screenshot({ path: path.join(shots, `emoji-${name.replace(/\W+/g, '-')}.png`) });
+  }
 }
 
 /** Subtitles while the movie plays: adding, adding others, switching back, bad files, a drop. */

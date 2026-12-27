@@ -6,6 +6,7 @@ import { POPUP_MAX, PopupLane, type Popup } from '../../chat/popups.ts';
 import type { ChatSession } from '../../chat/session.ts';
 import { realClock } from '../../net/channel.ts';
 import { Big } from '../parts.tsx';
+import { useEmojis } from '../emojiLine.tsx';
 import { t } from '../strings.ts';
 import { Icon } from '../icons.tsx';
 import type { Seat } from '../night/messages.ts';
@@ -78,7 +79,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
     const stage = el?.closest<HTMLElement>('.player__stage');
     if (!el || !lines || !stage) return;
     const right = lines.getBoundingClientRect().right;
-    const tops = [...lines.children, ...el.querySelectorAll(':scope > form')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.left < right - 1).map((r) => r.top);
+    const tops = [...lines.children, ...el.querySelectorAll(':scope > form, :scope > .emoji-line')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.left < right - 1).map((r) => r.top);
     stage.style.setProperty('--chat-h', `${tops.length ? Math.ceil(el.getBoundingClientRect().bottom - Math.min(...tops)) : 0}px`);
   }).current;
   useLayoutEffect(tell);
@@ -88,10 +89,11 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
     watch.observe(layer.current);
     return () => watch.disconnect();
   }, [watching, tell]);
+  const emojis = useEmojis(input, text, (next) => { setText(next); chat.typingInput(next); });
   const field = (
-    <input ref={input} value={text} aria-label={t('chat.label', { name })} placeholder={t('chat.placeholder', { name })} autoComplete="off"
-      onChange={(e) => { setText(e.target.value); chat.typingInput(e.target.value); }}
+    <input ref={input} {...emojis.field} value={text} aria-label={t('chat.label', { name })} placeholder={t('chat.placeholder', { name })} autoComplete="off"
       onKeyDown={(e) => {
+        if (emojis.keyDown(e)) return;
         if (e.key === 'Escape') {
           e.preventDefault();
           close();
@@ -140,6 +142,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
             </p>
           ))}
         </div>
+        {open && emojis.line}
         {open && (
           <form onSubmit={send} onBlur={left} className={`chat-write chat-line--${seat === 'maker' ? 'a' : 'b'}`}>
             <Stub />
@@ -170,6 +173,7 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
         })}
       </div>
       {typing && <p className="chat-input__hint" role="status">{t('chat.typing', { name })}</p>}
+      {open && emojis.line}
       {open && (
         <form onSubmit={send}>
           <div className="chat-input">

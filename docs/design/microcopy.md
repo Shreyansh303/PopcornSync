@@ -504,6 +504,7 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | chat.placeholder | Message {name} |
 | chat.label | Message to {name} |
 | chat.send | Send |
+| chat.emojis | Emojis |
 | chat.hint | Enter to send. Esc to close. The movie keeps playing. |
 | chat.typing | {name} is typing |
 | chat.notSent | Not sent. It goes when you’re connected again. |

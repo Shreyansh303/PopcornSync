@@ -1,5 +1,6 @@
 // Chat in a room: messages both ways with acknowledgements, resent after a reconnect, kept on both
 // laptops and matched up after a split. See app/README.md, "Chat".
+import { emojify } from './emoji.ts';
 import { Emitter, every, randomId, realClock, type Clock } from '../net/channel.ts';
 import type { RoomEvents } from '../net/room.ts';
 import {
@@ -231,7 +232,7 @@ export class ChatSession {
 
   /** Null when the text is empty or too long, or history has not loaded yet. */
   send(raw: string): StoredMessage | null {
-    const text = cleanText(raw);
+    const text = cleanText(emojify(raw));
     if (!text || !this.loaded || this.disposed) return null;
     const at = this.position();
     const movie = cleanText(this.movie()?.slice(0, MAX_MOVIE_CHARS) ?? '');

@@ -51,7 +51,7 @@ export const onSubtitles = (page) => page.evaluate(() => {
   const chat = document.querySelector('.layer-chat')?.getBoundingClientRect();
   const tops = [...new Set(all.map((r) => Math.round(r.top)))].sort((a, b) => b - a);
   const letters = chat && chat.bottom < end ? all.filter((r) => Math.round(r.top) >= (tops[1] ?? tops[0])) : all;
-  const others = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form, .player.has-controls .controls')].map((el) => [el, el.getBoundingClientRect()]);
+  const others = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form, .layer-chat .emoji-line, .player.has-controls .controls')].map((el) => [el, el.getBoundingClientRect()]);
   const lane = document.querySelector('.layer-chat .chat-lane')?.getBoundingClientRect();
   return others.filter(([el, r]) => r.width && (!el.classList.contains('chat-line') || (r.left < lane.right - 1 && r.bottom > lane.top + 1))).flatMap(([el, r]) => letters
     .map((l) => [Math.min(l.right, r.right) - Math.max(l.left, r.left), Math.min(l.bottom, r.bottom) - Math.max(l.top, r.top)])
@@ -64,7 +64,7 @@ export const chatPlace = (page) => page.evaluate(() => {
   const top = stage.getBoundingClientRect().top + parseFloat(stage.style.getPropertyValue('--pic-top'));
   const end = top + parseFloat(stage.style.getPropertyValue('--pic-h'));
   const lane = document.querySelector('.layer-chat .chat-lane').getBoundingClientRect();
-  const parts = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form')].map((el) => {
+  const parts = [...document.querySelectorAll('.layer-chat .chat-line, .layer-chat form, .layer-chat .emoji-line')].map((el) => {
     const r = el.getBoundingClientRect();
     return { line: el.classList.contains('chat-line'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, text: el.textContent.slice(0, 30) };
   }).filter((r) => r.right > r.left && (!r.line || (r.left < lane.right - 1 && r.bottom > lane.top + 1)));

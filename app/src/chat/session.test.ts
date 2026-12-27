@@ -79,6 +79,13 @@ describe('ChatSession', () => {
     expect(viewer.store.messages.size).toBe(4);
   });
 
+  it('emojis go as themselves, however they were written', async () => {
+    const { clock, host, viewer } = await setup();
+    host.chat.send('no way :sob:');
+    await clock.run(2000);
+    expect(texts(viewer.chat)).toEqual(['no way 😭']);
+  });
+
   it('a drop mid-send: resent after the reconnect, nothing lost or doubled', async () => {
     const { clock, host, viewer, linked, cut } = await setup();
     host.chat.send('in flight');

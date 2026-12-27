@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emojis in the chat: three ways</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 16px/1.4 system-ui, "Segoe UI", Arial, sans-serif; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  .stage { position: fixed; inset: 0; --pic-h: min(100vh, calc(100vw / 2.39)); --bar: calc((100vh - var(--pic-h)) / 2); }
+  .stage.full { --pic-h: 100vh; }
+  .film { position: absolute; left: 0; right: 0; top: var(--bar); height: var(--pic-h); overflow: hidden; }
+  .film svg { width: 100%; height: 100%; display: block; }
+  .subtitle { position: absolute; left: 0; right: 0; bottom: max(calc(var(--bar) + 14px), 60px); padding: 0 5%; text-align: center; font: calc(100vw * 9 / 16 * .0625)/1.08 Arial, sans-serif; paint-order: stroke fill; -webkit-text-stroke: .08em #000; text-shadow: .05em .05em 0 rgba(0,0,0,.5); pointer-events: none; }
+  .full .subtitle { bottom: 56px; }
+
+  /* What to look at, in the black bar at the top. */
+  .ways { position: absolute; z-index: 5; top: 12px; left: 24px; right: 24px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+  .ways div { display: flex; }
+  .ways button { padding: 7px 14px; border: 1px solid #767676; background: #000; cursor: pointer; margin-left: -1px; }
+  .ways div button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .ways div button:last-child { border-radius: 0 4px 4px 0; }
+  .ways button[aria-pressed="true"] { background: #fff; color: #550000; font-weight: 600; border-color: #fff; }
+  .ways button:focus-visible { outline: 3px solid #e8a0a6; outline-offset: 2px; }
+  .ways p { margin: 0; color: #bdbdbd; font-size: 14px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+
+  /* The chat, as it is in the player today. */
+  .chat { position: absolute; z-index: 3; right: 40px; bottom: 14px; width: min(400px, calc(100vw - 80px)); }
+  .full .chat { bottom: calc(56px + 100vw * 9 / 16 * .0625 * 2.4 + 8px); }
+  .line, .write { -webkit-text-stroke: 3px rgba(0,0,0,.82); paint-order: stroke fill; text-shadow: 0 1px 4px rgba(0,0,0,.8); font-size: 17px; }
+  .lane { display: flex; flex-direction: column; justify-content: flex-end; max-height: max(24px, calc(var(--bar) - 62px)); overflow: hidden; margin-bottom: 4px; }
+  .full .lane { max-height: 76px; }
+  /* Whole messages only, over the line of emojis. */
+  .a .lane.up { margin-bottom: 42px; max-height: calc(24px * var(--rows, 1)); }
+  .thin:not(.full) .lane { display: none; }
+  .line { margin: 0; line-height: 24px; overflow-wrap: anywhere; }
+  .who { font-weight: 700; margin-right: 6px; }
+  .bo .who { color: #e8a0a6; }
+  .stub { width: 19px; height: 12px; margin-right: 7px; vertical-align: -1px; fill: #fff; stroke: none; flex: none; }
+  .bo .stub { fill: #e8a0a6; }
+  .stub line { stroke: #550000; stroke-width: 1.6; stroke-dasharray: 2 1.6; }
+  .write { position: relative; display: flex; align-items: center; height: 34px; border-bottom: 2px solid #fff; }
+  .write input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: transparent; color: #fff; font: inherit; -webkit-text-stroke: inherit; paint-order: inherit; text-shadow: inherit; }
+  .write input::placeholder { color: #bdbdbd; }
+
+  .picks { position: absolute; margin: 0; padding: 0; list-style: none; -webkit-text-stroke: 0; text-shadow: none; }
+  .picks[hidden] { display: none; }
+  .picks li { display: flex; align-items: center; cursor: pointer; white-space: nowrap; }
+  .picks .e { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+
+  /* A. One line just over the box, in the place of the older messages. */
+  .a .picks { left: 0; right: 0; bottom: 100%; height: 38px; display: flex; align-items: center; gap: 2px; background: #000; overflow: hidden; }
+  .a .picks li { flex: none; height: 32px; padding: 0 8px; border-radius: 4px; }
+  .a .picks li[aria-selected="true"] { flex: 0 1 auto; min-width: 0; background: #fff; color: #550000; }
+  .a .picks .e { font-size: 21px; }
+  .a .picks .n { display: none; overflow: hidden; text-overflow: ellipsis; margin-left: 7px; font-size: 15px; font-weight: 600; }
+  .a .picks li[aria-selected="true"] .n { display: block; }
+  .full.a .picks { background: rgba(0,0,0,.8); border-radius: 4px; padding: 0 3px; }
+  /* A thin black bar has no room over the box: beside it, then. */
+  .thin.a:not(.full) .picks { left: auto; right: calc(100% + 24px); bottom: 0; height: 32px; }
+  .thin.a:not(.full) .picks li { height: 30px; }
+
+  /* B. Discord's list. */
+  .b .picks { left: 0; right: 0; bottom: calc(100% + 6px); padding: 6px; background: #0a0a0a; border: 1px solid #767676; border-radius: 6px; }
+  .b .picks li { height: 34px; padding: 0 10px; border-radius: 4px; font-size: 15px; }
+  .b .picks li[aria-selected="true"] { background: #fff; color: #550000; font-weight: 600; }
+  .b .picks .e { font-size: 20px; width: 34px; }
+</style>
+</head>
+<body>
+<div class="stage a">
+  <div class="film"><svg viewBox="0 0 1434 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a3d"/><stop offset=".6" stop-color="#5d4a55"/><stop offset="1" stop-color="#a5654a"/></linearGradient></defs>
+    <rect width="1434" height="600" fill="url(#sky)"/><circle cx="1090" cy="150" r="46" fill="#e9dcc3"/>
+    <path d="M0 420 260 330 520 410 800 300 1120 400 1434 320V600H0z" fill="#2b2a35"/><path d="M0 500 330 430 700 490 1050 430 1434 480V600H0z" fill="#15161c"/>
+    <path d="M420 462v-52l40-28 40 28v52z" fill="#0b0b0f"/><rect x="450" y="420" width="20" height="22" fill="#f0b45c"/>
+  </svg></div>
+  <div class="subtitle">We should have left before the frost.</div>
+  <nav class="ways">
+    <div id="way"><button data-v="a">A. One line</button><button data-v="b">B. Discord’s list</button><button data-v="c">C. No list</button></div>
+    <div id="shape"><button data-v="">Wide movie</button><button data-v="full">Movie that fills the screen</button></div>
+    <p id="say"></p>
+  </nav>
+  <section class="chat">
+    <div class="lane" id="lane"></div>
+    <form class="write"><svg class="stub" viewBox="0 0 20 13"><path d="M1.500 0h17a1.500 1.500 0 0 1 1.500 1.500v2.700a2.300 2.300 0 0 0 0 4.600v2.700a1.500 1.500 0 0 1-1.500 1.500h-17A1.500 1.500 0 0 1 0 11.500V8.800a2.300 2.300 0 0 0 0-4.600V1.500A1.500 1.500 0 0 1 1.500 0z"/><line x1="13" y1="1.500" x2="13" y2="12"/></svg><span class="who">You</span><input id="box" autocomplete="off" aria-label="Message to Bo" placeholder="Message Bo"><ul class="picks" id="picks" role="listbox" aria-label="Emojis" hidden></ul></form>
+  </section>
+</div>
+<script type="module">
+// Emojis by name in the chat, as in Discord: ":sob:" becomes 😭. The names are Discord's own. What goes over
+// the wire and into the history is the emoji itself, so the other laptop needs nothing of this.
+
+/** Each emoji with its names, the first one shown. The ones people use most come first: suggestions keep this order. */
+const NAMES = `
+😭 sob
+😂 joy
+💀 skull
+❤️ heart
+🔥 fire
+🤣 rofl rolling_on_the_floor_laughing
+🥹 face_holding_back_tears
+👀 eyes
+🙏 pray
+👍 thumbsup +1 thumbup
+👎 thumbsdown -1 thumbdown
+🥺 pleading_face
+😍 heart_eyes
+🥰 smiling_face_with_3_hearts
+😘 kissing_heart
+😎 sunglasses
+🤡 clown clown_face
+🫡 saluting_face
+🤔 thinking thinking_face
+😳 flushed
+🙄 rolling_eyes face_with_rolling_eyes
+😏 smirk
+🍿 popcorn
+🎉 tada
+✨ sparkles
+💯 100
+😀 grinning
+😃 smiley
+😄 smile
+😁 grin
+😆 laughing satisfied
+😅 sweat_smile
+🥲 smiling_face_with_tear
+☺️ relaxed
+😊 blush
+😇 innocent
+🙂 slight_smile slightly_smiling_face
+🙃 upside_down upside_down_face
+😉 wink
+😌 relieved
+😗 kissing
+😙 kissing_smiling_eyes
+😚 kissing_closed_eyes
+😋 yum
+😛 stuck_out_tongue
+😝 stuck_out_tongue_closed_eyes
+😜 stuck_out_tongue_winking_eye
+🤪 zany_face
+🤨 face_with_raised_eyebrow
+🧐 face_with_monocle
+🤓 nerd nerd_face
+🥸 disguised_face
+🤩 star_struck
+🥳 partying_face
+😒 unamused
+😞 disappointed
+😔 pensive
+😟 worried
+😕 confused
+🙁 slight_frown slightly_frowning_face
+☹️ frowning2 white_frowning_face
+😣 persevere
+😖 confounded
+😫 tired_face
+😩 weary
+😢 cry
+😤 triumph
+😠 angry
+😡 rage
+🤬 face_with_symbols_over_mouth
+🤯 exploding_head
+🥵 hot_face
+🥶 cold_face
+😱 scream
+😨 fearful
+😰 cold_sweat
+😥 disappointed_relieved
+😓 sweat
+🫣 face_with_peeking_eye
+🤗 hugging hugging_face
+🫢 face_with_open_eyes_and_hand_over_mouth
+🤭 face_with_hand_over_mouth
+🥱 yawning_face
+🤫 shushing_face shush
+🤥 lying_face liar
+😶 no_mouth
+😐 neutral_face
+😑 expressionless
+😬 grimacing
+🫠 melting_face
+🫨 shaking_face
+😮‍💨 face_exhaling
+😯 hushed
+😦 frowning
+😧 anguished
+😮 open_mouth
+😲 astonished
+😴 sleeping
+🤤 drooling_face drool
+😪 sleepy
+😵 dizzy_face
+😵‍💫 face_with_spiral_eyes
+🤐 zipper_mouth zipper_mouth_face
+🥴 woozy_face
+🤢 nauseated_face sick
+🤮 face_vomiting
+🤧 sneezing_face sneeze
+😷 mask
+🤒 thermometer_face face_with_thermometer
+🤕 head_bandage face_with_head_bandage
+🤑 money_mouth money_mouth_face
+🤠 cowboy face_with_cowboy_hat
+😈 smiling_imp
+👿 imp
+👹 japanese_ogre
+👺 japanese_goblin
+💩 poop poo shit hankey
+👻 ghost
+☠️ skull_crossbones skull_and_crossbones
+👽 alien
+👾 space_invader
+🤖 robot robot_face
+🎃 jack_o_lantern
+😺 smiley_cat
+😸 smile_cat
+😹 joy_cat
+😻 heart_eyes_cat
+😼 smirk_cat
+😽 kissing_cat
+🙀 scream_cat
+😿 crying_cat_face
+😾 pouting_cat
+🧡 orange_heart
+💛 yellow_heart
+💚 green_heart
+💙 blue_heart
+💜 purple_heart
+🖤 black_heart
+🤎 brown_heart
+🤍 white_heart
+🩷 pink_heart
+💔 broken_heart
+❤️‍🔥 heart_on_fire
+❤️‍🩹 mending_heart
+❣️ heart_exclamation
+💕 two_hearts
+💞 revolving_hearts
+💓 heartbeat
+💗 heartpulse
+💖 sparkling_heart
+💘 cupid
+💝 gift_heart
+💋 kiss
+💌 love_letter
+🫶 heart_hands
+🤲 palms_up_together
+👐 open_hands
+🙌 raised_hands
+👏 clap
+🤝 handshake
+👊 punch
+✊ fist
+🤛 left_facing_fist
+🤜 right_facing_fist
+🤞 fingers_crossed
+✌️ v
+🤟 love_you_gesture
+🤘 metal
+👌 ok_hand
+🤏 pinching_hand
+🤌 pinched_fingers
+👈 point_left
+👉 point_right
+👆 point_up_2
+👇 point_down
+☝️ point_up
+✋ raised_hand
+🖐️ hand_splayed
+🖖 vulcan
+👋 wave
+🤙 call_me
+💪 muscle
+🖕 middle_finger
+✍️ writing_hand
+👄 lips
+🫦 biting_lip
+👅 tongue
+👂 ear
+👃 nose
+👁️ eye
+🧠 brain
+🫂 people_hugging
+🤷 shrug person_shrugging
+🤦 facepalm person_facepalming
+🙅 no_good person_gesturing_no
+🙆 person_gesturing_ok
+🙋 raising_hand
+🙇 bow
+💁 information_desk_person person_tipping_hand
+💃 dancer
+🕺 man_dancing
+👯 dancers people_with_bunny_ears_partying
+🏃 runner person_running
+🚶 walking person_walking
+👶 baby
+👑 crown
+🥷 ninja
+🦸 superhero
+🦹 supervillain
+🧛 vampire
+🧟 zombie
+🧙 mage
+🎅 santa
+👸 princess
+🤴 prince
+👼 angel
+👮 cop police_officer
+🕵️ detective spy
+👫 couple
+💏 couplekiss
+💑 couple_with_heart
+🎬 clapper
+🎥 movie_camera
+📽️ projector
+🎞️ film_frames
+📺 tv
+🎟️ tickets
+🎫 ticket
+🎭 performing_arts
+🎧 headphones
+🎤 microphone
+🔊 loud_sound
+🔇 mute
+🎵 musical_note
+🎶 notes
+🎸 guitar
+🎹 musical_keyboard
+🥁 drum
+🎺 trumpet
+🎻 violin
+⏸️ pause_button
+▶️ arrow_forward
+⏪ rewind
+⏩ fast_forward
+⏯️ play_pause
+💢 anger
+💥 boom collision
+💫 dizzy
+💦 sweat_drops
+💨 dash
+💬 speech_balloon
+💭 thought_balloon
+💤 zzz
+⭐ star
+🌟 star2
+⚡ zap
+🎊 confetti_ball
+✅ white_check_mark
+✔️ heavy_check_mark
+❌ x
+❓ question
+❗ exclamation
+‼️ bangbang
+⁉️ interrobang
+⚠️ warning
+🚫 no_entry_sign
+⛔ no_entry
+🔞 underage
+🆗 ok
+🆒 cool
+🆕 new
+🆘 sos
+♾️ infinity
+🔴 red_circle
+🟢 green_circle
+🔵 blue_circle
+🏁 checkered_flag
+🚩 triangular_flag_on_post
+🏴‍☠️ pirate_flag
+🏳️‍🌈 rainbow_flag
+🐶 dog
+🐱 cat
+🐭 mouse
+🐹 hamster
+🐰 rabbit
+🦊 fox
+🐻 bear
+🐼 panda_face
+🐨 koala
+🐯 tiger
+🦁 lion lion_face
+🐮 cow
+🐷 pig
+🐸 frog
+🐵 monkey_face
+🙈 see_no_evil
+🙉 hear_no_evil
+🙊 speak_no_evil
+🐒 monkey
+🦍 gorilla
+🐔 chicken
+🐧 penguin
+🐦 bird
+🐤 baby_chick
+🦆 duck
+🦅 eagle
+🦉 owl
+🦇 bat
+🐺 wolf
+🐗 boar
+🐴 horse
+🦄 unicorn
+🐝 bee
+🐛 bug
+🦋 butterfly
+🐌 snail
+🐞 lady_beetle
+🐜 ant
+🕷️ spider
+🦂 scorpion
+🐢 turtle
+🐍 snake
+🦎 lizard
+🐙 octopus
+🦑 squid
+🦐 shrimp
+🦞 lobster
+🦀 crab
+🐡 blowfish
+🐠 tropical_fish
+🐟 fish
+🐬 dolphin
+🐳 whale
+🦈 shark
+🐊 crocodile
+🦖 t_rex
+🦕 sauropod
+🐉 dragon
+🐲 dragon_face
+🐘 elephant
+🦒 giraffe
+🐪 dromedary_camel
+🦘 kangaroo
+🐑 sheep
+🐐 goat
+🦌 deer
+🐕 dog2
+🐈 cat2
+🐈‍⬛ black_cat
+🦚 peacock
+🦜 parrot
+🦢 swan
+🦥 sloth
+🦦 otter
+🦔 hedgehog
+🐾 feet paw_prints
+🐓 rooster
+🦃 turkey
+🐀 rat
+🐿️ chipmunk
+🌹 rose
+🥀 wilted_rose wilted_flower
+🌷 tulip
+🌸 cherry_blossom
+🌺 hibiscus
+🌻 sunflower
+🌼 blossom
+💐 bouquet
+🍀 four_leaf_clover
+🌿 herb
+🍃 leaves
+🍂 fallen_leaf
+🍁 maple_leaf
+🌵 cactus
+🌴 palm_tree
+🌲 evergreen_tree
+🎄 christmas_tree
+🍄 mushroom
+🌍 earth_africa
+🌎 earth_americas
+🌏 earth_asia
+🌙 crescent_moon
+🌚 new_moon_with_face
+🌝 full_moon_with_face
+🌞 sun_with_face
+☀️ sunny
+🌈 rainbow
+☁️ cloud
+🌧️ cloud_rain
+⛈️ thunder_cloud_rain
+❄️ snowflake
+⛄ snowman
+🌊 ocean
+💧 droplet
+☔ umbrella
+🌪️ cloud_tornado
+🌋 volcano
+☄️ comet
+🪐 ringed_planet
+🍕 pizza
+🍔 hamburger
+🍟 fries
+🌭 hotdog
+🌮 taco
+🌯 burrito
+🥪 sandwich
+🍝 spaghetti
+🍜 ramen
+🍲 stew
+🍛 curry
+🍣 sushi
+🍚 rice
+🥟 dumpling
+🍗 poultry_leg
+🍖 meat_on_bone
+🥩 cut_of_meat
+🥓 bacon
+🍳 cooking
+🥚 egg
+🧀 cheese
+🍞 bread
+🥐 croissant
+🥨 pretzel
+🥞 pancakes
+🧇 waffle
+🥗 salad
+🍦 icecream
+🍨 ice_cream
+🍩 doughnut
+🍪 cookie
+🎂 birthday
+🍰 cake
+🧁 cupcake
+🍫 chocolate_bar
+🍬 candy
+🍭 lollipop
+🍎 apple
+🍌 banana
+🍉 watermelon
+🍇 grapes
+🍓 strawberry
+🍒 cherries
+🍑 peach
+🥭 mango
+🍍 pineapple
+🥥 coconut
+🥑 avocado
+🍆 eggplant
+🥕 carrot
+🌽 corn
+🌶️ hot_pepper
+🥔 potato
+🧄 garlic
+🧅 onion
+🥜 peanuts
+🍋 lemon
+🍊 tangerine
+☕ coffee
+🍵 tea
+🧋 bubble_tea
+🥤 cup_with_straw
+🧃 beverage_box
+🥛 milk
+🍺 beer
+🍻 beers
+🥂 champagne_glass
+🍾 champagne
+🍷 wine_glass
+🥃 tumbler_glass
+🍸 cocktail
+🍹 tropical_drink
+🧂 salt
+🍽️ fork_knife_plate
+🥄 spoon
+🧊 ice_cube
+⚽ soccer
+🏀 basketball
+🏈 football
+🏏 cricket_game
+🎾 tennis
+🏐 volleyball
+🏓 ping_pong
+🏸 badminton
+🥊 boxing_glove
+🏆 trophy
+🥇 first_place
+🥈 second_place
+🥉 third_place
+🏅 medal
+🎮 video_game
+🕹️ joystick
+🎲 game_die
+🎯 dart
+🎳 bowling
+♟️ chess_pawn
+🧩 jigsaw
+🎨 art
+📱 mobile_phone iphone
+💻 computer
+🖥️ desktop
+⌨️ keyboard
+📷 camera
+📸 camera_with_flash
+🔋 battery
+🪫 low_battery
+🔌 electric_plug
+💡 bulb
+🔦 flashlight
+🕯️ candle
+💸 money_with_wings
+💵 dollar
+💰 moneybag
+💳 credit_card
+💎 gem
+🔧 wrench
+🔨 hammer
+🔫 gun
+💣 bomb
+🔪 knife
+🗡️ dagger
+⚔️ crossed_swords
+🛡️ shield
+🚬 smoking
+⚰️ coffin
+🔮 crystal_ball
+💊 pill
+💉 syringe
+🦠 microbe
+🧻 roll_of_paper
+🚽 toilet
+🚿 shower
+🛌 sleeping_accommodation
+🛏️ bed
+🛋️ couch
+🚪 door
+🔑 key
+🔒 lock
+🔓 unlock
+🎁 gift
+🎈 balloon
+🧸 teddy_bear
+📦 package
+✉️ envelope
+📚 books
+📖 book
+📝 pencil memo
+📌 pushpin
+📎 paperclip
+✂️ scissors
+🔍 mag
+⏰ alarm_clock
+⏳ hourglass_flowing_sand
+⌛ hourglass
+⌚ watch
+📅 date
+🗑️ wastebasket
+🔔 bell
+🔕 no_bell
+👓 eyeglasses
+🕶️ dark_sunglasses
+🎩 tophat
+🧢 billed_cap
+👗 dress
+👟 athletic_shoe
+👠 high_heel
+💄 lipstick
+💍 ring
+🚗 red_car
+🚕 taxi
+🚌 bus
+🏎️ race_car
+🚓 police_car
+🚑 ambulance
+🚒 fire_engine
+🚲 bike
+🏍️ motorcycle
+✈️ airplane
+🚀 rocket
+🛸 flying_saucer
+🚁 helicopter
+🚢 ship
+⛵ sailboat
+⚓ anchor
+🗿 moyai moai
+🏠 house
+🏰 european_castle
+🏥 hospital
+🏫 school
+🏖️ beach
+🏝️ island
+🏔️ mountain_snow
+🏕️ camping
+🌃 night_with_stars
+🌆 city_dusk
+🌅 sunrise
+🎆 fireworks
+🎇 sparkler
+🎢 roller_coaster
+🎡 ferris_wheel
+🎪 circus_tent
+🗽 statue_of_liberty
+`;
+
+                        
+                
+                                                                      
+                  
+ 
+
+const EMOJIS                   = NAMES.trim().split('\n').map((line) => {
+  const [emoji, ...names] = line.split(' ');
+  return { emoji: emoji , names };
+});
+
+const BY_NAME = new Map(EMOJIS.flatMap((e) => e.names.map((n)                   => [n, e.emoji])));
+
+/** Every ":name:" that is one, as its emoji. The rest stays as it was written, and so do times (1:100:20). */
+function emojify(text        )         {
+  let out = '';
+  let from = 0;
+  const code = /(?<!\d):([\w+-]+):/g;
+  for (let m = code.exec(text); m; m = code.exec(text)) {
+    const emoji = BY_NAME.get(m[1] .toLowerCase());
+    if (emoji) {
+      out += text.slice(from, m.index) + emoji;
+      from = code.lastIndex;
+    } else code.lastIndex--; // its second colon may begin the next one
+  }
+  return out + text.slice(from);
+}
+
+const SUGGESTIONS = 6;
+
+                            
+                
+               
+ 
+
+/** What is being written just before the cursor: ":so" and where it begins. From two letters on, so that ":)" and ":D" are left alone. */
+function emojiQuery(before        )                                       {
+  const m = /(?<![\w:]):([\w+-]{2,})$/.exec(before);
+  return m ? { at: m.index, query: m[1] .toLowerCase() } : null;
+}
+
+/** The name itself, then names that begin with it, then a later word that does, then, from three letters on, any that have it inside. */
+function suggest(query        , most = SUGGESTIONS)              {
+  const rank = (name        ) => (name === query ? 0 : name.startsWith(query) ? 1 : name.includes(`_${query}`) ? 2 : query.length > 2 && name.includes(query) ? 3 : 4);
+  return EMOJIS.map(({ emoji, names }) => {
+    const name = names.reduce((best, n) => (rank(n) < rank(best) ? n : best));
+    return { emoji, name, rank: rank(name) };
+  }).filter((e) => e.rank < 4).sort((a, b) => a.rank - b.rank).slice(0, most).map(({ emoji, name }) => ({ emoji, name }));
+}
+
+const $ = (id) => document.getElementById(id);
+const stage = document.querySelector('.stage'), box = $('box'), picks = $('picks');
+const SAY = {
+  a: 'Type :so, then Tab or Enter. Arrow keys move along the line. It stays in the black bar.',
+  b: 'Type :so, then Tab or Enter. Arrow keys move up and down. It covers a corner of the movie while you pick.',
+  c: 'Type :sob: in full. It becomes the emoji at the second colon, and nothing pops up.',
+};
+let full = '', way = 'a', shown = [], at = 0, chosen = 0, closed = -1;
+const line = (who, text) => {
+  const p = document.createElement('p'); p.className = who === 'You' ? 'line' : 'line bo';
+  p.append(document.querySelector('.write .stub').cloneNode(true));
+  const w = document.createElement('span'); w.className = 'who'; w.textContent = who; p.append(w, text);
+  $('lane').append(p); while ($('lane').children.length > 3) $('lane').firstChild.remove();
+};
+const look = () => {
+  const q = way === 'c' ? null : emojiQuery(box.value.slice(0, box.selectionStart));
+  if (!q || q.at !== closed) closed = -1;
+  const next = q && closed < 0 ? suggest(q.query, way === 'a' ? 5 : 6) : [];
+  if (next.map((e) => e.name).join() !== shown.map((e) => e.name).join()) chosen = 0;
+  shown = next; at = q?.at ?? 0; draw();
+};
+const draw = () => {
+  picks.hidden = !shown.length;
+  const room = innerHeight - Math.min(innerHeight, innerWidth / 2.39);
+  stage.classList.toggle('thin', room / 2 < 86);
+  $('lane').classList.toggle('up', shown.length > 0);
+  $('lane').style.setProperty('--rows', String(full ? 2 : Math.max(0, Math.min(3, Math.floor((room / 2 - 92) / 24)))));
+  picks.replaceChildren(...shown.map((s, i) => {
+    const li = document.createElement('li'); li.role = 'option'; li.ariaSelected = String(i === chosen);
+    const e = document.createElement('span'); e.className = 'e'; e.textContent = s.emoji;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = `:${s.name}:`; li.append(e, n);
+    li.onmousemove = () => { if (chosen !== i) { chosen = i; draw(); } };
+    li.onmousedown = (ev) => { ev.preventDefault(); chosen = i; pick(); };
+    return li;
+  }));
+};
+const pick = () => {
+  const end = box.selectionStart, put = `${shown[chosen].emoji} `;
+  box.value = box.value.slice(0, at) + put + box.value.slice(end).trimStart();
+  box.setSelectionRange(at + put.length, at + put.length); look();
+};
+box.oninput = () => {
+  const caret = emojify(box.value.slice(0, box.selectionStart)).length, next = emojify(box.value);
+  if (next !== box.value) { box.value = next; box.setSelectionRange(caret, caret); }
+  look();
+};
+box.onclick = look;
+box.onkeydown = (e) => {
+  if (!shown.length || e.isComposing) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (step) chosen = (chosen + step + shown.length) % shown.length, draw();
+  else if (e.key === 'Tab' || e.key === 'Enter') pick();
+  else if (e.key === 'Escape') closed = at, look();
+  else return;
+  e.preventDefault();
+};
+document.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (box.value.trim()) line('You', emojify(box.value.trim())); box.value = ''; look(); };
+const set = (group, v) => { for (const b of $(group).children) b.ariaPressed = String(b.dataset.v === v); };
+const show = (w, f) => {
+  way = w; full = f; stage.className = `stage ${w} ${full}`; set('way', w); set('shape', full); $('say').textContent = full && w === 'a' ? SAY.a.replace('It stays in the black bar.', 'With no black bar it stands on the picture, one line high.') : SAY[w];
+  box.value = w === 'c' ? 'no way ' : 'no way :so'; closed = -1; chosen = 0; box.focus(); box.setSelectionRange(99, 99); look();
+};
+onresize = () => draw();
+for (const b of $('way').children) b.onclick = () => show(b.dataset.v, full);
+for (const b of $('shape').children) b.onclick = () => show(way, b.dataset.v);
+line('Bo', 'wait he’s going back in??'); line('You', 'he left the lamp on 💀');
+show('a', '');
+</script>
+</body>
+</html>

@@ -192,6 +192,11 @@ async function keyboard() {
   check('T goes to the history’s box', (await focused(ann)) === 'Message to Bo', await focused(ann));
   await ann.keyboard.type('hs');
   check('letters typed there are letters', (await panelTitle(ann)) === 'Chat' && (await ann.locator('[data-history-input]').inputValue()) === 'hs');
+  await ann.keyboard.type(' :fir');
+  check('the history’s box has emojis by name too', (await ann.locator('.panel .emoji-line li').count()) > 1);
+  if (shots) await ann.screenshot({ path: path.join(shots, 'emojis-history.png') });
+  await ann.keyboard.press('Escape');
+  check('Esc takes them away first', (await ann.locator('.emoji-line').count()) === 0 && (await focused(ann)) === 'Message to Bo', await focused(ann));
   await ann.keyboard.press('Escape');
   check('Esc leaves the field first', (await panelTitle(ann)) === 'Chat' && (await focused(ann)) === 'Close chat history (Esc)', await focused(ann));
   await ann.keyboard.press('Escape');
