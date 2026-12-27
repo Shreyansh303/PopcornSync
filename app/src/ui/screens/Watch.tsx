@@ -16,7 +16,7 @@ import { t } from '../strings.ts';
 import { cardFor } from '../watch/Cards.tsx';
 import { Controls, type Control } from '../watch/Controls.tsx';
 import { pictureOf } from '../../media/hdrPicture.ts';
-import { SIZE_FRACTION } from '../../subs/settings.ts';
+import { sizeBeside, sizeFraction } from '../../subs/settings.ts';
 import { useNotes, usePicture, useSync, useUnreadTitle, useVoice } from '../watch/hooks.ts';
 import { isShared, VOLUME_STEP, watchKey } from '../watch/keys.ts';
 import type { Seats } from '../watch/model.ts';
@@ -394,6 +394,8 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
     deaf: voice.deaf,
     toggleDeaf: () => night.voice?.toggleDeaf(),
     toggleSubs: () => setPrefs({ on: !prefs.on }),
+    subsSize: prefs.size,
+    resizeSubs: (dir) => setPrefs({ size: sizeBeside(prefs.size, dir) }),
     connection: () => night.connection(),
     openTiming,
     closeTiming,
@@ -420,7 +422,7 @@ export function WatchScreen({ night, snapshot: s, name: peerName, choose, care, 
       onPointerMove={moved} onPointerDown={() => hide.current?.activity()}
       onFocus={(e) => focusIn(e.target as HTMLElement)}
       onBlur={() => { hide.current?.hold('field', false); hide.current?.hold('keys', false); }}>
-      <div ref={stage} className="player__stage" style={{ '--sub-scale': SIZE_FRACTION[prefs.size] } as CSSProperties}>
+      <div ref={stage} className="player__stage" style={{ '--sub-scale': sizeFraction(prefs.size) } as CSSProperties}>
         <div ref={holder} className="player__video" />
         <Popcorn reactions={night.reactions} name={name} />
         <Subtitles subs={night.subs} position={parts.position} prefs={prefs} />

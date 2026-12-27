@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../net/fakeClock.ts';
 import { Holder, subsKeyAction } from './keys.ts';
 import { NoteBoard, noteText } from './notes.ts';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, SETTINGS_KEY } from './settings.ts';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, SETTINGS_KEY, sizeBeside, SIZES } from './settings.ts';
 
 describe('keys', () => {
   it('C, [ and ], but not while typing, confirming or with a modifier', () => {
@@ -57,12 +57,21 @@ describe('settings', () => {
     const map = new Map<string, string>();
     const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) };
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
-    saveSettings(storage, { on: false, size: 'xl', box: true });
-    expect(loadSettings(storage)).toEqual({ on: false, size: 'xl', box: true });
+    saveSettings(storage, { on: false, size: 150, box: true });
+    expect(loadSettings(storage)).toEqual({ on: false, size: 150, box: true });
     map.set(SETTINGS_KEY, '{"size":"huge","on":"yes"}');
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
     map.set(SETTINGS_KEY, '{');
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('still knows the sizes that had names', () => {
+    const saved = (size: unknown) => loadSettings({ getItem: () => JSON.stringify({ size }), setItem: () => {} }).size;
+    expect(['s', 'm', 'l', 'xl', 'constructor', 90, 93, null].map(saved)).toEqual([80, 100, 125, 150, 100, 90, 100, 100]);
+  });
+
+  it('steps through the sizes and stops at the ends', () => {
+    expect([sizeBeside(100, 1), sizeBeside(100, -1), sizeBeside(SIZES[0]!, -1), sizeBeside(SIZES.at(-1)!, 1)]).toEqual([110, 90, 50, 200]);
   });
 });

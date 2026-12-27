@@ -225,14 +225,14 @@ async function sharing() {
   check('over the picture, letterboxed with it', g.inside && Math.abs(g.shape - 640 / 268) < 0.02, g);
   check('6.3% of the picture high, at the bottom', Math.abs(g.size - 0.063) < 0.001 && g.bottom <= 0.98 && g.top >= 0.8, g);
   check('it never catches clicks, and keeps italics', !g.catches && g.italic === 'lines', g);
-  await panel(ann).getByLabel('Extra large').check();
+  await panel(ann).getByLabel('150%').check();
   await panel(ann).getByLabel('Dark box behind subtitles').check();
-  check('size and box are applied', await until(async () => Math.abs((await geometry(ann)).size - 0.093) < 0.001 && (await ann.locator('.subs-lines .boxed').count()) === 1));
-  check('they are this person’s own', (await bo.evaluate(() => window.popcornSubs.settings().size)) === 'm');
+  check('size and box are applied', await until(async () => Math.abs((await geometry(ann)).size - 0.0938) < 0.001 && (await ann.locator('.subs-lines .boxed').count()) === 1));
+  check('they are this person’s own', (await bo.evaluate(() => window.popcornSubs.settings().size)) === 100);
   // With the pointer the focus goes back to the page; with the keyboard it stays.
   const focus = () => ann.evaluate(() => document.activeElement?.tagName);
   const clicked = [];
-  for (const label of ['Extra large', 'Dark box behind subtitles']) {
+  for (const label of ['150%', 'Dark box behind subtitles']) {
     await panel(ann).getByText(label, { exact: true }).click(); // the words
     clicked.push(await focus());
     await panel(ann).getByLabel(label, { exact: true }).click(); // the control
@@ -368,7 +368,7 @@ async function lifecycle() {
       opfs,
     };
   });
-  const settingsOnly = Object.keys(left.local).every((k) => k === 'popcornsync-subs-settings') && /^\{"on":true,"size":"m","box":false\}$/.test(left.local['popcornsync-subs-settings'] ?? '');
+  const settingsOnly = Object.keys(left.local).every((k) => k === 'popcornsync-subs-settings') && /^\{"on":true,"size":100,"box":false\}$/.test(left.local['popcornsync-subs-settings'] ?? '');
   const elsewhere = JSON.stringify([left.session, left.indexed, left.caches, left.cookie, left.opfs]);
   check('nothing but the settings is stored on the viewer’s laptop', settingsOnly && !/Hello|\.srt|subs/i.test(elsewhere) && left.caches.length === 0 && left.opfs.length === 0, left);
   await bo.locator('section.stream-dev').getByRole('button', { name: 'Leave' }).click();

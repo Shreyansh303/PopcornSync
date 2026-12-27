@@ -8,6 +8,7 @@ import { PanelButtons } from '../screens/Panels.tsx';
 import { Big } from '../parts.tsx';
 import { t } from '../strings.ts';
 import type { MovieFacts } from '../night/messages.ts';
+import { SizeSteps } from './SizeSteps.tsx';
 import { Sounds, SubsFiles, type InsideActions } from './SubsFiles.tsx';
 import { Connection } from './Connection.tsx';
 import { mergeRanges, type ConnectionNow } from './model.ts';
@@ -106,6 +107,9 @@ export interface Control extends InsideActions {
   deaf: boolean;
   toggleDeaf(): void;
   toggleSubs(): void;
+  /** In percent; this laptop's own. */
+  subsSize: number;
+  resizeSubs(dir: 1 | -1): void;
   connection(): ConnectionNow;
   openTiming(keyboard: boolean): void;
   closeTiming(keyboard: boolean): void;
@@ -160,6 +164,10 @@ export function Controls({ c, seek, duration, subs, name, react }: { c: Control;
                 {offset === 0 ? t('timing.hintZero') : t(offset > 0 ? 'timing.hintLater' : 'timing.hintEarlier', { n: (Math.abs(offset) / 1000).toFixed(1) })}
               </span>
               <button type="button" className="btn btn--ghost btn--sm" aria-disabled={offset === 0} onClick={() => offset !== 0 && subs.resetTiming()}>{t('timing.reset')}</button>
+              <span className="timing-row__size" role="group" aria-label={t('settings.subsSize')}>
+                <span className="timing-row__of">{t('subs.size')}</span>
+                <SizeSteps size={c.subsSize} onStep={c.resizeSubs} />
+              </span>
             </>
           )}
           <div className="controls__spacer" />

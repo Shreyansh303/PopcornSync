@@ -337,6 +337,23 @@ async function keyboard() {
   check('and shows them again', await until(async () => (await ann.locator('.subtitle').count()) === 1, 2000));
   await ann.getByRole('button', { name: 'Reset', exact: true }).click();
   check('Reset', await is(bo, (s) => s.subs.offsetMs === 0, 4000));
+  const letters = (p) => p.locator('.subtitle').evaluate((el) => parseFloat(getComputedStyle(el).fontSize) / document.querySelector('.player__stage').clientWidth);
+  const [mine, theirs] = [await letters(ann), await letters(bo)];
+  const grown = (by) => until(async () => Math.abs((await letters(ann)) / mine - by) < 0.01, 2000);
+  await ann.getByRole('button', { name: 'Bigger subtitles, just for you' }).focus();
+  for (let i = 0; i < 3; i++) await ann.keyboard.press('Enter');
+  check('bigger subtitles, three steps', (await grown(1.5)) && (await ann.locator('.size-steps__value').innerText()) === '150%', await letters(ann));
+  for (let i = 0; i < 4; i++) await ann.keyboard.press('Enter');
+  check('twice as big at most, the focus still on the button', (await grown(2)) && (await focusIs(ann, 'Bigger subtitles, just for you')) === true, await focus(ann));
+  await shot(ann, 'D10-size-200');
+  const smaller = ann.getByRole('button', { name: 'Smaller subtitles, just for you' });
+  for (let i = 0; i < 10; i++) await smaller.click();
+  check('and no smaller', (await smaller.getAttribute('aria-disabled')) === 'true');
+  check('half as big at least', await grown(0.5), await letters(ann));
+  await shot(ann, 'D10-size-50');
+  check('the other laptop keeps its own size', (await letters(bo)) === theirs);
+  for (let i = 0; i < 5; i++) await ann.getByRole('button', { name: 'Bigger subtitles, just for you' }).click();
+  check('and back to 100%', await grown(1));
   await ann.locator('[data-timing="back"]').focus();
   await ann.keyboard.press('Escape');
   check('Esc closes it, the focus back on its button', (await ann.locator('.timing-row').count()) === 0 && (await focusIs(ann, 'Subtitles and their timing')) === true, await focus(ann));
@@ -1126,6 +1143,8 @@ async function subtitles() {
       const out = [...document.querySelectorAll('.subs-files button, .timing-row button')].map((b) => [b.textContent || b.getAttribute('aria-label'), b.getBoundingClientRect()])
         .filter(([, r]) => r.width > 0 && (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.width < 30)).map(([n]) => n);
       if (lines.bottom > bar.top) out.push(`subtitles ${Math.round(lines.bottom - bar.top)} px under the bar`);
+      const ups = [...document.querySelectorAll('.timing-row button')].map((b) => b.getBoundingClientRect()).map((r) => r.top + r.height / 2);
+      if (innerWidth > 800 && Math.max(...ups) - Math.min(...ups) > 10) out.push('the row broke in two');
       return out;
     });
     check(`the whole bar in reach at ${w}x${h}, clear of the subtitles`, wrong.length === 0, wrong);

@@ -6,7 +6,7 @@ import { cueText, installSubsHook } from '../subs/hook.ts';
 import { Holder, STEP_MS, subsKeyAction } from '../subs/keys.ts';
 import { NoteBoard, type ShownSubsNote } from '../subs/notes.ts';
 import type { SubsSession } from '../subs/session.ts';
-import { loadSettings, saveSettings, SIZE_FRACTION, SIZE_NAMES, type SubsSettings, type SubsSize } from '../subs/settings.ts';
+import { loadSettings, saveSettings, sizeFraction, SIZES, type SubsSettings } from '../subs/settings.ts';
 import type { Cue } from '../subs/srt.ts';
 import { useFullscreenHost } from './ChatPanel.tsx';
 import { srtBytes } from './pickFiles.ts';
@@ -183,7 +183,7 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
     <>
       {picture && cues.length > 0 && (
         <div className="subs-layer" style={picture}>
-          <div className="subs-lines" style={{ bottom: picture.height * 0.03, fontSize: picture.height * SIZE_FRACTION[settings.size] }}>
+          <div className="subs-lines" style={{ bottom: picture.height * 0.03, fontSize: picture.height * sizeFraction(settings.size) }}>
             {cues.map((c, i) => (
               <p key={`${c.start}-${c.end}-${i}`}>
                 <span className={settings.box ? 'boxed' : undefined}>
@@ -241,8 +241,8 @@ export function SubsPanel({ session, peerName, shared, video, position }: SubsPa
       )}
       <div className="controls" role="radiogroup" aria-label="Size, just for you">
         <span>Size, just for you</span>
-        {(Object.keys(SIZE_NAMES) as SubsSize[]).map((s) => (
-          <label key={s}><input type="radio" name="subs-size" checked={settings.size === s} onChange={() => change({ size: s })} /> {SIZE_NAMES[s]}</label>
+        {SIZES.map((s) => (
+          <label key={s}><input type="radio" name="subs-size" checked={settings.size === s} onChange={() => change({ size: s })} /> {s}%</label>
         ))}
         <label><input type="checkbox" checked={settings.box} onChange={(e) => change({ box: e.target.checked })} /> Dark box behind subtitles</label>
         <span className="muted">Easier to read over bright scenes.</span>

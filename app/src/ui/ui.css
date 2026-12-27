@@ -401,9 +401,14 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 .facts__sound { display: inline-flex; align-items: center; gap: 6px; }
 .subs-files__say { font-size: var(--text-sm); color: var(--color-text-muted); }
 .subs-files__say--problem { color: var(--color-white); }
-/* Too narrow for all of it: the hint goes, and Done stays on the line. */
-@container stage (max-width: 1240px) { .timing-row__shared { display: none; } }
+/* Too narrow for all of it: the hints go, then the heading, and Done stays on the line. */
+@container stage (max-width: 1460px) { .timing-row__shared { display: none; } }
+@container stage (max-width: 1160px) { .timing-row__hint { display: none; } }
+@container stage (max-width: 940px) { .timing-row__label { display: none; } }
 .file-row--other .file-row__name { color: var(--color-text-muted); }
+.timing-row__size { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); }
+.icon-btn[aria-disabled="true"] { color: var(--color-text-disabled); cursor: default; }
+.size-steps__value { min-width: 58px; text-align: center; font-size: 22px; font-weight: var(--weight-bold); color: var(--color-white); }
 .timing-row__of, .timing-row__none { font-size: var(--text-sm); color: var(--color-text-muted); }
 /* The globe's card, over the end of the seek bar: at the right, where no subtitles are. */
 .conn { position: relative; display: inline-flex; }
@@ -424,7 +429,7 @@ h1:focus { outline: none; } /* focused by the app for screen readers, not a cont
 /* A small window, 200% zoom or a panel beside the picture: every button stays, in one row. */
 @container stage (max-width: 760px) {
   .controls { left: 16px; right: 16px; bottom: 10px; }
-  .volume__range, .timing-row__of, .timing-row__hint, .timing-row__shared { display: none; }
+  .volume__range, .timing-row > .timing-row__of { display: none; }
 }
 @container stage (max-width: 540px) { .controls .icon-btn { width: 38px; } }
 /* Cards stay inside the picture and out of its bottom 20%: centred at 42%, so 76% tall at most. */

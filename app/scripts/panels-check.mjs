@@ -240,8 +240,8 @@ async function kept() {
   check('the other has the file and the timing', (await says(bo, 'Evening.en.srt')) && (await says(bo, '+0.2 s')));
   await press(bo, 'Show subtitles earlier, [');
   check('and can change the timing for both', await says(ann, '+0.1 s'));
-  await tabTo(ann, 'Medium');
-  await ann.keyboard.press('ArrowRight');
+  await press(ann, 'Bigger subtitles, just for you');
+  check('the size goes up a step', await says(ann, '110%', 3000));
   await press(ann, 'Dark box behind subtitles', 'Space');
   await settings(ann, 'Storage');
   await tabTo(ann, 'Space for the movie while streaming');
@@ -266,7 +266,7 @@ async function kept() {
   check('after a reload: output, chosen and in use', (await until(async () => (await ann.locator('#set-out').inputValue()) === out)) && (await ann.evaluate((id) => window.popcornVoice.stats().output.sink === id, out)));
   check('after a reload: volumes', (await ann.locator('#set-movie-volume').inputValue()) === '70' && (await ann.locator('#set-voice-volume').inputValue()) === '80');
   await settings(ann, 'Subtitles');
-  check('after a reload: size and dark box', (await ann.locator('input[name=subs-size][value=l]').isChecked()) && (await ann.getByRole('switch').getAttribute('aria-checked')) === 'true');
+  check('after a reload: size and dark box', (await says(ann, '110%', 3000)) && (await ann.getByRole('switch').getAttribute('aria-checked')) === 'true');
   check('after a reload: the shared timing comes back from the other', await says(ann, '+0.1 s'));
   await press(ann, 'Remove');
   check('removed for both', (await says(bo, 'Add a subtitles file')) && (await says(ann, 'Add a subtitles file')));

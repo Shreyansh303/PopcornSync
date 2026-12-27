@@ -628,7 +628,8 @@ Shown on both laptops. On the laptop of the person who did it, `{who}` is "You".
 | settings.subsTiming | Timing, shared with {name} |
 | settings.subsTimingHint | Showing {n} s later than the file says. [ and ] change it during the movie. |
 | settings.subsSize | Size, just for you |
-| settings.subsSize.s / m / l / xl | Small / Medium / Large / Extra large |
+| subs.size | Size |
+| subs.smaller / bigger | Smaller subtitles, just for you / Bigger subtitles, just for you |
 | settings.subsBox | Dark box behind subtitles |
 | settings.space | Space for the movie while streaming |
 | settings.spaceOption | 1 GB (recommended) / 2 GB / 5 GB |

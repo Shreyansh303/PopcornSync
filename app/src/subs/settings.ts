@@ -1,28 +1,34 @@
 // This person's own subtitle settings: on or off, size, dark box. Only these are remembered (in
 // localStorage); nothing about any file is.
 
-export type SubsSize = 's' | 'm' | 'l' | 'xl';
+/** What − and + go through, in percent of the usual size. */
+export const SIZES = [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200];
 /** Text height as a fraction of the height of a 16:9 picture as wide as the movie's (docs/design/screens.md). */
-export const SIZE_FRACTION: Record<SubsSize, number> = { s: 0.051, m: 0.0625, l: 0.078, xl: 0.093 };
-export const SIZE_NAMES: Record<SubsSize, string> = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Extra large' };
+export const sizeFraction = (percent: number): number => (0.0625 * percent) / 100;
+/** The next size up or down; the same one at the end. */
+export const sizeBeside = (percent: number, dir: 1 | -1): number => SIZES[SIZES.indexOf(percent) + dir] ?? percent;
+/** The four there were before 2026-12-28, which laptops may still have saved. */
+const NAMED: Record<string, number> = { s: 80, m: 100, l: 125, xl: 150 };
 
 export interface SubsSettings {
   on: boolean;
-  size: SubsSize;
+  /** One of SIZES. */
+  size: number;
   box: boolean;
 }
 
 export const SETTINGS_KEY = 'popcornsync-subs-settings';
-export const DEFAULT_SETTINGS: SubsSettings = { on: true, size: 'm', box: false };
+export const DEFAULT_SETTINGS: SubsSettings = { on: true, size: 100, box: false };
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function loadSettings(storage: StorageLike | null): SubsSettings {
   try {
-    const x = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? 'null') as Partial<SubsSettings> | null;
+    const x = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? 'null') as { on?: unknown; size?: unknown; box?: unknown } | null;
+    const size = typeof x?.size === 'string' ? NAMED[x.size] : x?.size;
     return {
       on: typeof x?.on === 'boolean' ? x.on : DEFAULT_SETTINGS.on,
-      size: x?.size && x.size in SIZE_FRACTION ? x.size : DEFAULT_SETTINGS.size,
+      size: SIZES.find((s) => s === size) ?? DEFAULT_SETTINGS.size,
       box: typeof x?.box === 'boolean' ? x.box : DEFAULT_SETTINGS.box,
     };
   } catch {

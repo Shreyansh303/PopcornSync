@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getting, listed, Sounds } from '../watch/SubsFiles.tsx';
 import { STEP_MS } from '../../subs/keys.ts';
-import type { SubsSize } from '../../subs/settings.ts';
+import { sizeBeside } from '../../subs/settings.ts';
+import { SizeSteps } from '../watch/SizeSteps.tsx';
 import type { VoiceSession } from '../../voice/session.ts';
 import { CopyDetails } from '../evening/CopyDetails.tsx';
 import { gatherDetails } from '../evening/gather.ts';
@@ -158,7 +159,6 @@ function Volume({ id, label, value, onChange }: { id: string; label: string; val
 
 // ---- Subtitles --------------------------------------------------------------------------------
 
-const SIZES: SubsSize[] = ['s', 'm', 'l', 'xl'];
 const seconds = (ms: number) => (Math.abs(ms) / 1000).toFixed(1);
 
 function Subtitles() {
@@ -210,13 +210,8 @@ function Subtitles() {
       </div>
       <div className="setting">
         <span className="setting__title" id="set-size">{t('settings.subsSize')}</span>
-        <div className="segmented" role="radiogroup" aria-labelledby="set-size">
-          {SIZES.map((size) => (
-            <label key={size}>
-              <input type="radio" name="subs-size" value={size} checked={prefs.size === size} onChange={() => setPrefs({ size })} />
-              <span>{t(`settings.subsSize.${size}`)}</span>
-            </label>
-          ))}
+        <div className="setting__row" role="group" aria-labelledby="set-size">
+          <SizeSteps size={prefs.size} onStep={(dir) => setPrefs({ size: sizeBeside(prefs.size, dir) })} />
         </div>
       </div>
       <div className="setting">
