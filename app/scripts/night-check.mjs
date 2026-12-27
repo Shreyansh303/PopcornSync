@@ -321,13 +321,15 @@ async function playing() {
     const note = () => {
       const s = window.popcornNight?.state().stage;
       if (s && s !== window.stages.at(-1)) window.stages.push(s);
+      window.counted ||= /starting in \d/i.test(document.body.innerText);
     };
     note();
     setInterval(note, 50);
   })));
   // Both press at the same moment.
   await Promise.all([ann.keyboard.press('Enter'), bo.keyboard.press('Enter')]);
-  check('both count down', (await says(ann, 'Starting in')) && (await says(bo, 'Starting in')));
+  // Noted in the pages: two pages in one hidden Chrome that both ask for the Esc key (fullscreen.ts) hold it up for a second.
+  check('both count down', (await until(() => ann.evaluate(() => window.counted))) && (await until(() => bo.evaluate(() => window.counted))));
   check('both reach the movie', (await is(ann, (s) => s.stage === 'watching')) && (await is(bo, (s) => s.stage === 'watching')));
   const moving = (p) => until(() => p.evaluate(() => window.popcornSync?.stats().moving === true), 30_000);
   check('and it plays on both', (await moving(ann)) && (await moving(bo)));
