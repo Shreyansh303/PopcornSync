@@ -917,6 +917,15 @@ async function chatting() {
   await bo.keyboard.press('t');
   await bo.keyboard.press('Enter');
   check('Enter with nothing written closes the box', await until(async () => !(await open(bo)), 1000));
+  await bo.keyboard.press('t');
+  await bo.keyboard.type('hm');
+  await bo.keyboard.down('Backspace');
+  for (let i = 0; i < 5; i++) await bo.keyboard.down('Backspace'); // held down
+  await bo.keyboard.up('Backspace');
+  await sleep(300);
+  check('Backspace held down empties the box and leaves it open', (await open(bo)) && (await box(bo).inputValue()) === '');
+  await bo.keyboard.press('Backspace');
+  check('pressed again it closes the box, and the player has the focus', (await until(async () => !(await open(bo)), 1000)) && (await focusIs(bo, 'player')) === true, await focus(bo));
 
   // Opened again, the box brings back what was said.
   await ann.keyboard.press('t');

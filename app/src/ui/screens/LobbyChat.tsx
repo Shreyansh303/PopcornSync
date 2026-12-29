@@ -167,6 +167,10 @@ export function LobbyChat({ chat, seat, name, open, onClose, watching, onPlay, o
         } else if (watching && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.nativeEvent.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           go(e.key === 'ArrowUp');
+        } else if (watching && e.key === 'Backspace' && !text && !e.nativeEvent.isComposing) {
+          // Nothing left to delete: a new press closes the box, one held down since the last letter does not.
+          e.preventDefault();
+          if (!e.repeat) close();
         } else if (watching && e.key === ' ' && !text && !e.nativeEvent.isComposing) {
           // No message begins with a space: it plays or pauses, as ever.
           e.preventDefault();
