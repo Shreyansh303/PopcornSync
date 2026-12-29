@@ -2,6 +2,7 @@
 // Subtitles are found by the file's index where it lists them (nearly always), else by going through it.
 import type { Container, TextFrame } from './container.ts';
 import type { ByteSource } from './byteSource.ts';
+import { withForced, type Line } from './forced.ts';
 import type { MkvTrack } from './mkv.ts';
 import { isUsableAudio } from './pipeline.ts';
 import { languageCode, languageName } from '../subs/files.ts';
@@ -82,13 +83,34 @@ export function ownSubtitle(list: readonly InsideSub[], language: string): Insid
   return whole.length === 1 && list.length === 1 && whole[0]!.language === null ? whole[0]! : null;
 }
 
-/** One track as an .srt file. `progress`: 0 to 1. */
+const isForced = (t: MkvTrack): boolean => Boolean(t.forced) || /\bforced\b/i.test(t.name ?? '');
+
+/** The forced track that belongs to a normal one: in its language, the same kind of it if there are several. Only from the index: it is an extra. */
+function forcedFor(file: Container, track: MkvTrack): MkvTrack | null {
+  const language = codeOf(track)?.toLowerCase();
+  if (!language || isForced(track) || /\b(signs|songs|commentary)\b/i.test(track.name ?? '')) return null;
+  const all = file.tracks.filter((t) => isText(t) && isForced(t) && codeOf(t)?.slice(0, 2).toLowerCase() === language.slice(0, 2) && file.textIndexed?.(t));
+  return all.find((t) => codeOf(t)!.toLowerCase() === language) ?? all[0] ?? null;
+}
+
+/** One track as an .srt file, with the forced lines of its language that it lacks. `progress`: 0 to 1. */
 export async function readSubtitle(file: Container, src: ByteSource, id: number, progress: (done: number) => void, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   const track = file.tracks.find((t) => t.number === id);
   if (!track || !file.readText || !isText(track)) throw new Error('no such subtitles');
-  const frames = await file.readText(src, track, progress, signal);
-  const cues = await Promise.all(frames.map(async (f) => ({ start: f.time / file.ticksPerSec, end: f.end === null ? null : f.end / file.ticksPerSec, text: textOf(track.codecId, await inflated(f, track)) })));
-  return toSrt(cues);
+  const forced = forcedFor(file, track);
+  const part = forced ? 0.85 : 1;
+  const lines = await linesOf(file, src, track, (done) => progress(done * part), signal);
+  if (!forced) return toSrt(lines);
+  const few = await linesOf(file, src, forced, (done) => progress(part + done * (1 - part)), signal).catch((e: unknown) => {
+    if (signal.aborted) throw e;
+    return []; // the normal ones are worth having without
+  });
+  return toSrt(withForced(ended(lines), ended(few)));
+}
+
+async function linesOf(file: Container, src: ByteSource, track: MkvTrack, progress: (done: number) => void, signal: AbortSignal): Promise<OpenLine[]> {
+  const frames = await file.readText!(src, track, progress, signal);
+  return Promise.all(frames.map(async (f) => ({ start: f.time / file.ticksPerSec, end: f.end === null ? null : f.end / file.ticksPerSec, text: textOf(track.codecId, await inflated(f, track)) })));
 }
 
 async function inflated(f: TextFrame, track: MkvTrack): Promise<Uint8Array> {
@@ -125,7 +147,15 @@ const stamp = (sec: number): string => {
   return `${two(ms / 3_600_000)}:${two((ms / 60_000) % 60)}:${two((ms / 1000) % 60)},${two(ms % 1000, 3)}`;
 };
 
-export function toSrt(cues: { start: number; end: number | null; text: string }[]): Uint8Array<ArrayBuffer> {
+type OpenLine = Omit<Line, 'end'> & { end: number | null };
+
+/** In order, each with an end, and none without words. */
+function ended(cues: readonly OpenLine[]): Line[] {
+  const sorted = cues.filter((c) => c.text.trim()).sort((a, b) => a.start - b.start);
+  return sorted.map((c, i) => ({ ...c, end: c.end ?? Math.min(c.start + LONGEST_SEC, sorted.slice(i + 1).find((x) => x.start > c.start)?.start ?? Infinity) }));
+}
+
+export function toSrt(cues: OpenLine[]): Uint8Array<ArrayBuffer> {
   const sorted = [...cues].sort((a, b) => a.start - b.start);
   const seen = new Set<string>();
   let out = '';

@@ -23,12 +23,15 @@ beforeAll(async () => {
   core.FS.writeFile('en.srt', enc.encode(lines('hello')));
   core.FS.writeFile('hi.srt', enc.encode(lines('नमस्ते')));
   core.FS.writeFile('x.ass', enc.encode(ASS));
+  core.FS.writeFile('few.srt', enc.encode('1\n00:00:06,500 --> 00:00:07,500\nWho is that?\n'));
   const make = (name: string, args: string[]) => {
     if (core.exec('-hide_banner', '-loglevel', 'error', ...INPUTS, ...args, name)) throw new Error(said.slice(-3).join(' | '));
     core.reset();
     films[name] = core.FS.readFile(name);
   };
   make('two.mkv', [...MADE, '-map', '5', ...NAMED, '-c:s', 'copy', '-metadata:s:s:2', 'language=eng', '-metadata:s:s:2', 'title=Signs']);
+  const few = ['-i', 'few.srt', '-map', '0', '-map', '1', '-map', '3', '-map', '4', '-map', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '48', '-threads', '1', '-c:a', 'aac', '-c:s', 'copy'];
+  make('forced.mkv', [...few, '-metadata:s:s:0', 'language=eng', '-metadata:s:s:1', 'language=hin', '-metadata:s:s:2', 'language=eng', '-disposition:s:2', 'forced']);
   make('two.mp4', [...MADE, ...NAMED, '-c:s', 'mov_text']);
 }, 60_000);
 
@@ -89,6 +92,15 @@ describe('what else a film holds', () => {
     expect(ownSubtitle(list, 'hi-IN')!.label).toBe('Hindi');
     expect(ownSubtitle(list, 'fr')!.language).toBe('en');
     expect(ownSubtitle(list.slice(1), 'fr')).toBeNull();
+  });
+
+  it('a track without the forced lines of its language gets them, others do not', async () => {
+    const { list } = subsIn(await openContainer(new MemorySource(films['forced.mkv']!)));
+    expect(list.map((s) => [s.label, s.special])).toEqual([['English', false], ['Hindi', false], ['English, forced', true]]);
+    const who = [6.5 + LATE, 7.5 + LATE, 'Who is that?'];
+    expect(await read('forced.mkv', list[0]!.id)).toEqual([...expected('hello', LATE), who]);
+    expect(await read('forced.mkv', list[1]!.id)).toEqual(expected('नमस्ते', LATE));
+    expect(await read('forced.mkv', list[2]!.id)).toEqual([who]);
   });
 
   it('stops when told to', async () => {
