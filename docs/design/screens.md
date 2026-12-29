@@ -196,7 +196,7 @@ Everything works with the keyboard. Focus is always visible: a 3 px white ring o
 | T, Enter | Open the chat box | No |
 | Backspace in the empty chat box | Close it. Held down since the last letter, it does not | No |
 | ↑ / ↓ in the chat box, the wheel over the chat | Older and newer messages, one at a time | No |
-| 1 – 6 | React: 😂 😮 😱 😭 ❤️ 👏. They pop out of the bottom left corner like popcorn on both laptops and fall back in. The smiley in the controls has the same six. Holding a key gives more. Reduced motion: it just shows for 1.6 s. | Yes |
+| 1 – 6 | React: 😂 😮 😱 😭 ❤️ 👏. They pop up like popcorn on both laptops and fall back in: your own out of the bottom left corner, the other person's out of the bottom right one, or from just beside the chat while it stands there. The smiley in the controls has the same six. Holding a key gives more. Reduced motion: it just shows for 1.6 s. | Yes |
 | H | Chat history | No |
 | S | Settings | No |
 | F | Full screen on or off | No |

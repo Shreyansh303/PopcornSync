@@ -1220,7 +1220,10 @@ async function reacting() {
   const many = await kernels(bo, 'them').count();
   check('a held key gives a handful, on both', many >= 4 && many <= 12 && (await kernels(ann, 'me').count()) >= 4, many);
   await sleep(500);
-  check('they start in the bottom left corner and stay in the left third', await bo.evaluate(() => [...document.querySelectorAll('.kernel')].every((k) => k.getBoundingClientRect().right < innerWidth / 3)));
+  const places = (page) => page.evaluate(() => [...document.querySelectorAll('.kernel')].map((k) => { const r = k.getBoundingClientRect(); return [k.dataset.from, Math.round(r.left), Math.round(r.right)]; }));
+  const apart = (list) => list.length > 0 && list.every(([from, left, right]) => (from === 'me' ? left >= 0 && right < 1440 / 3 : left > (1440 * 2) / 3 && right <= 1440));
+  const [mine, theirs] = [await places(ann), await places(bo)];
+  check('one’s own stay on the left, the other’s on the right', apart(mine) && mine.some(([f]) => f === 'me') && apart(theirs) && theirs.some(([f]) => f === 'them'), [mine, theirs]);
   check('under the subtitles and the controls', await bo.evaluate(() => Number(getComputedStyle(document.querySelector('.popcorn')).zIndex) < 10));
   check('the picture has not moved', before.join() === [await box(ann), await box(bo)].join(), before);
   await shot(bo, 'react-1-popcorn');
@@ -1242,6 +1245,11 @@ async function reacting() {
   check('a click beside them closes them', await until(async () => (await six.count()) === 0, 1000));
   await ann.keyboard.press('t');
   await ann.keyboard.type('at 5');
+  await bo.keyboard.press('2');
+  await until(async () => (await kernels(ann, 'them').count()) > 0, 2000);
+  await shot(ann, 'react-3-chat');
+  const beside = await ann.evaluate(() => { const c = document.querySelector('.layer-chat form').getBoundingClientRect(); return [...document.querySelectorAll('.kernel[data-from="them"]')].map((k) => [Math.round(k.offsetLeft + k.offsetWidth), Math.round(c.left)]); });
+  check('with the chat open the other’s come from beside it', beside.length > 0 && beside.every(([k, c]) => k <= c), beside);
   check('while writing, numbers are text', (await ann.locator('.layer-chat input').inputValue()) === 'at 5' && (await kernels(bo, 'them').count()) <= 2);
 }
 

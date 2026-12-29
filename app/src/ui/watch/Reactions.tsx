@@ -45,7 +45,15 @@ const MOST = 40;
 const FLIGHT_MS = 2100;
 const STILL_MS = 1600;
 
-/** Pops out of the bottom left corner and falls back in: yours at the very left, theirs a little beside it. */
+/** Where theirs come from: the right corner, or beside the chat while that stands there, but never from the left half. */
+function theirSide(box: HTMLElement): number {
+  const { left, width } = box.getBoundingClientRect();
+  const chat = [...(box.closest('.player')?.querySelectorAll('.layer-chat .chat-line, .layer-chat form') ?? [])].map((x) => x.getBoundingClientRect()).filter((r) => r.width);
+  const free = chat.length ? Math.min(...chat.map((r) => r.left)) - left - 24 : width;
+  return Math.max(0.62 * width, Math.min(0.97 * width, free));
+}
+
+/** Pops out of a bottom corner and falls back in: yours on the left, theirs on the right, inwards. */
 export function Popcorn({ reactions, name }: { reactions: Reactions; name: string }) {
   const layer = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState('');
@@ -68,13 +76,13 @@ export function Popcorn({ reactions, name }: { reactions: Reactions; name: strin
       el.setAttribute('aria-hidden', 'true');
       box.append(el);
       const [w, h] = [box.clientWidth, box.clientHeight];
-      el.style.left = `${(mine ? 0.03 : 0.1) * w}px`;
+      el.style.left = `${mine ? 0.03 * w : theirSide(box) - el.offsetWidth}px`;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
         el.style.bottom = '18%';
         setTimeout(() => el.remove(), STILL_MS);
         return;
       }
-      const across = (Math.random() * 0.1 - 0.03) * w;
+      const across = (Math.random() * 0.1 - 0.03) * w * (mine ? 1 : -1);
       const up = (0.3 + Math.random() * 0.14) * h;
       const turn = Math.random() * 70 - 35;
       const steps = Array.from({ length: 25 }, (_, i) => {
